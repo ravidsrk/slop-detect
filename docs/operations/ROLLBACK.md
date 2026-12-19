@@ -51,14 +51,13 @@ curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
 When the API/dashboard is unavailable but GitHub Actions works:
 
 ```bash
-git tag v0.0.0-rb1 <last-good-sha> && git push origin v0.0.0-rb1
+git tag rollback-20261201-1 <last-good-sha> && git push origin rollback-20261201-1
 ```
 
-Any `v*` tag triggers `deploy.yml`, which checks out the tag and
-deploys it like a release. Tag hygiene: `v0.0.0-rbN` sorts below all
-real versions; delete the tag after (`git push --delete`) — deletion
-never un-deploys. Verified from `deploy.yml` triggers + checkout-ref
-fallback (not yet executed live — part of the rehearsal).
+Any `rollback-*` tag triggers `deploy.yml` (which checks out the tag, verifies
+containment in `main`, and deploys to production) WITHOUT matching
+`publish.yml`'s `v*.*.*` npm-publish trigger. Delete the tag after
+(`git push --delete origin rollback-20261201-1`) — deletion never un-deploys.
 
 ### Path C — revert-merge (CI + deploy time, preserves history)
 
