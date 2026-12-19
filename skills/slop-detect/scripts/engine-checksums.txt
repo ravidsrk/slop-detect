@@ -1,3 +1,7 @@
-# Engine binary SHA-256 digests for pinned ENGINE_VERSION releases.
-# Format: <engine-version> <asset> <sha256>
-# Populated automatically by .github/workflows/release-engine.yml on each engine-v* tag.
+# Engine binary and WASM SHA-256 digests for engine-v0.1.0
+0.1.0 slop-detect-darwin-arm64 de3c4e3b107203335955aa0cc0f8d55b8200ae5dbbdf8fab493109940c13c88a
+0.1.0 slop-detect-darwin-x64 1b42be042e400ee185d97553ff3544891c35029e8d9453afef5cc6269e159934
+0.1.0 slop-detect-linux-arm64 cbb29629ced0cca005dac13386ce5b6351be2d8208909f997582635824f4e0cb
+0.1.0 slop-detect-linux-x64 78cff47b0ad2e1e491ec01218dd40527103771691eee6c6564d5b87b0a5f1894
+0.1.0 slop-detect-windows-x64.exe f914fac147d2b71faf706622ab58169bbaea7d7f68ab27fe411132057ed1ad10
+0.1.0 slop_wasm.wasm be1d9a7feea19684d4a0b25468f03a7e1c11e24d6f6ce8178e5f81bebfaaa777
