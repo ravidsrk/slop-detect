@@ -7,8 +7,10 @@ export {
   runAxeOnPage,
   shouldIncludeSystem,
   buildSarifReport,
+  isCloudMetadataUrl,
   type ScanOptions,
 } from './detector.js';
+export { startStaticTargetServer } from './offline.js';
 export { exitCodeForScanResults, type ScanExitFlags } from './exit-code.js';
 export {
   runDoctor,

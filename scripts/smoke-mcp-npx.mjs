@@ -33,9 +33,10 @@ function packAll() {
 
 const tarballDir = process.argv[2] ? resolve(process.argv[2]) : packAll();
 const tarballs = readdirSync(tarballDir).filter((f) => f.endsWith('.tgz'));
-function tarballFor(name) {
+function tarballFor(spec) {
+  const name = String(spec).replace(/@[^/]+$/, '');
   const match = tarballs.find((f) => new RegExp(`^${name}-\\d`).test(f));
-  if (!match) throw new Error(`no tarball for ${name} in ${tarballDir}`);
+  if (!match) throw new Error(`no tarball for ${spec} in ${tarballDir}`);
   return join(tarballDir, match);
 }
 
@@ -67,7 +68,15 @@ const serverArgs = localArgs(server.args);
 const cwd = mkdtempSync(join(tmpdir(), 'slop-npx-'));
 console.log(`npx ${serverArgs.join(' ')}`);
 
-const child = spawn('npx', serverArgs, { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
+const child = spawn('npx', serverArgs, {
+  cwd,
+  stdio: ['pipe', 'pipe', 'inherit'],
+  env: {
+    ...process.env,
+    ...(server.env || {}),
+    SLOP_LOCAL_ROOT: join(root, 'packages/cli/test/fixtures'),
+  },
+});
 let buffer = '';
 const replies = new Map();
 child.stdout.on('data', (chunk) => {
@@ -130,7 +139,10 @@ try {
 
 // 2. The hook command `slop-detect init` writes.
 const initSrc = readFileSync(join(root, 'packages/cli/src/init-project.ts'), 'utf8');
-const hookCommand = initSrc.match(/export const HOOK_COMMAND = '([^']+)'/)[1].split(' ');
+const coreVer = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8')).version;
+const hookMatch = initSrc.match(/export const HOOK_COMMAND = ['`]([^'`]+)['`]/);
+if (!hookMatch) fail('Could not extract HOOK_COMMAND from packages/cli/src/init-project.ts');
+const hookCommand = hookMatch[1].replace(/\$\{SLOP_DETECT_VERSION\}/g, coreVer).split(' ');
 if (hookCommand[0] !== 'npx')
   fail(`HOOK_COMMAND does not start with npx: ${hookCommand.join(' ')}`);
 const hookArgs = localArgs(hookCommand.slice(1));

@@ -2,20 +2,33 @@
 // directory the caller chooses. It does not write outside that directory and
 // it does not submit anything to a registry or marketplace.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { SLOP_DETECT_VERSION } from '@slop-detect/core';
 
 export const INIT_PROVIDERS = ['claude', 'cursor', 'codex', 'copilot'] as const;
 export type InitProvider = (typeof INIT_PROVIDERS)[number];
 
-// Runs from the published packages, so it works without adding anything to the
-// project. `slop-detect` (Playwright) is an optional peer of slop-detect-mcp and
-// has to be named explicitly (#357, #359).
-export const HOOK_COMMAND = 'npx -y -p slop-detect -p slop-detect-mcp slop-detect-hook';
+// Runs from the published packages at the pinned version, so it works without
+// adding anything to the project and resists floating supply-chain drift (#369).
+// `slop-detect` (Playwright) is an optional peer of slop-detect-mcp and has to
+// be named explicitly (#357, #359).
+export const HOOK_COMMAND = `npx -y -p slop-detect@${SLOP_DETECT_VERSION} -p slop-detect-mcp@${SLOP_DETECT_VERSION} slop-detect-hook`;
 
 // Commands earlier versions wrote. Re-running init replaces them: they exit 2
-// when they can't scan (blocking Stop) and hide regressions from the agent.
+// when they can't scan (blocking Stop), hide regressions, or lack version pins.
 export const LEGACY_HOOK_COMMANDS = [
+  'npx -y -p slop-detect -p slop-detect-mcp slop-detect-hook',
   'node ./node_modules/slop-detect-mcp/hooks/scan-regression.mjs',
   'node ./node_modules/slop-detect-mcp/hooks/scan-local.mjs',
   'node packages/mcp/hooks/scan-local.mjs',
@@ -24,13 +37,16 @@ export const LEGACY_HOOK_COMMANDS = [
 export const MCP_SERVER_ARGS = [
   '-y',
   '-p',
-  'slop-detect',
+  `slop-detect@${SLOP_DETECT_VERSION}`,
   '-p',
-  'slop-detect-mcp',
+  `slop-detect-mcp@${SLOP_DETECT_VERSION}`,
   'slop-detect-mcp',
   '--local',
 ];
-const LEGACY_MCP_SERVER_ARGS = ['-y', 'slop-detect-mcp', '--local'];
+const LEGACY_MCP_SERVER_ARGS_LIST = [
+  ['-y', 'slop-detect-mcp', '--local'],
+  ['-y', '-p', 'slop-detect', '-p', 'slop-detect-mcp', 'slop-detect-mcp', '--local'],
+];
 
 // Hook commands wait for a browser scan; cap it so a hung dev server can't
 // stall the agent for the default ten minutes.
@@ -105,7 +121,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Slop Detect
         if: \${{ github.event.inputs.url != '' || vars.SLOP_PREVIEW_URL != '' }}
-        uses: ravidsrk/slop-detect@v0.9.1
+        uses: ravidsrk/slop-detect@v0.9.2
         with:
           url: \${{ github.event.inputs.url || vars.SLOP_PREVIEW_URL }}
           axes: design,copy
@@ -314,20 +330,70 @@ function mergeHooks(existing: any, planned: any): any {
   return out;
 }
 
+function assertInsideRealRoot(rootReal: string, candidate: string, relPath: string): void {
+  const rel = relative(rootReal, candidate);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(`Refusing to write outside project root via ${relPath}`);
+  }
+}
+
+function safeWriteInitFile(rootReal: string, relPath: string, contents: string): void {
+  const target = resolve(rootReal, relPath);
+  assertInsideRealRoot(rootReal, target, relPath);
+  // Walk each parent directory segment to verify no symlink escapes rootReal (#375).
+  const parent = dirname(target);
+  mkdirSync(parent, { recursive: true });
+  const parentReal = realpathSync(parent);
+  assertInsideRealRoot(rootReal, parentReal, relPath);
+  const safeTarget = join(parentReal, relative(parent, target));
+  try {
+    const st = lstatSync(safeTarget);
+    if (st.isSymbolicLink()) {
+      throw new Error(`Refusing to overwrite symlink at ${relPath}`);
+    }
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+  const flags =
+    fsConstants.O_WRONLY |
+    fsConstants.O_CREAT |
+    fsConstants.O_TRUNC |
+    (fsConstants.O_NOFOLLOW || 0);
+  const fd = openSync(safeTarget, flags, 0o644);
+  try {
+    writeFileSync(fd, contents, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function safeReadInitFile(rootReal: string, relPath: string): string | null {
+  const target = resolve(rootReal, relPath);
+  assertInsideRealRoot(rootReal, target, relPath);
+  if (!existsSync(target)) return null;
+  const st = lstatSync(target);
+  if (st.isSymbolicLink()) {
+    throw new Error(`Refusing to read or overwrite symlink at ${relPath}`);
+  }
+  const realTarget = realpathSync(target);
+  assertInsideRealRoot(rootReal, realTarget, relPath);
+  return readFileSync(realTarget, 'utf8');
+}
+
 export function applyInitPlan(
   dir: string,
   files: Array<{ path: string; contents: string }>
 ): InitWriteResult {
+  mkdirSync(dir, { recursive: true });
+  const rootReal = realpathSync(dir);
   const result: InitWriteResult = { written: [], unchanged: [], skipped: [] };
   for (const file of files) {
-    const target = join(dir, file.path);
-    mkdirSync(dirname(target), { recursive: true });
-    if (!existsSync(target)) {
-      writeFileSync(target, file.contents);
+    const existing = safeReadInitFile(rootReal, file.path);
+    if (existing === null) {
+      safeWriteInitFile(rootReal, file.path, file.contents);
       result.written.push(file.path);
       continue;
     }
-    const existing = readFileSync(target, 'utf8');
     if (existing === file.contents) {
       result.unchanged.push(file.path);
       continue;
@@ -343,7 +409,9 @@ export function applyInitPlan(
           const legacy =
             current &&
             current.command === 'npx' &&
-            JSON.stringify(current.args) === JSON.stringify(LEGACY_MCP_SERVER_ARGS);
+            LEGACY_MCP_SERVER_ARGS_LIST.some(
+              (oldArgs) => JSON.stringify(current.args) === JSON.stringify(oldArgs)
+            );
           if ((!current || legacy) && right.mcpServers?.['slop-detect']) {
             merged.mcpServers['slop-detect'] = right.mcpServers['slop-detect'];
           }
@@ -354,7 +422,7 @@ export function applyInitPlan(
         const next = `${JSON.stringify(merged, null, 2)}\n`;
         if (next === existing) result.unchanged.push(file.path);
         else {
-          writeFileSync(target, next);
+          safeWriteInitFile(rootReal, file.path, next);
           result.written.push(file.path);
         }
         continue;

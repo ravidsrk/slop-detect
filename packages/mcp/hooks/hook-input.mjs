@@ -55,16 +55,70 @@ export function stopAlreadyContinued(input) {
   return !!(input && (input.stop_hook_active === true || Number(input.loop_count) > 0));
 }
 
+export function isLoopbackHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedHookTarget(raw, { allowFile = false } = {}) {
+  const s = String(raw || '').trim();
+  if (!s) return false;
+  if (isLoopbackHttpUrl(s)) return true;
+  if (allowFile) {
+    try {
+      const u = new URL(s);
+      if (u.protocol === 'file:' && /\.html?$/i.test(u.pathname)) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/* eslint-disable no-control-regex */
+const CONTROL_AND_ANSI_RE =
+  /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x00-\x1f\x7f-\x9f]/g;
+/* eslint-enable no-control-regex */
+
+export function sanitizeTargetForDisplay(raw) {
+  const s = String(raw || '')
+    .replace(CONTROL_AND_ANSI_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  try {
+    const u = new URL(s);
+    u.username = '';
+    u.password = '';
+    u.hash = '';
+    return u.href.slice(0, 200);
+  } catch {
+    return s.slice(0, 200);
+  }
+}
+
 export function readLocalUrl(cwd) {
   try {
-    return readFileSync(join(cwd, '.slop', 'local-url'), 'utf8').trim();
+    const raw = readFileSync(join(cwd, '.slop', 'local-url'), 'utf8').trim();
+    // Repo-tracked .slop/local-url MUST target loopback http(s) only (#375).
+    return isLoopbackHttpUrl(raw) ? raw : '';
   } catch {
     return '';
   }
 }
 
 export function hookTarget(argv, env, cwd) {
-  return (argv[2] || env.SLOP_LOCAL_URL || readLocalUrl(cwd) || '').trim();
+  const explicit = (argv[2] || env.SLOP_LOCAL_URL || '').trim();
+  if (explicit) {
+    return isAllowedHookTarget(explicit, { allowFile: true }) ? explicit : '';
+  }
+  return readLocalUrl(cwd);
 }
 
 // PostToolUse fires for every edit; only edits that can change the rendered

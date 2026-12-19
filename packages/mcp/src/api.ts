@@ -88,11 +88,40 @@ async function toApiError(res) {
 // headroom but never hang an MCP client forever. Overridable for slow networks.
 const DEFAULT_TIMEOUT_MS = Number(process.env.SLOP_DETECT_TIMEOUT_MS) || 45000;
 
+function isLoopbackBase(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
 // fetch wrapper that aborts after DEFAULT_TIMEOUT_MS and turns the abort into a
 // clean ApiError (rather than a raw DOMException the agent can't interpret).
-async function fetchWithTimeout(url, opts = {}) {
+async function fetchWithTimeout(url, opts: Record<string, any> = {}) {
+  const headers = opts.headers || {};
+  const hasApiKey = Boolean(headers['x-api-key'] || headers['X-API-Key']);
+  if (hasApiKey) {
+    let parsed: URL;
+    try {
+      parsed = new URL(String(url));
+    } catch {
+      throw new ApiError(`Invalid API URL: ${url}`, { status: 0 });
+    }
+    if (parsed.protocol !== 'https:' && !isLoopbackBase(parsed.href)) {
+      throw new ApiError('Refusing to send SLOP_API_KEY over non-HTTPS SLOP_DETECT_API endpoint.', {
+        status: 0,
+      });
+    }
+  }
   try {
-    return await fetch(url, { ...opts, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+    return await fetch(url, {
+      ...opts,
+      redirect: hasApiKey ? 'error' : opts.redirect,
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
   } catch (err) {
     if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
       throw new ApiError(

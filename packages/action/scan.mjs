@@ -12,9 +12,33 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { devNull, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildActionSarif } from './sarif.mjs';
+
+const ACTION_CLI_VERSION = '0.9.2';
+const ALLOWED_PRESETS = new Set(['full', 'strict', 'marketing', 'minimal', 'editorial', 'devtool']);
+
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+}
+
+function assertSafeApiEndpoint(apiBase, hasApiKey) {
+  let parsed;
+  try {
+    parsed = new URL(apiBase);
+  } catch {
+    die(`Invalid api-base URL: ${apiBase}`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    die(`Unsupported api-base scheme: ${parsed.protocol}`);
+  }
+  if (hasApiKey && parsed.protocol !== 'https:' && !isLoopbackHost(parsed.hostname)) {
+    die('Refusing to transmit api-key over a non-HTTPS api-base URL.');
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Tiny helpers
@@ -47,6 +71,7 @@ const ghNotice = (msg) => log(`::notice::${escGhData(msg)}`);
 // SEC-4: surface misconfiguration risk when running on pull_request_target.
 export const PULL_REQUEST_TARGET_NOTICE =
   'pull_request_target runs with a write-scoped token even for fork PRs. ' +
+  'NEVER use mode: local on pull_request_target (it executes Chromium against untrusted PR artifacts). ' +
   'Pass only a trusted, workflow-derived deploy-preview URL in `url` — never a value from PR-controlled content. ' +
   'Grant least privilege: permissions: pull-requests: write only.';
 
@@ -155,9 +180,10 @@ function isLetterGrade(value) {
 // Scan the URL via the public API.
 // ---------------------------------------------------------------------------
 async function scan(apiBase, url, opts = {}) {
+  const apiKey = opts.apiKey || process.env.SLOP_API_KEY || '';
+  assertSafeApiEndpoint(apiBase, Boolean(apiKey));
   const endpoint = `${apiBase.replace(/\/+$/, '')}/api/scan`;
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  const apiKey = opts.apiKey || process.env.SLOP_API_KEY || '';
   if (apiKey) headers['x-api-key'] = apiKey;
   const payload = buildScanPayload(url, opts);
 
@@ -167,6 +193,7 @@ async function scan(apiBase, url, opts = {}) {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
+      redirect: apiKey ? 'error' : 'follow',
       signal: AbortSignal.timeout(45000),
     });
   } catch (err) {
@@ -196,25 +223,91 @@ async function scan(apiBase, url, opts = {}) {
 // ---------------------------------------------------------------------------
 // Scan via local headless Chromium CLI (mode: local).
 // ---------------------------------------------------------------------------
+function buildMinimalLocalEnv() {
+  const keep = [
+    'PATH',
+    'HOME',
+    'USERPROFILE',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'XDG_CACHE_HOME',
+    'XDG_CONFIG_HOME',
+    'PLAYWRIGHT_BROWSERS_PATH',
+    'SKIP_PLAYWRIGHT_DOWNLOAD',
+    'NODE_EXTRA_CA_CERTS',
+    'HTTPS_PROXY',
+    'HTTP_PROXY',
+    'NO_PROXY',
+    'LANG',
+    'LC_ALL',
+  ];
+  const env = {
+    npm_config_registry: 'https://registry.npmjs.org',
+    npm_config_userconfig: devNull,
+    npm_config_globalconfig: devNull,
+    npm_config_ignore_scripts: 'true',
+  };
+  for (const k of keep) {
+    if (process.env[k] !== undefined) env[k] = process.env[k];
+  }
+  return env;
+}
+
 export function scanLocal(target, opts = {}) {
+  const rawTarget = String(target ?? '').trim();
+  if (!rawTarget || rawTarget.startsWith('-')) {
+    die(`Invalid local scan target: "${rawTarget}".`);
+  }
+  let safeTarget = rawTarget;
+  if (opts.isStaticDir) {
+    safeTarget = resolve(rawTarget);
+    if (!existsSync(safeTarget)) {
+      die(`static-dir does not exist: ${rawTarget}`);
+    }
+  } else {
+    let parsed;
+    try {
+      parsed = new URL(rawTarget);
+    } catch {
+      die(`Local scan URL must be a valid http(s):// URL (got "${rawTarget}").`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      die(`Unsupported local scan URL scheme "${parsed.protocol}" (expected http: or https:).`);
+    }
+    safeTarget = parsed.href;
+  }
+
   const here = dirname(fileURLToPath(import.meta.url));
   const monoCli = join(here, '../cli/dist/bin/slop.js');
-  const args = [target, '--format', 'json'];
+  const args = ['--format', 'json'];
   const preset = String(opts.preset || 'full').trim();
-  if (preset && preset !== 'full') args.push('--preset', preset);
+  if (preset && preset !== 'full') {
+    if (!ALLOWED_PRESETS.has(preset)) {
+      die(`Invalid preset "${preset}". Expected one of: ${[...ALLOWED_PRESETS].join(', ')}.`);
+    }
+    args.push('--preset', preset);
+  }
   const rawAxes = String(opts.axes || '').trim();
   if (rawAxes === 'all' || rawAxes.includes('copy')) args.push('--copy');
   if (rawAxes.includes('craft')) args.push('--craft');
   if (opts.designMd) {
-    args.push('--design-md', opts.designMd === 'true' ? 'auto' : String(opts.designMd));
+    const dm = opts.designMd === 'true' ? 'auto' : String(opts.designMd).trim();
+    if (dm.startsWith('-')) die(`Invalid design-md value: "${dm}".`);
+    args.push('--design-md', dm);
   }
   if (opts.aeo) args.push('--aeo');
+  // Always separate options from the positional target with `--` (#387).
+  args.push('--', safeTarget);
 
-  const cmd = existsSync(monoCli) ? process.execPath : 'npx';
-  const cmdArgs = existsSync(monoCli)
+  const useMono = existsSync(monoCli);
+  const cmd = useMono ? process.execPath : 'npx';
+  const cmdArgs = useMono
     ? [monoCli, ...args]
-    : ['--yes', 'slop-detect@0.9.1', ...args];
+    : ['--yes', `slop-detect@${ACTION_CLI_VERSION}`, ...args];
   const proc = spawnSync(cmd, cmdArgs, {
+    cwd: useMono ? process.cwd() : tmpdir(),
+    env: buildMinimalLocalEnv(),
     encoding: 'utf8',
     timeout: 180000,
     maxBuffer: 20 * 1024 * 1024,
@@ -244,7 +337,18 @@ export async function scanAeo(apiBase, url, opts = {}) {
   const endpoint = `${apiBase.replace(/\/+$/, '')}/api/aeo`;
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   const apiKey = opts.apiKey || process.env.SLOP_API_KEY || '';
-  if (apiKey) headers['x-api-key'] = apiKey;
+  if (apiKey) {
+    let parsedBase;
+    try {
+      parsedBase = new URL(apiBase);
+    } catch {
+      return warn(`invalid api-base URL: ${apiBase}`);
+    }
+    if (parsedBase.protocol !== 'https:' && !isLoopbackHost(parsedBase.hostname)) {
+      return warn('refusing to transmit api-key over non-HTTPS api-base');
+    }
+    headers['x-api-key'] = apiKey;
+  }
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
   const warn = (reason) => {
     ghWarning(`AEO audit was requested but could not run: ${reason}`, 'AEO audit skipped');
@@ -256,6 +360,7 @@ export async function scanAeo(apiBase, url, opts = {}) {
       method: 'POST',
       headers,
       body: JSON.stringify({ url }),
+      redirect: apiKey ? 'error' : 'follow',
       signal: AbortSignal.timeout(30000),
     });
   } catch (err) {
@@ -598,7 +703,13 @@ async function main() {
   let result;
   if (mode === 'local') {
     log(`Scanning ${target} locally via headless Chromium …`);
-    result = scanLocal(target, { axes, preset, designMd, aeo: aeoEnabled });
+    result = scanLocal(target, {
+      axes,
+      preset,
+      designMd,
+      aeo: aeoEnabled,
+      isStaticDir: Boolean(staticDir),
+    });
   } else {
     log(`Scanning ${url} via ${apiBase} …`);
     result = await scan(apiBase, url, { axes, preset, designMd, apiKey, share });

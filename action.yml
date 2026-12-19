@@ -1,8 +1,8 @@
 # Slop Detect — GitHub Marketplace composite Action (root manifest).
 #
 # Mirrors packages/action/action.yml at the repository root so the repository
-# is directly listable on the GitHub Actions Marketplace (`uses: ravidsrk/slop-detect@v0.9.1`)
-# while keeping `uses: ravidsrk/slop-detect/packages/action@v0.9.1` working.
+# is directly listable on the GitHub Actions Marketplace (`uses: ravidsrk/slop-detect@v0.9.2`)
+# while keeping `uses: ravidsrk/slop-detect/packages/action@v0.9.2` working.
 name: 'Slop Detect — Design & AEO Gate'
 description: 'Score a landing page against default-template design and copy patterns, DESIGN.md compliance, and AEO readiness.'
 author: 'Ravindra Kumar'
@@ -144,7 +144,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
     - name: Upload SARIF to GitHub Code Scanning
       if: ${{ !cancelled() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif-file != '' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
       with:
         sarif_file: ${{ steps.scan.outputs.sarif-file }}
         category: slop-detect/${{ inputs.url || inputs.static-dir || 'scan' }}

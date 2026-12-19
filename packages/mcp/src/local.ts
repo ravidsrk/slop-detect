@@ -3,6 +3,9 @@
 // package and never calls slop-detect.com. Playwright stays an optional peer:
 // the default server is still the HTTP client.
 
+import { lstatSync, realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   AEO_CHECKS,
   COPY_PATTERNS,
@@ -17,6 +20,77 @@ import {
 } from '@slop-detect/core';
 
 const API_HOSTS = new Set(['slop-detect.com', 'www.slop-detect.com']);
+const METADATA_HOSTS = new Set([
+  '169.254.169.254',
+  '169.254.170.2',
+  '100.100.100.200',
+  'metadata.google.internal',
+  'metadata.goog',
+  'metadata',
+  'fd00:ec2::254',
+]);
+
+function isCloudMetadataUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname
+      .replace(/^\[|\]$/g, '')
+      .toLowerCase()
+      .replace(/\.$/, '');
+    if (METADATA_HOSTS.has(host)) return true;
+    if (host.startsWith('::ffff:') && (host.includes('169.254.') || host.includes('a9fe:'))) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedLocalHttpUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    if (isHostedApiUrl(u.href)) return false;
+    if (isCloudMetadataUrl(u.href)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validateLocalFileUrl(raw: string): string {
+  let filePath: string;
+  try {
+    filePath = fileURLToPath(raw);
+  } catch {
+    throw new Error(`Invalid file:// URL: ${raw}`);
+  }
+  const root = realpathSync(resolve(process.env.SLOP_LOCAL_ROOT || process.cwd()));
+  let lst;
+  try {
+    lst = lstatSync(filePath);
+  } catch {
+    throw new Error('Requested local file is outside the allowed workspace or does not exist.');
+  }
+  if (lst.isSymbolicLink() || !lst.isFile()) {
+    throw new Error(
+      'MCP --local file:// targets must be regular .html/.htm files (not directories or symlinks).'
+    );
+  }
+  if (!/\.html?$/i.test(filePath)) {
+    throw new Error('MCP --local file:// targets must be .html or .htm files.');
+  }
+  const realFile = realpathSync(filePath);
+  const rel = relative(root, realFile);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(
+      `Refusing to read file:// target outside workspace root (${root}). Set SLOP_LOCAL_ROOT to explicitly widen it.`
+    );
+  }
+  return realFile;
+}
 
 export interface LocalScanOptions {
   axes?: string[];
@@ -32,7 +106,16 @@ interface DesignMdLoad {
 
 interface LocalCli {
   scanUrl: (url: string, opts?: Record<string, unknown>) => Promise<any>;
-  loadDesignMd?: (source: string, pageUrl: string) => Promise<DesignMdLoad | null>;
+  loadDesignMd?: (
+    source: string,
+    pageUrl: string,
+    opts?: { allowFile?: boolean; isUrlAllowed?: (u: string) => boolean }
+  ) => Promise<DesignMdLoad | null>;
+  startStaticTargetServer?: (target: string) => Promise<{
+    url: string;
+    urls: string[];
+    close: () => Promise<void>;
+  }>;
 }
 
 let mode = false;
@@ -141,6 +224,9 @@ function assertNotHostedApi(url: string) {
   if (isHostedApiUrl(url)) {
     throw new Error(`Local mode does not call ${url}`);
   }
+  if (isCloudMetadataUrl(url)) {
+    throw new Error(`Local mode refuses cloud metadata URL ${url}`);
+  }
 }
 
 // Block fetches of the hosted API. Page fetches, including a page that is
@@ -227,9 +313,36 @@ export async function localScan(url: string, opts: LocalScanOptions = {}) {
     // if no /DESIGN.md exists yet (extract_design_system depends on systemContext).
     scanOpts.includeSystem = true;
     const source = opts.designMd === true ? 'auto' : opts.designMd;
-    const loaded = await cli.loadDesignMd(source, url);
+    if (source !== 'auto' && !/^https?:\/\//i.test(source)) {
+      throw new Error('design_md_url must be "auto" or an http(s):// URL.');
+    }
+    if (source !== 'auto' && !isAllowedLocalHttpUrl(source)) {
+      throw new Error(`Refusing blocked design_md_url: ${source}`);
+    }
+    const loaded = await cli.loadDesignMd(source, url, {
+      allowFile: false,
+      isUrlAllowed: isAllowedLocalHttpUrl,
+    });
     if (loaded && loaded.text) scanOpts.designMd = loaded.text;
   }
+
+  // Confine file:// targets to workspace root (regular .html/.htm only) and
+  // serve via the single-file hardened static server with external network blocked (#374).
+  if (/^file:\/\//i.test(url) && !override) {
+    const realFile = validateLocalFileUrl(url);
+    scanOpts.blockExternalNetwork = true;
+    if (typeof cli.startStaticTargetServer === 'function') {
+      const srv = await cli.startStaticTargetServer(realFile);
+      try {
+        const res = await cli.scanUrl(srv.url, scanOpts);
+        return stampScanResult({ ...res, url });
+      } finally {
+        await srv.close().catch(() => {});
+      }
+    }
+    return stampScanResult(await cli.scanUrl(`file://${realFile}`, scanOpts));
+  }
+
   return stampScanResult(await cli.scanUrl(url, scanOpts));
 }
 
@@ -240,5 +353,13 @@ export async function localAeo(url: string) {
       'check_aeo needs an http(s) URL. A file:// page has no crawler response to check.'
     );
   }
-  return stampScanResult(await runAeoChecks(url, { fetchImpl: guardedFetch as typeof fetch }));
+  if (!isAllowedLocalHttpUrl(url)) {
+    throw new Error(`check_aeo refused blocked URL: ${url}`);
+  }
+  return stampScanResult(
+    await runAeoChecks(url, {
+      fetchImpl: guardedFetch as typeof fetch,
+      isUrlAllowed: isAllowedLocalHttpUrl,
+    })
+  );
 }

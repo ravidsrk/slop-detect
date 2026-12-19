@@ -10,22 +10,24 @@ case $0 in
 esac
 [ -n "$dir" ] || dir=/
 caller_pwd=$PWD
-CDPATH= cd -- "$dir"
+CDPATH='' cd -- "$dir"
 dir=$PWD
 cd -- "$caller_pwd"
 
-repo_root=$(CDPATH= cd -- "$dir/../../.." 2>/dev/null && pwd || printf '%s' "$dir")
+repo_root=$(CDPATH='' cd -- "$dir/../../.." 2>/dev/null && pwd || printf '%s' "$dir")
 
 if [ -n "${SLOP_DETECT_BIN:-}" ] && [ -x "${SLOP_DETECT_BIN}" ]; then
   exec "${SLOP_DETECT_BIN}" "$@"
 fi
 
-# Prefer local workspace release/debug builds during development.
-if [ -x "$repo_root/target/release/slop-detect" ]; then
-  exec "$repo_root/target/release/slop-detect" "$@"
-fi
-if [ -x "$repo_root/target/debug/slop-detect" ]; then
-  exec "$repo_root/target/debug/slop-detect" "$@"
+# Only execute local workspace target/ builds when explicitly opted in (#369).
+if [ "${SLOP_USE_LOCAL_TARGET_BIN:-0}" = "1" ]; then
+  if [ -x "$repo_root/target/release/slop-detect" ]; then
+    exec "$repo_root/target/release/slop-detect" "$@"
+  fi
+  if [ -x "$repo_root/target/debug/slop-detect" ]; then
+    exec "$repo_root/target/debug/slop-detect" "$@"
+  fi
 fi
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -41,10 +43,14 @@ case "$arch" in
   *) echo "slop-detect: unsupported arch '$arch'" >&2; exit 127 ;;
 esac
 
-version_file="$repo_root/ENGINE_VERSION"
 version="0.1.0"
+version_file="$repo_root/ENGINE_VERSION"
 if [ -f "$version_file" ]; then
-  read -r version < "$version_file"
+  IFS= read -r candidate_ver < "$version_file" || true
+  case "$candidate_ver" in
+    *[!0-9.]*|'') ;;
+    *.*.*) version="$candidate_ver" ;;
+  esac
 fi
 
 asset="slop-detect-${os}-${arch}"
@@ -75,7 +81,8 @@ fi
 
 url="https://github.com/ravidsrk/slop-detect/releases/download/engine-v${version}/${asset}"
 mkdir -p "$cache_dir"
-tmp="${cached}.tmp.$$"
+tmp=$(mktemp "${cache_dir}/${asset}.tmp.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
 if command -v curl >/dev/null 2>&1; then
   curl -fsSL "$url" -o "$tmp"
 elif command -v wget >/dev/null 2>&1; then
@@ -100,4 +107,5 @@ fi
 
 chmod +x "$tmp"
 mv -f "$tmp" "$cached"
+trap - EXIT INT TERM
 exec "$cached" "$@"
