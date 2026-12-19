@@ -105,9 +105,11 @@ jobs:
         run: |
           mkdir -p preview-bundle
           cp -r apps/web/public preview-bundle/public
-          cp -r apps/web/functions preview-bundle/functions
           cp apps/web/wrangler.toml preview-bundle/wrangler.toml
-          cp apps/web/package.json preview-bundle/package.json
+          (cd apps/web && bunx wrangler pages functions build functions \
+            --build-output-directory public \
+            --outdir "$GITHUB_WORKSPACE/preview-bundle/public/_worker.js" \
+            --output-routes-path "$GITHUB_WORKSPACE/preview-bundle/public/_routes.json")
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.preflight.outputs.ready == 'true'
@@ -151,7 +153,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: preview-bundle
-          command: pages deploy public --project-name=slop-detector --branch=${{ github.head_ref }}
+          command: pages deploy public --project-name=slop-detector --branch=${{ github.head_ref }} --no-bundle
 
       - name: Comment preview pointer
         if: steps.creds.outputs.ok == 'true'
