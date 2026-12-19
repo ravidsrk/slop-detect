@@ -87,9 +87,16 @@ test('pattern-count copy matches the live engine catalogue dynamically', async (
   expect(n(/(\d+) design patterns/, agentsMd)).toBe(expected.design);
   expect(n(/(\d+) copy patterns/, agentsMd)).toBe(expected.copy);
   expect(n(/(\d+) AEO checks/, agentsMd)).toBe(expected.aeo);
-  expect(n(/Axis 1: The (\d+) design patterns/, skillMd)).toBe(expected.design);
-  expect(n(/Axis 2: The (\d+) copy patterns/, skillMd)).toBe(expected.copy);
-  expect(n(/Axis 4: AEO readiness \((\d+) checks/, skillMd)).toBe(expected.aeo);
+  // SKILL.md defers live counts to /api/patterns; if counts are written, they must match live engine counts.
+  expect(skillMd).toContain('/api/patterns');
+  for (const [re, exp] of [
+    [/Axis 1: The (\d+) design patterns/, expected.design],
+    [/Axis 2: The (\d+) copy patterns/, expected.copy],
+    [/Axis 4: AEO readiness \((\d+) checks/, expected.aeo],
+  ]) {
+    const found = n(re, skillMd);
+    if (found !== null) expect(found).toBe(exp);
+  }
 
   // index.html must not hardcode "(9 tells)" or "10/27".
   expect(landing).not.toContain('(9 tells)');

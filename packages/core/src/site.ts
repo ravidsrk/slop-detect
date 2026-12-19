@@ -104,10 +104,13 @@ export function urlsFromSitemap(xml: string): string[] {
 
 export function urlsFromHtmlLinks(html: string, pageUrl: string): string[] {
   const out: string[] = [];
-  const re = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  // Linear-time single-pass `<a ...>` extraction avoids dual `[^>]*` ReDoS (#380).
+  const tagRe = /<a\b[^>]*>/gi;
   let match: RegExpExecArray | null;
-  while ((match = re.exec(html))) {
-    const href = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+  while ((match = tagRe.exec(html))) {
+    const hm = match[0].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hm) continue;
+    const href = (hm[1] ?? hm[2] ?? hm[3] ?? '').trim();
     if (!href || href.startsWith('#')) continue;
     if (/^(mailto:|javascript:|tel:|data:)/i.test(href)) continue;
     try {
@@ -159,6 +162,77 @@ export async function readFetchedText(res: FetchedBody | null | undefined): Prom
   return out.slice(0, FETCH_TEXT_LIMIT);
 }
 
+function isApexWwwSameSite(originA: string, originB: string): boolean {
+  try {
+    const a = new URL(originA);
+    const b = new URL(originB);
+    const ha = a.hostname.toLowerCase().replace(/^www\./, '');
+    const hb = b.hostname.toLowerCase().replace(/^www\./, '');
+    return ha === hb && a.port === b.port;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchTextSafe(
+  url: string,
+  fetchImpl: typeof fetch,
+  opts: {
+    timeoutMs: number;
+    checkHop: (candidate: string, hop: number) => boolean;
+    headers?: Record<string, string>;
+  }
+): Promise<{ text: string; finalUrl: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
+  try {
+    let current = url;
+    for (let hop = 0; hop <= 5; hop++) {
+      if (!opts.checkHop(current, hop)) {
+        return { text: '', finalUrl: url };
+      }
+      const res: any = await fetchImpl(current, {
+        signal: controller.signal,
+        redirect: 'manual',
+        headers: opts.headers,
+      });
+      const status = typeof res?.status === 'number' ? res.status : 200;
+      const loc =
+        status >= 300 && status < 400
+          ? typeof res?.headers?.get === 'function'
+            ? res.headers.get('location')
+            : null
+          : null;
+      if (loc) {
+        try {
+          await res.body?.cancel?.();
+        } catch {
+          /* ignore */
+        }
+        current = new URL(loc, current).toString();
+        continue;
+      }
+      // Also support test mocks that ignore redirect:'manual' and set res.url directly
+      const finalUrl = res && typeof res.url === 'string' && res.url ? res.url : current;
+      if (finalUrl !== current && !opts.checkHop(finalUrl, hop + 1)) {
+        try {
+          await res.body?.cancel?.();
+        } catch {
+          /* ignore */
+        }
+        return { text: '', finalUrl: url };
+      }
+      const text = await readFetchedText(res);
+      return { text, finalUrl };
+    }
+    return { text: '', finalUrl: url };
+  } catch {
+    return { text: '', finalUrl: url };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function discoverSitePages(
   seed: string,
   fetchImpl: typeof fetch,
@@ -166,7 +240,8 @@ export async function discoverSitePages(
 ): Promise<SiteSample> {
   const max = normalizeSiteSampleSize(opts.max);
   const timeoutMs = opts.timeoutMs ?? 8000;
-  let origin = new URL(seed).origin;
+  const initialOrigin = new URL(seed).origin;
+  let origin = initialOrigin;
   const sitemapUrls: string[] = [];
 
   const isProtocolAndAllowed = (candidate: string): boolean => {
@@ -192,31 +267,25 @@ export async function discoverSitePages(
     }
   };
 
-  const fetchText = async (url: string, allowOriginRedirect = false) => {
+  // Seed redirect may only re-anchor to apex<->www same-site (or an explicitly allowed origin when isUrlAllowed is supplied).
+  const isSeedHopAllowed = (candidate: string, hop: number): boolean => {
+    if (!isProtocolAndAllowed(candidate)) return false;
+    if (hop === 0) return true;
     try {
-      const preCheck = allowOriginRedirect ? isProtocolAndAllowed : isSameOriginAllowed;
-      if (!preCheck(url)) return { text: '', finalUrl: url };
-      const res = await fetchImpl(url, {
-        signal: AbortSignal.timeout(timeoutMs),
-        redirect: 'follow',
-        headers: { accept: 'text/html,application/xml,text/xml,text/plain,*/*' },
-      });
-      const finalUrl = res && typeof res.url === 'string' && res.url ? res.url : url;
-      const postCheck = allowOriginRedirect ? isProtocolAndAllowed : isSameOriginAllowed;
-      if (finalUrl !== url && !postCheck(finalUrl)) {
-        try {
-          await res.body?.cancel?.();
-        } catch {
-          /* ignore */
-        }
-        return { text: '', finalUrl: url };
-      }
-      const text = await readFetchedText(res);
-      return { text, finalUrl };
+      const parsed = new URL(candidate);
+      if (parsed.origin === initialOrigin) return true;
+      return isApexWwwSameSite(initialOrigin, parsed.origin);
     } catch {
-      return { text: '', finalUrl: url };
+      return false;
     }
   };
+
+  const fetchText = (url: string, allowSeedRedirect = false) =>
+    fetchTextSafe(url, fetchImpl, {
+      timeoutMs,
+      checkHop: allowSeedRedirect ? isSeedHopAllowed : (cand) => isSameOriginAllowed(cand),
+      headers: { accept: 'text/html,application/xml,text/xml,text/plain,*/*' },
+    });
 
   const seedPage = await fetchText(seed, true);
   const base = seedPage.finalUrl || seed;
@@ -272,12 +341,20 @@ export interface HtmlCopyPage {
 
 function extractHtmlLinks(html: string): Array<{ href: string; text?: string }> {
   const links: Array<{ href: string; text?: string }> = [];
-  const re = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  for (const match of html.matchAll(re)) {
+  // Linear-time `<a ...>` scan avoids dual `[^>]*` ReDoS (#380).
+  const openRe = /<a\b[^>]*>/gi;
+  const lower = html.toLowerCase();
+  let match: RegExpExecArray | null;
+  while ((match = openRe.exec(html))) {
     if (links.length >= 300) break;
-    const href = match[1].trim();
+    const hm = match[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+    if (!hm) continue;
+    const href = hm[1].trim();
     if (!href) continue;
-    links.push({ href, text: stripHtml(match[2]).slice(0, 100) });
+    const bodyStart = match.index + match[0].length;
+    const closeIdx = lower.indexOf('</a>', bodyStart);
+    const inner = closeIdx >= 0 ? html.slice(bodyStart, Math.min(closeIdx, bodyStart + 1000)) : '';
+    links.push({ href, text: stripHtml(inner).slice(0, 100) });
   }
   return links;
 }
@@ -312,7 +389,8 @@ export function htmlToCopyInput(html: string, url = 'page'): HtmlCopyPage {
   const paragraphs = [...withoutCode.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((m) =>
     stripHtml(m[1])
   );
-  const langMatch = withoutCode.match(/<html[^>]*\blang\s*=\s*["']?([a-zA-Z-]+)/i);
+  const htmlTagMatch = withoutCode.match(/<html\b[^>]*>/i);
+  const langMatch = htmlTagMatch ? htmlTagMatch[0].match(/\blang\s*=\s*["']?([a-zA-Z-]+)/i) : null;
   return {
     url,
     text: stripHtml(withoutCode),
@@ -327,26 +405,40 @@ export function htmlToCopyInput(html: string, url = 'page'): HtmlCopyPage {
 export async function collectSiteCopyPages(
   seed: string,
   fetchImpl: typeof fetch,
-  opts: { max?: number; timeoutMs?: number; delayMs?: number } = {}
+  opts: {
+    max?: number;
+    timeoutMs?: number;
+    delayMs?: number;
+    isUrlAllowed?: (url: string) => boolean;
+  } = {}
 ): Promise<{ plan: SiteSample; pages: HtmlCopyPage[] }> {
   const plan = await discoverSitePages(seed, fetchImpl, opts);
   const pages: HtmlCopyPage[] = [];
+  const timeoutMs = opts.timeoutMs ?? 8000;
+  const checkHop = (candidate: string): boolean => {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      if (parsed.origin !== plan.origin) return false;
+      if (typeof opts.isUrlAllowed === 'function' && !opts.isUrlAllowed(parsed.toString())) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
   for (let i = 0; i < plan.urls.length; i++) {
     if (i > 0 && opts.delayMs) {
       await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     }
     const url = plan.urls[i];
-    try {
-      const res = await fetchImpl(url, {
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 8000),
-        redirect: 'follow',
-      });
-      const html = await readFetchedText(res);
-      if (!html) continue;
-      pages.push(htmlToCopyInput(html, url));
-    } catch {
-      /* a failed page is omitted; an empty set is not a Clean score */
-    }
+    const { text: html } = await fetchTextSafe(url, fetchImpl, {
+      timeoutMs,
+      checkHop,
+    });
+    if (!html) continue;
+    pages.push(htmlToCopyInput(html, url));
   }
   return { plan, pages };
 }
@@ -430,12 +522,14 @@ export function aggregateSiteScores(pages: SitePageScore[] = []): {
   eligiblePages: number;
   totalPages: number;
 } {
-  const eligible = pages.filter((page) => page.eligible && typeof page.score === 'number');
+  const eligible = pages.filter(
+    (page) => page.eligible && typeof page.score === 'number' && Number.isFinite(page.score)
+  );
   const home = pages.find((page) => page.homepage) || pages[0] || null;
+  const homeValid = home && typeof home.score === 'number' && Number.isFinite(home.score);
   const base = {
-    homepageScore: home && typeof home.score === 'number' ? home.score : null,
-    homepageTier:
-      home && typeof home.score === 'number' ? home.tier || designTier(home.score) : null,
+    homepageScore: homeValid ? home.score : null,
+    homepageTier: homeValid ? home.tier || designTier(home.score as number) : null,
     pre2022HeavyRate: null as null,
     pre2022HeavyRateStatus: 'unmeasured' as const,
     eligiblePages: eligible.length,
@@ -504,13 +598,16 @@ export function buildRenderedSiteReport(results: any[] = []) {
     }
   }
   const deduped = dedupeTemplateFindings(findings);
-  const pages: SitePageScore[] = results.map((result, index) => ({
-    url: result?.finalUrl || result?.url || `page-${index + 1}`,
-    score: typeof result?.score === 'number' ? result.score : null,
-    tier: result?.tier ?? null,
-    eligible: typeof result?.score === 'number' && !result?.blocked && !result?.error,
-    homepage: index === 0,
-  }));
+  const pages: SitePageScore[] = results.map((result, index) => {
+    const validScore = typeof result?.score === 'number' && Number.isFinite(result.score);
+    return {
+      url: result?.finalUrl || result?.url || `page-${index + 1}`,
+      score: validScore ? result.score : null,
+      tier: result?.tier ?? null,
+      eligible: validScore && !result?.blocked && !result?.error,
+      homepage: index === 0,
+    };
+  });
   const aggregate = aggregateSiteScores(pages);
   return {
     ...aggregate,

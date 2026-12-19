@@ -3,9 +3,12 @@
 // any runtime dependency or breaking Playwright fallback mode.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+export const PINNED_ENGINE_VERSION = '0.1.0';
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 
 export interface NativeEngineInfo {
   binary: string;
@@ -32,20 +35,18 @@ export function findNativeEngine(cwd = process.cwd()): NativeEngineInfo | null {
     candidates.push(process.env.SLOP_DETECT_BIN);
   }
   const exe = process.platform === 'win32' ? 'slop-detect.exe' : 'slop-detect';
-  candidates.push(resolve(cwd, 'target', 'release', exe));
-  candidates.push(resolve(cwd, 'target', 'debug', exe));
+  // Never auto-execute untrusted repo target/{release,debug} binaries unless
+  // explicitly opted into during local engine development (#369).
+  if (process.env.SLOP_USE_LOCAL_TARGET_BIN === '1') {
+    candidates.push(resolve(cwd, 'target', 'release', exe));
+    candidates.push(resolve(cwd, 'target', 'debug', exe));
+  }
 
   const asset = platformAssetName();
   if (asset) {
-    let version = '0.1.0';
-    const verFile = resolve(cwd, 'ENGINE_VERSION');
-    if (existsSync(verFile)) {
-      try {
-        version = readFileSync(verFile, 'utf8').trim() || version;
-      } catch {
-        // default version
-      }
-    }
+    // Use the pinned engine version constant rather than reading an untrusted
+    // `<cwd>/ENGINE_VERSION` file (which could traverse out of the cache dir).
+    const version = SEMVER_RE.test(PINNED_ENGINE_VERSION) ? PINNED_ENGINE_VERSION : '0.1.0';
     const cacheBase =
       process.env.XDG_CACHE_HOME ||
       (process.platform === 'win32'

@@ -281,7 +281,7 @@ const CODE = {
   ].join('\n'),
 
   ci: [
-    `${c.key('- uses')}: ravidsrk/slop-detect/packages/action@v0.9.1`,
+    `${c.key('- uses')}: ravidsrk/slop-detect/packages/action@v0.9.2`,
     `  ${c.key('with')}:`,
     `    ${c.key('url')}: ${esc('${{ steps.preview.outputs.url }}')}   ${c.cmt('# your deploy-preview URL')}`,
     `    ${c.key('axes')}: ${c.str("'design,copy,craft'")}`,

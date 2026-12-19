@@ -310,6 +310,9 @@ test('compare: scored sites show the recorded count, and withhold grades without
 test('compare: email-verified listings show grades; an unverified peer stays withheld', async () => {
   const stripe = LEADERBOARD.sites.find((s) => s.domain === 'stripe.com');
   const bolt = LEADERBOARD.sites.find((s) => s.domain === 'bolt.new');
+  // Raw third-party grades/scores are stripped from public leaderboard.json (#384).
+  expect(stripe.score).toBeUndefined();
+  expect(bolt.score).toBeUndefined();
   const r = await runCompare('stripe.com', 'bolt.new', async (url) => {
     const u = String(url);
     if (u.includes('leaderboard.json')) return new Response(JSON.stringify(LEADERBOARD));
@@ -317,14 +320,14 @@ test('compare: email-verified listings show grades; an unverified peer stays wit
       return new Response(
         JSON.stringify({
           domains: {
-            'stripe.com': { score: stripe.score, grade: stripe.grade, tier: stripe.tier },
+            'stripe.com': { score: 19, grade: 'B', tier: 'Mild' },
           },
         })
       );
     }
     return new Response('no', { status: 404 });
   });
-  expect(r.a).toContain(`>${stripe.score}<small>`);
+  expect(r.a).toContain('>19<small>');
   expect(r.a).toMatch(/arena-grade/);
   // The opt-in row did not include a count, so the card must not borrow the corpus one.
   expect(r.a).toMatch(/Pattern count unavailable/);
@@ -332,7 +335,6 @@ test('compare: email-verified listings show grades; an unverified peer stays wit
   expect(r.b).toMatch(/opt-in required/i);
   expect(r.b).toContain(`${bolt.patternsFlagged} patterns flagged on record`);
   expect(r.b).not.toMatch(/arena-grade|arena-num/);
-  expect(r.b).not.toContain(`>${bolt.score}<small>`);
   expect(r.delta).toMatch(/withheld until each domain owner opts in/i);
   expect(r.delta).not.toMatch(/pts cleaner/);
 });

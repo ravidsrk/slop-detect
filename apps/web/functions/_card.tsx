@@ -11,7 +11,6 @@
 import { raw } from 'hono/html';
 import { escapeHtml } from './_render.js';
 import { tierColors } from './_theme.js';
-import { BRAND_FONTS_HEAD } from './_brand.js';
 
 // The scan-reticle mark (light variant: ink brackets, Clean-green dot). Inlined so
 // the rasterized card needs no extra asset fetch. Source: apps/web/design/mark.svg.
@@ -90,11 +89,11 @@ export function cardHtml(slim) {
     ? escapeHtml(String(slim.patternsTotal)) + '&#8209;rule AI&#8209;design fingerprint'
     : 'AI&#8209;design fingerprint';
 
+  // Omit external Google Fonts <link> so OG rasterization never blocks up to 15s on external network I/O (#381).
   const doc = (
     <html>
       <head>
         <meta charset="utf-8" />
-        {raw(BRAND_FONTS_HEAD)}
         <style>{raw(CARD_CSS)}</style>
       </head>
       <body>

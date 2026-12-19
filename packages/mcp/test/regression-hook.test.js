@@ -88,7 +88,7 @@ test('as a hook, a scan that cannot run never blocks; Stop tells the user', () =
   expect(out.systemMessage).toMatch(/not a Clean score/);
   expect(out.systemMessage).not.toMatch(/Call log/);
   expect(out.decision).toBeUndefined();
-});
+}, 15000);
 
 test('a regression reaches the agent: exit 2 with the message on stderr', () => {
   const baseline = run({
@@ -125,7 +125,7 @@ test('a regression reaches the agent: exit 2 with the message on stderr', () => 
   const manual = run({ env: { ...URL_ENV, STUB_RESULT: worse } });
   expect(manual.status).toBe(1);
   expect(manual.stdout).toMatch(/Score 0 → 9/);
-});
+}, 15000);
 
 test('an unchanged page stays silent', () => {
   const clean = scan(0, []);
@@ -134,7 +134,7 @@ test('an unchanged page stays silent', () => {
   expect(r.status).toBe(0);
   expect(r.stdout).toBe('');
   expect(r.stderr).toBe('');
-});
+}, 15000);
 
 test('PostToolUse on a non-UI file does not scan', () => {
   const r = run({

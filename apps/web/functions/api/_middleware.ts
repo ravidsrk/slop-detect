@@ -23,14 +23,25 @@ import { requestIdFor, forwardWithId } from '../_request-id.js';
 import { report } from '../_report.js';
 import { bumpOpsStats, normalizeOpsRoute } from '../_shared.js';
 
-const ALLOWED_ORIGINS = new Set([
+const PROD_ALLOWED_ORIGINS = new Set([
   'https://slop-detect.com',
   'https://www.slop-detect.com',
   'https://slop-detector.pages.dev',
   'https://slop-detector-8by.pages.dev',
-  'http://localhost:8788',
-  'http://localhost:3000',
 ]);
+
+const DEV_LOCALHOST_ORIGINS = new Set(['http://localhost:8788', 'http://localhost:3000']);
+
+function isOriginAllowed(origin, reqUrl?: URL, env?: any) {
+  if (!origin) return false;
+  if (PROD_ALLOWED_ORIGINS.has(origin)) return true;
+  if (DEV_LOCALHOST_ORIGINS.has(origin)) {
+    const isLocalHost =
+      reqUrl && (reqUrl.hostname === 'localhost' || reqUrl.hostname === '127.0.0.1');
+    return Boolean(isLocalHost || env?.ALLOW_LOCALHOST_CORS === '1');
+  }
+  return false;
+}
 
 // Per-IP rate limit: max N scans per 60-second window.
 const SCAN_LIMIT_PER_MIN = 6;
@@ -46,8 +57,8 @@ const TIERS = {
   unlimited: { scanPerMin: Infinity, fixPerMin: Infinity, turnstile: false },
 };
 
-function corsHeaders(origin) {
-  const allow = ALLOWED_ORIGINS.has(origin) ? origin : 'https://slop-detect.com';
+function corsHeaders(origin, reqUrl?: URL, env?: any) {
+  const allow = isOriginAllowed(origin, reqUrl, env) ? origin : 'https://slop-detect.com';
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -62,10 +73,61 @@ function corsHeaders(origin) {
   };
 }
 
-function jsonResponse(data, status, origin, requestId) {
-  const headers = { 'Content-Type': 'application/json', ...corsHeaders(origin) };
+function jsonResponse(data, status, origin, requestId, reqUrl?: URL, env?: any) {
+  const headers = { 'Content-Type': 'application/json', ...corsHeaders(origin, reqUrl, env) };
   if (requestId) headers['X-Request-Id'] = requestId;
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+// Stream-capped JSON peek (max 65536 bytes) so HTTP/2 requests without
+// Content-Length can neither force unbounded parsing nor bypass fix-prompt gating (#370).
+const MAX_PEEK_BYTES = 65536;
+async function peekJsonCapped(request) {
+  const clHeader = request.headers.get('content-length');
+  if (clHeader !== null) {
+    const cl = Number(clHeader);
+    if (!Number.isFinite(cl) || cl > MAX_PEEK_BYTES) return null;
+  }
+  try {
+    const cloned = request.clone();
+    if (!cloned.body || typeof cloned.body.getReader !== 'function') {
+      if (typeof cloned.text === 'function') {
+        const txt = await cloned.text();
+        if (txt.length > MAX_PEEK_BYTES) return null;
+        return txt ? JSON.parse(txt) : null;
+      }
+      if (typeof cloned.json === 'function') {
+        return await cloned.json();
+      }
+      return null;
+    }
+    const reader = cloned.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_PEEK_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      merged.set(c, off);
+      off += c.byteLength;
+    }
+    const txt = new TextDecoder().decode(merged);
+    return txt ? JSON.parse(txt) : null;
+  } catch {
+    return null;
+  }
 }
 
 // Fire-and-forget ops-metric bump (G-05): via waitUntil when available so the
@@ -299,43 +361,23 @@ export async function onRequest(context) {
     url.pathname.replace(/^\/api\//, '').split('/')[0] || 'root'
   );
   // Unknown /api/* paths get a JSON 404 here instead of falling through to the
-  // static layer (which answered with the homepage HTML and a 200). Still
-  // counted under the bounded `other` bucket so probe volume stays visible.
+  // static layer (which answered with the homepage HTML and a 200). Do NOT write
+  // KV ops counters on unthrottled 404 probes so bots cannot saturate KV (#389).
   if (routeLabel === 'other') {
-    deferOpsBump(env, context.waitUntil, 'other', { status: 404 });
     return jsonResponse(
       { error: 'not_found', message: `No such API route: ${url.pathname}`, requestId },
       404,
       origin,
-      requestId
+      requestId,
+      url,
+      env
     );
   }
-  // Peek POST bodies BEFORE forwardWithId: constructing the forwarded clone
-  // disturbs the original's body stream (undici marks it used), which would
-  // break any later request.clone() peek. One peek serves both consumers
-  // below (fix-prompt gating, scan share:false opt-out).
+  // Peek POST bodies BEFORE forwardWithId using a strict byte-capped reader
+  // (works even under HTTP/2 without Content-Length, #370).
   let peeked = null;
-  // Bounded pre-admission peek: only bodies with a declared small size are
-  // parsed before the gates (fix-prompt{url} detection needs the body, and
-  // scan share:false needs it for the metrics opt-out). Oversized or
-  // chunked-unknown bodies skip the peek — the handler still validates them,
-  // and attackers can't force unbounded pre-admission parsing.
-  // (fix-prompt{result} bodies can exceed the cap legitimately; skipping the
-  // peek just gates them as fix-prompt, which is their correct cheap bucket.)
-  const contentLength = Number(request.headers.get('content-length') || 0);
-  const chunkedUnknown =
-    !contentLength && /chunked/i.test(request.headers.get('transfer-encoding') || '');
-  if (
-    (routeLabel === 'scan' || routeLabel === 'fix-prompt') &&
-    request.method === 'POST' &&
-    !chunkedUnknown &&
-    contentLength <= 65536
-  ) {
-    try {
-      peeked = await request.clone().json();
-    } catch {
-      peeked = null; // unparseable (or test double) — the handler 400s; count that
-    }
+  if ((routeLabel === 'scan' || routeLabel === 'fix-prompt') && request.method === 'POST') {
+    peeked = await peekJsonCapped(request);
   }
   const fwdRequest = forwardWithId(request, requestId);
   // share:false opts the scan out of ALL RESULTS writes — including anonymous
@@ -344,16 +386,17 @@ export async function onRequest(context) {
   let opsOptOut = false;
   const reject = (data, status) => {
     if (!opsOptOut) deferOpsBump(env, context.waitUntil, routeLabel, { status });
-    return jsonResponse(data, status, origin, requestId);
+    return jsonResponse(data, status, origin, requestId, url, env);
   };
 
   // CORS preflight passes through with the right headers.
   if (request.method === 'OPTIONS') {
-    const headers = { ...corsHeaders(origin), 'X-Request-Id': requestId };
+    const headers = { ...corsHeaders(origin, url, env), 'X-Request-Id': requestId };
     return new Response(null, { status: 204, headers });
   }
 
   // GET endpoints are public — only POST hits the expensive browser code.
+  // Skip KV ops writes on unthrottled GET requests to avoid KV hot-key saturation (#389).
   if (request.method !== 'POST') {
     let res;
     try {
@@ -370,7 +413,6 @@ export async function onRequest(context) {
         context.waitUntil
       );
     }
-    deferOpsBump(env, context.waitUntil, routeLabel, { status: res.status });
     const merged = new Response(res.body, res);
     merged.headers.set('X-Request-Id', requestId);
     return merged;
@@ -384,7 +426,7 @@ export async function onRequest(context) {
   //                 embedding our endpoint from a third-party page. Rejected
   //                 outright below UNLESS the caller presents a valid API key
   //                 (a key is explicit authorization to call us from anywhere).
-  const trusted = ALLOWED_ORIGINS.has(origin);
+  const trusted = isOriginAllowed(origin, url, env);
   const foreignOrigin = origin !== '' && !trusted;
 
   // Client IP — Cloudflare always sets CF-Connecting-IP on the request object.
@@ -661,7 +703,7 @@ export async function onRequest(context) {
   }
   // Attach CORS headers + rate-limit metadata to whatever the handler returns.
   const merged = new Response(res.body, res);
-  for (const [k, v] of Object.entries(corsHeaders(origin))) {
+  for (const [k, v] of Object.entries(corsHeaders(origin, url, env))) {
     merged.headers.set(k, v);
   }
   merged.headers.set('X-RateLimit-Tier', tierLabel);

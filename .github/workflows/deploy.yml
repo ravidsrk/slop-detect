@@ -3,31 +3,26 @@ name: deploy
 # Deploys the web app (apps/web) to Cloudflare Pages.
 #
 # Triggers:
-#   • workflow_run — auto-deploys after the `ci` workflow succeeds on main
-#                    (CI is the gate; a red build never ships). This is the
-#                    continuous-deploy path.
-#   • workflow_dispatch — deploy on demand from the Actions tab. Main only:
-#                    the ref guard below refuses manual runs from any other
-#                    branch (publishing uses --branch main, so anything else
-#                    would ship unreviewed code to production).
-#   • tags v*           — deploy when you cut a release tag (v0.6.0, …) from
-#                    main. The ref guard verifies tag containment in main.
-#
-# Required repository secrets (Settings → Secrets and variables → Actions):
-#   CLOUDFLARE_API_TOKEN   — a scoped token with "Pages: Write".
-#   CLOUDFLARE_ACCOUNT_ID  — your Cloudflare account id.
-# Without them the job fails fast with a clear message (it does not silently
-# no-op).
+#   • workflow_run — auto-deploys after the `ci` workflow succeeds on a push to
+#                    main in this repository (CI is the gate; fork PRs cannot
+#                    trigger this job, #368).
+#   • workflow_dispatch — deploy on demand from the Actions tab. Main only.
+#   • tags v* / rollback-* — deploy when you cut a release tag or rollback tag
+#                    from main. `rollback-*` avoids triggering npm publish.yml.
 
 on:
   workflow_dispatch:
   push:
     tags:
       - 'v*'
+      - 'rollback-*'
   workflow_run:
     workflows: ['ci']
     types: [completed]
     branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-production
@@ -38,42 +33,59 @@ jobs:
     name: Deploy to Cloudflare Pages
     runs-on: ubuntu-latest
     environment: production
-    # For the workflow_run trigger, only deploy when CI actually passed.
-    # workflow_dispatch and tag pushes always proceed (no upstream run to gate on).
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    # Strictly gate workflow_run on push-to-main inside this repository (#368).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success')
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          # On workflow_run, check out the exact commit that passed CI (defaults
-          # would grab the branch HEAD). Empty ref on other triggers = default.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.2
 
       - name: Preflight — required secrets present
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "${{ secrets.CLOUDFLARE_API_TOKEN }}" ] || [ -z "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" ]; then
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
             echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set as repo secrets."
             exit 1
           fi
 
       # Publishing uses --branch main, so the checked-out ref MUST be main (or
-      # a tag contained in it) — otherwise a manual run from a feature branch
-      # would ship unreviewed code straight to production (P1 on PR #190).
+      # a commit/tag contained in main) across all triggers (#368).
       - name: Preflight — ref is production-eligible
-        # Refs travel via env (never ${{ }} in run:) — tag/branch names may
-        # contain shell metacharacters, which would inject into the script.
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           REPO: ${{ github.repository }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
             echo "::error::manual production deploys must run from main (selected: $REF)."
             exit 1
+          fi
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            case "$WORKFLOW_RUN_SHA" in
+              ''|*[!0-9a-f]*)
+                echo "::error::unexpected workflow_run head_sha: $WORKFLOW_RUN_SHA"
+                exit 1
+                ;;
+            esac
+            status=$(gh api "repos/$REPO/compare/main...${WORKFLOW_RUN_SHA}" --jq '.status' 2>/dev/null) || status="error"
+            if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+              echo "::error::workflow_run commit ${WORKFLOW_RUN_SHA} is not contained in main (compare status: ${status})."
+              exit 1
+            fi
           fi
           if [ "$EVENT_NAME" = "push" ]; then
             case "$REF_NAME" in
@@ -89,7 +101,7 @@ jobs:
             fi
           fi
 
-      - run: bun install
+      - run: bun install --frozen-lockfile --ignore-scripts
 
       # Compile @slop-detect/core to dist — the web functions import it, so
       # wrangler needs the built output present when it bundles them.
@@ -104,8 +116,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: apps/web
-          # --branch main is load-bearing: without it `pages deploy` creates a
-          # PREVIEW deployment and production never moves (S5 finding for
-          # #152 — prod served pre-T-14 wording with /api/health missing for
-          # 12h+ across 20 green main merges while health-ping stayed red).
           command: pages deploy public --project-name=slop-detector --branch main

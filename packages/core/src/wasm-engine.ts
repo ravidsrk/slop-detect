@@ -50,6 +50,8 @@ export async function loadSlopWasm(
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
+  const MAX_WASM_PAYLOAD_BYTES = 2 * 1024 * 1024;
+
   function call<T = any>(
     op: string,
     payload: string | Record<string, unknown> | unknown[] = ''
@@ -57,9 +59,24 @@ export async function loadSlopWasm(
     const rawPayload = typeof payload === 'string' ? payload : JSON.stringify(payload);
     const opBytes = encoder.encode(op);
     const payloadBytes = encoder.encode(rawPayload);
-    const opPtr = exports.slop_alloc(opBytes.length);
-    const payloadPtr = exports.slop_alloc(payloadBytes.length);
+    if (opBytes.length > 128) {
+      throw new RangeError('WASM op name exceeds 128-byte limit');
+    }
+    if (payloadBytes.length > MAX_WASM_PAYLOAD_BYTES) {
+      throw new RangeError('WASM payload exceeds 2 MiB limit');
+    }
+    const opPtr = opBytes.length > 0 ? exports.slop_alloc(opBytes.length) : 0;
+    if (opBytes.length > 0 && opPtr === 0) {
+      throw new Error('WASM allocation failed for op buffer');
+    }
+    let payloadPtr = 0;
     try {
+      if (payloadBytes.length > 0) {
+        payloadPtr = exports.slop_alloc(payloadBytes.length);
+        if (payloadPtr === 0) {
+          throw new Error('WASM allocation failed for payload buffer');
+        }
+      }
       if (opBytes.length > 0) {
         new Uint8Array(exports.memory.buffer, opPtr, opBytes.length).set(opBytes);
       }
@@ -69,12 +86,19 @@ export async function loadSlopWasm(
       const packed = exports.slop_call(opPtr, opBytes.length, payloadPtr, payloadBytes.length);
       const outPtr = Number(packed >> 32n);
       const outLen = Number(packed & 0xffffffffn);
-      const outStr = decoder.decode(new Uint8Array(exports.memory.buffer, outPtr, outLen));
-      exports.slop_dealloc(outPtr, outLen);
+      if (outPtr === 0 || outLen === 0) {
+        throw new Error('WASM call returned empty or null output buffer');
+      }
+      let outStr: string;
+      try {
+        outStr = decoder.decode(new Uint8Array(exports.memory.buffer, outPtr, outLen));
+      } finally {
+        exports.slop_dealloc(outPtr, outLen);
+      }
       return JSON.parse(outStr) as T;
     } finally {
-      exports.slop_dealloc(opPtr, opBytes.length);
-      exports.slop_dealloc(payloadPtr, payloadBytes.length);
+      if (opPtr !== 0) exports.slop_dealloc(opPtr, opBytes.length);
+      if (payloadPtr !== 0) exports.slop_dealloc(payloadPtr, payloadBytes.length);
     }
   }
 

@@ -30,7 +30,9 @@ export function readNamespaces() {
     .join('\n');
   const out = {};
   const blocks = text.split('[[kv_namespaces]]').slice(1);
-  for (const b of blocks) {
+  for (const rawBlock of blocks) {
+    // Stop before any subsequent TOML section (e.g. [[env.preview.kv_namespaces]]).
+    const b = rawBlock.split(/\n\[/)[0];
     const binding = b.match(/binding\s*=\s*"([^"]+)"/)?.[1];
     const id = b.match(/\bid\s*=\s*"([^"]+)"/)?.[1];
     if (binding && id) out[binding] = id;
@@ -239,7 +241,15 @@ export async function verifyNamespace(kv, manifest) {
   const live = new Map((await kv.listKeys()).map((k) => [k.name, k]));
   const mismatched = [];
   let checked = 0;
+  let skippedExpired = 0;
+  const nowSec = Math.floor(Date.now() / 1000);
   for (const e of manifest.entries) {
+    // Mirror restoreNamespace: entries already expired (or within MIN_TTL of
+    // expiring) were intentionally not resurrected and must not fail verify (#390).
+    if (e.expiration && e.expiration - nowSec < MIN_TTL) {
+      skippedExpired++;
+      continue;
+    }
     if (!live.has(e.name)) {
       mismatched.push({ name: e.name, reason: 'missing-live' });
       continue;
@@ -249,7 +259,13 @@ export async function verifyNamespace(kv, manifest) {
     if (raw === null || sha256(raw) !== e.sha256)
       mismatched.push({ name: e.name, reason: 'bytes-differ' });
   }
-  return { checked, mismatched, liveKeys: live.size, backupKeys: manifest.entries.length };
+  return {
+    checked,
+    skippedExpired,
+    mismatched,
+    liveKeys: live.size,
+    backupKeys: manifest.entries.length,
+  };
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────

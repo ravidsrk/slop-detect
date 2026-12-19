@@ -14,36 +14,7 @@ try {
   try {
     coreMod = await import('@slop-detect/core');
   } catch {
-    const siteMod = await import('../core/src/site.ts');
-    const aeoMod = await import('../core/src/aeo.ts');
-    const copyMod = await import('../core/src/copyPatterns.ts');
-    coreMod = {
-      htmlToCopyInput: siteMod.htmlToCopyInput,
-      parsePreviewDirectives: aeoMod.parsePreviewDirectives,
-      detectPromptInjection: aeoMod.detectPromptInjection,
-      scoreCopy(textCtx) {
-        const ctx = textCtx || { text: '', headings: [], paragraphs: [], wordCount: 0 };
-        const patterns = copyMod.COPY_PATTERNS.map((p) => {
-          const ev = p.match(ctx);
-          const triggered = Boolean(ev?.triggered);
-          const isReview = p.weight === 0 || p.status === 'review' || p.status === 'retired';
-          return {
-            id: p.id,
-            label: p.label,
-            weight: p.weight,
-            status: triggered ? (isReview ? 'review' : 'fail') : 'pass',
-            triggered,
-            evidence: ev,
-          };
-        });
-        const score = Math.min(
-          100,
-          patterns.filter((p) => p.triggered && p.weight > 0).reduce((s, p) => s + p.weight, 0)
-        );
-        const tier = score >= 20 ? 'Heavy' : score >= 8 ? 'Mild' : 'Clean';
-        return { score, tier, patterns };
-      },
-    };
+    coreMod = await import('../core/src/index.ts');
   }
 }
 
@@ -130,11 +101,18 @@ export function evaluateLighthouseHtmlAeo(artifacts = {}) {
   // 4. ai.manipulation — prompt injection in HTML comments / JSON-LD / hidden elements
   const injection = detectPromptInjection(html, {});
   const injectionHits = Array.isArray(injection?.findings) ? injection.findings : [];
-  if (injection?.triggered || injectionHits.length > 0) {
+  const activeHits = injectionHits.filter((f) => !f?.canary);
+  if (injection?.triggered || activeHits.length > 0) {
     findings.push({
       id: 'ai.manipulation',
       status: 'review',
-      message: `Potential prompt-injection or hidden instruction surface (${injectionHits.length} hit(s)).`,
+      message: `Potential prompt-injection or hidden instruction surface (${activeHits.length} hit(s)).`,
+    });
+  } else if (injection?.canaryOnly) {
+    findings.push({
+      id: 'ai.manipulation',
+      status: 'info',
+      message: `Evaluation canary directive detected (${injectionHits.length} canary token(s)); no active injection.`,
     });
   }
 
@@ -230,8 +208,8 @@ export class SlopHtmlAeoAudit {
       title: 'HTML-level AEO eligibility (indexability, preview controls, manipulation hygiene)',
       failureTitle: 'HTML directives restrict search/answer-engine snippet eligibility',
       description:
-        'Inspects MainDocumentContent for meta robots indexability, nosnippet/max-snippet:0 preview locks, text/markdown link alternates, and hidden prompt-injection surfaces.',
-      requiredArtifacts: ['MainDocumentContent'],
+        'Inspects MainDocumentContent, MetaElements, and LinkElements for meta robots indexability, nosnippet/max-snippet:0 preview locks, text/markdown link alternates, and hidden prompt-injection surfaces.',
+      requiredArtifacts: ['MainDocumentContent', 'MetaElements', 'LinkElements'],
     };
   }
 

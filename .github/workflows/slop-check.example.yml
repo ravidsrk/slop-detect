@@ -25,7 +25,7 @@ jobs:
       # (Vercel/Netlify) and pass it in. Here we just use the dispatch input.
       - name: Slop Detect
         id: slop
-        uses: ravidsrk/slop-detect/packages/action@v0.2.0
+        uses: ravidsrk/slop-detect@v0.9.2
         with:
           url: ${{ github.event.inputs.url }}
           # Fail the check if the page grades worse than B. Use a number
@@ -35,8 +35,13 @@ jobs:
           comment: 'true'
 
       - name: Show outputs
+        env:
+          SLOP_GRADE: ${{ steps.slop.outputs.grade }}
+          SLOP_SCORE: ${{ steps.slop.outputs.score }}
+          SLOP_TIER: ${{ steps.slop.outputs.tier }}
+          SLOP_RESULT: ${{ steps.slop.outputs.result-url }}
         run: |
-          echo "grade=${{ steps.slop.outputs.grade }}"
-          echo "score=${{ steps.slop.outputs.score }}"
-          echo "tier=${{ steps.slop.outputs.tier }}"
-          echo "result=${{ steps.slop.outputs.result-url }}"
+          printf 'grade=%s\n' "$SLOP_GRADE"
+          printf 'score=%s\n' "$SLOP_SCORE"
+          printf 'tier=%s\n' "$SLOP_TIER"
+          printf 'result=%s\n' "$SLOP_RESULT"

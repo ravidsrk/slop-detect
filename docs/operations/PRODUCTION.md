@@ -45,11 +45,11 @@ Legend: ✅ done in-repo · 🔧 needs you (secret/decision/data) · ⏳ follow-
     `publish.yml` — it publishes `slop-detect-core`, the CLI, and the MCP
     server. Consumers keep `npm install slop-detect-core`; no migration needed.
 - ✅ **Engine + DOM golden tests** (scoring/grades/presets/combine + catalogue
-  integrity + DOM-level golden fixtures in `packages/cli/test/golden.test.js` across all 27 design patterns).
+  integrity + DOM-level golden fixtures in `packages/cli/test/golden.test.js` across the full design pattern catalogue).
 
 ## 🟡 Medium / follow-up
 
-- ✅ Version drift fixed (all `0.8.0` / `definitions@2026.09`, lockfile synced).
+- ✅ Version alignment synced across core, CLI, MCP, and `definitions@2026.11`.
 - ✅ Security headers + CSP (scoped to Google Fonts + Turnstile). ⏳ Graduate CSP
   from `'unsafe-inline'` to nonces once index.html inline scripts are audited.
 - 🟡 **Calibrate detection — harness shipped, data pending.** Added deterministic
@@ -74,12 +74,16 @@ Legend: ✅ done in-repo · 🔧 needs you (secret/decision/data) · ⏳ follow-
 | Pages env | `SCAN_DISABLED` | emergency kill switch (`1` to pause) |
 | Pages env | `ERROR_WEBHOOK` | error alerts (optional) |
 | Pages env | `TURNSTILE_SECRET` | captcha (already external) |
-| Pages env | `RESEND_API_KEY` / `ALERT_FROM` / `ALERT_POSTAL_ADDRESS` | send monitoring emails + CAN-SPAM postal address (optional) |
+| Pages env | `RESEND_API_KEY` / `ALERT_FROM` / `MAIL_POSTAL_ADDRESS` | send monitoring emails + CAN-SPAM postal address (optional; alerts fail closed without `MAIL_POSTAL_ADDRESS`) |
+| Pages env | `RESEND_WEBHOOK_SECRET` | Svix HMAC-SHA256 verification secret for `POST /api/email/webhook` bounce/complaint suppression |
 | Pages env | `CRON_SECRET` | auth for `/api/cron/sweep` |
 | Pages env | `INTERNAL_API_KEY` | unlimited-tier key for sweep re-scans |
-| Pages env | `SWEEP_MAX` | domains re-scanned per sweep (default 50) |
-| Pages env | `SESSION_SECRET` | HMAC secret for dashboard magic-link sessions |
-| Repo secret | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | deploy |
+| Pages env | `SWEEP_MAX` | domains re-scanned per sweep (default 10, capped 50) |
+| Pages env | `SESSION_SECRET` | HMAC secret for `__Host-sd_session` dashboard sessions & unsubscribe tokens |
+| Pages env | `BROWSER_WARM_REUSE` | optional (`1`) to keep Chromium warm on paid Browser Rendering plans; default `0` closes after each scan |
+| Repo var | `MONITORING_ENABLED` | set to `true` to enable scheduled `monitor-sweep.yml` runs |
+| Repo secret | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | production deploy (`deploy.yml`) |
+| Repo secret | `CLOUDFLARE_PREVIEW_API_TOKEN` | preview-only token for `preview.yml` (optional; falls back to `CLOUDFLARE_API_TOKEN`) |
 | Repo secret | `NPM_TOKEN` | publish core/cli/mcp to npm (`publish.yml`) |
 | Repo secret | `CRON_SECRET` | the `monitor-sweep` workflow auth (matches Pages) |
-| Repo setting | branch protection → require `test` + `lint` | merge gate |
+| Repo setting | branch protection → require `test` + `lint` + `typecheck` | merge gate |

@@ -4,7 +4,7 @@ description: Audit a landing page in headless Chromium for DESIGN.md token compl
 license: MIT
 metadata:
   author: ravidsrk
-  version: "0.9.1"
+  version: "0.9.2"
   homepage: "https://slop-detect.com"
   repository: "https://github.com/ravidsrk/slop-detect"
 compatibility: Runs offline by default via the local slop-detect CLI (Playwright Chromium) or slop-detect-mcp --local with zero external data egress. Optional hosted API mode (slop-detect.com/api/scan) sends only the target URL.
@@ -14,16 +14,16 @@ compatibility: Runs offline by default via the local slop-detect CLI (Playwright
 
 Deterministic landing-page auditor and rendered-DOM `DESIGN.md` conformance gate (`definitions@2026.11`).
 
-- **Offline default local runner:** `npx slop-detect <url>` (Playwright Chromium) and `npx -y -p slop-detect -p slop-detect-mcp slop-detect-mcp --local` run offline on this machine with zero data egress.
-- **Optional hosted API:** Only when you explicitly call `https://slop-detect.com/api/*` does data leave the machine, and only the target `url` and scan options are transmitted. Pass `"share": false` (the MCP default) to keep scans off public permalinks.
+- **Offline default local runner:** `npx slop-detect@0.9.2 <url>` (Playwright Chromium) and `npx -y -p slop-detect@0.9.2 -p slop-detect-mcp@0.9.2 slop-detect-mcp --local` run offline on this machine with zero data egress.
+- **Optional hosted API:** Only when you explicitly call `https://slop-detect.com/api/*` (or run `slop-detect-mcp` without `--local`) does data leave the machine, and only the target `url` and scan options are transmitted. Pass `"share": false` (the MCP default) to keep scans off public permalinks.
 - **Live catalogue authority:** Never hardcode counts in UI or reports — fetch live counts, weights, and lifecycle status from `GET https://slop-detect.com/api/patterns` or MCP resource `slop://spec/patterns`.
 
 ## Five axes and polarity
 
-- **Axis 1: The 45 design patterns** — *lower is better* (`Clean` 0–9 · `Mild` 10–27 · `Heavy` ≥28). Deterministic computed-style checks for default-template patterns. Weight 0 review rules add 0 points.
-- **Axis 2: The 26 copy patterns** — *lower is better* (`Clean` 0–7 · `Mild` 8–19 · `Heavy` ≥20). Prose density tells plus zero-taste paste hygiene (leaked chatbot markup, reply residue, unfilled placeholders, raw Markdown, hidden Unicode).
+- **Axis 1: Design patterns** (live count from `/api/patterns`) — *lower is better* (`Clean` 0–9 · `Mild` 10–27 · `Heavy` ≥28). Deterministic computed-style checks for default-template patterns. Weight 0 review rules add 0 points.
+- **Axis 2: Copy patterns** (live count from `/api/patterns`) — *lower is better* (`Clean` 0–7 · `Mild` 8–19 · `Heavy` ≥20). Prose density tells plus zero-taste paste hygiene (leaked chatbot markup, reply residue, unfilled placeholders, raw Markdown, hidden Unicode).
 - **Axis 3: System (`DESIGN.md` / DTCG `tokens.json`)** — *higher is better* (`Aligned` ≥80 · `Drifting` 50–79 · `Off-system` <50). Compares live rendered DOM tokens against declared tokens in Oklab ΔE and waives intentionally declared brand choices.
-- **Axis 4: AEO readiness (16 checks)** — *higher is better* (`Eligible` ≥80 · `Partially Eligible` 50–79 · `Restricted` <50). Technical eligibility for search and user-action crawlers using an honest scanner User-Agent (never spoofs vendor bots).
+- **Axis 4: AEO readiness** (live check count from `/api/patterns`) — *higher is better* (`Eligible` ≥80 · `Partially Eligible` 50–79 · `Restricted` <50). Technical eligibility for search and user-action crawlers using an honest scanner User-Agent (never spoofs vendor bots).
 - **Axis 5: Craft floor** — *higher is better* (separate 0–100 defect floor; never feeds Design, Copy, or Clean/Mild/Heavy).
 
 All scores measure overlap with common template defaults or declared tokens — never claim a page was written or built by a human or machine.

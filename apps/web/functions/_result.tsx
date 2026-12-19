@@ -17,7 +17,15 @@
 // RESULT_CSS alongside BRAND_CSS + UI_CSS. This file imports the foundation but does
 // not edit it (foundation acceptance gate).
 
-import { PATTERNS, FIXES, AEO_CHECKS } from '@slop-detect/core';
+import {
+  PATTERNS,
+  FIXES,
+  AEO_CHECKS,
+  sanitizeUntrustedScalar,
+  shellQuoteArg,
+  UNTRUSTED_DATA_PREAMBLE,
+  wrapUntrustedData,
+} from '@slop-detect/core';
 import { categoryCleanFractions } from './_data.js';
 import { jsonForScript } from './_render.js';
 import { tierFill, tierText, tierPillBg, systemAxisColor } from './_theme.js';
@@ -126,33 +134,42 @@ export function buildResultView(slim: any) {
 // from the persisted ids + FIXES (the engine's buildFixPrompt needs the full
 // pattern list + evidence, which the slim record does not keep).
 export function assembleFixPrompt(slim: any, view: any) {
-  const url = slim.finalUrl || slim.url || `https://${slim.domain}`;
+  const rawUrl = slim.finalUrl || slim.url || `https://${slim.domain}`;
+  const url =
+    sanitizeUntrustedScalar(rawUrl, 300) || `https://${sanitizeUntrustedScalar(slim.domain, 120)}`;
+  const domain = sanitizeUntrustedScalar(slim.domain, 120);
+  const rescanCmd = `npx slop-detect ${shellQuoteArg(url)} --fix`;
   const sysDrift = slim.system?.drift || [];
   if (view.breakdownAvailable === false && !sysDrift.length) {
     if (slim.withheld) {
-      return `${slim.domain} has ${view.flaggedTotal} of ${view.patternsTotal} patterns flagged on record (public grade and tier withheld — opt-in required, uncalibrated beta). The per-pattern breakdown for this scan was not saved; rescan ${url} (or run \`npx slop-detect ${url} --fix\`) to get the fix prompt.`;
+      return `${domain} has ${view.flaggedTotal} of ${view.patternsTotal} patterns flagged on record (public grade and tier withheld — opt-in required, uncalibrated beta). The per-pattern breakdown for this scan was not saved; rescan ${url} (or run \`${rescanCmd}\`) to get the fix prompt.`;
     }
-    return `${slim.domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector, flagging ${view.flaggedTotal} of ${view.patternsTotal} patterns. The per-pattern breakdown for this scan was not saved; rescan ${url} (or run \`npx slop-detect ${url} --fix\`) to get the fix prompt.`;
+    return `${domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector, flagging ${view.flaggedTotal} of ${view.patternsTotal} patterns. The per-pattern breakdown for this scan was not saved; rescan ${url} (or run \`${rescanCmd}\`) to get the fix prompt.`;
   }
   if (!view.fixes.length && !sysDrift.length) {
     if (slim.withheld) {
-      return `${slim.domain} triggered 0 of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld — opt-in required, uncalibrated beta). Nothing to fix on the design axis.`;
+      return `${domain} triggered 0 of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld — opt-in required, uncalibrated beta). Nothing to fix on the design axis.`;
     }
-    return `${slim.domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector and triggered 0 of ${view.patternsTotal} patterns. Nothing to fix on the design axis.`;
+    return `${domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector and triggered 0 of ${view.patternsTotal} patterns. Nothing to fix on the design axis.`;
   }
   const lines = [
     `# Landing page slop fix prompt`,
     ``,
+    UNTRUSTED_DATA_PREAMBLE,
+    ``,
     slim.withheld
-      ? `${url} triggered ${view.flaggedTotal} of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld — opt-in required, uncalibrated beta). Address each pattern below.`
-      : `${url} scored ${slim.score}/100 on the AI-design-slop detector — tier ${slim.tier} — triggering ${view.flaggedTotal} of ${view.patternsTotal} patterns. Reduce the score below 10 (Clean) by addressing each pattern below.`,
+      ? `Target: ${wrapUntrustedData('url', url)} — triggered ${view.flaggedTotal} of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld — opt-in required, uncalibrated beta). Address each pattern below.`
+      : `Target: ${wrapUntrustedData('url', url)} — scored ${slim.score}/100 on the AI-design-slop detector (tier ${slim.tier}), triggering ${view.flaggedTotal} of ${view.patternsTotal} patterns. Reduce the score below 10 (Clean) by addressing each pattern below.`,
   ];
   if (view.fixes.length) {
     lines.push(``, `## Issues to fix (highest weight first)`);
     view.fixes.forEach((f: any, i: number) => {
+      const heading = slim.withheld
+        ? `### ${i + 1}. ${sanitizeUntrustedScalar(f.label, 120)}`
+        : `### ${i + 1}. ${sanitizeUntrustedScalar(f.label, 120)} (+${f.weight})`;
       lines.push(
         ``,
-        `### ${i + 1}. ${f.label} (+${f.weight})`,
+        heading,
         ``,
         `Why this reads as AI-slop: ${f.why}`,
         ``,
@@ -163,19 +180,17 @@ export function assembleFixPrompt(slim: any, view: any) {
     });
   }
   if (sysDrift.length) {
-    lines.push(
-      ``,
-      `## Design-system drift (${slim.system.score}/100 — ${slim.system.tier})`,
-      ``,
-      `Align the page with its declared DESIGN.md tokens:`
-    );
+    const sysHeading = slim.withheld
+      ? `## Design-system drift`
+      : `## Design-system drift (${slim.system.score}/100 — ${slim.system.tier})`;
+    lines.push(``, sysHeading, ``, `Align the page with its declared DESIGN.md tokens:`);
     sysDrift.forEach((d: any, i: number) => {
-      lines.push(
-        ``,
-        `### ${i + 1}. ${d.label || d.id} (-${d.weight || 0})`,
-        ``,
-        `Drift: ${d.message || d.id}`
-      );
+      const dLabel = sanitizeUntrustedScalar(d.label || d.id, 120);
+      const dMsg = sanitizeUntrustedScalar(d.message || d.id, 240);
+      const dHeading = slim.withheld
+        ? `### ${i + 1}. ${dLabel}`
+        : `### ${i + 1}. ${dLabel} (-${d.weight || 0})`;
+      lines.push(``, dHeading, ``, `Drift: ${wrapUntrustedData('drift', dMsg)}`);
     });
   }
   lines.push(
@@ -418,7 +433,7 @@ export function resultScript(opts: {
   function handoff(key){
     var t=AI_TARGETS[key];if(!t||!FIX_PROMPT)return;
     var enc=encodeURIComponent(FIX_PROMPT);
-    if(enc.length<=6000||key==='cursor'){window.open(t.base+enc,'_blank','noopener,noreferrer');return;}
+    if(enc.length<=6000){window.open(t.base+enc,'_blank','noopener,noreferrer');return;}
     if(navigator.clipboard)navigator.clipboard.writeText(FIX_PROMPT).catch(function(){});
     flash('✓ Prompt copied — paste into '+t.label);
     if(t.blank)window.open(t.blank,'_blank','noopener,noreferrer');
@@ -591,7 +606,9 @@ export function BigScore({
     { label: 'Compare →', href: `${origin}/compare?a=${encodeURIComponent(slim.domain)}` },
     { label: 'Rescan →', href: `${origin}/?url=${encodeURIComponent(slim.domain)}` },
     { label: 'Printable report →', href: `${origin}/report/${slim.domain}` },
-    ...(slim.id ? [{ label: 'This scan →', href: `${origin}/r/${slim.id}` }] : []),
+    ...(slim.id && !slim.withheld
+      ? [{ label: 'This scan →', href: `${origin}/r/${slim.id}` }]
+      : []),
   ];
   return (
     <div class="bs">
@@ -668,13 +685,17 @@ export function CategoryBars({
           class="cbar-item"
           data-cat-jump={c.key}
           aria-controls={`bd-${c.key}`}
-          aria-label={`${c.label}: ${c.cleanPct}% clean${c.flagged ? `, ${c.flagged} flagged` : ''}. Jump to the ${c.label} breakdown`}
+          aria-label={
+            withheld
+              ? `${c.label}: ${c.flagged ? `${c.flagged} flagged` : 'clean'}. Jump to the ${c.label} breakdown`
+              : `${c.label}: ${c.cleanPct}% clean${c.flagged ? `, ${c.flagged} flagged` : ''}. Jump to the ${c.label} breakdown`
+          }
           title={`Jump to ${c.label} breakdown`}
         >
           <span class="cbar-track" aria-hidden="true">
             <span
               class="cbar-fill"
-              style={`display:block;width:${c.cleanPct}%;background:${withheld ? 'var(--text-5)' : tierFill(c.tier)}`}
+              style={`display:block;width:${withheld ? (c.flagged ? 0 : 100) : c.cleanPct}%;background:${withheld ? 'var(--text-5)' : tierFill(c.tier)}`}
             />
           </span>
           <span class="cbar-name">{c.label}</span>
@@ -824,12 +845,19 @@ export function AxisStrip({ slim }: { slim: any }) {
           color: 'var(--text-4)',
         },
     sys
-      ? {
-          k: 'system · DESIGN.md · higher is better',
-          v: `${sys.score}/100`,
-          t: `${sys.tier} · uncalibrated beta`,
-          color: systemAxisColor(sys.score),
-        }
+      ? slim.withheld
+        ? {
+            k: 'system · DESIGN.md · higher is better',
+            v: 'withheld',
+            t: 'opt-in required (uncalibrated beta)',
+            color: 'var(--text-4)',
+          }
+        : {
+            k: 'system · DESIGN.md · higher is better',
+            v: `${sys.score}/100`,
+            t: `${sys.tier} · uncalibrated beta`,
+            color: systemAxisColor(sys.score),
+          }
       : {
           k: 'system · DESIGN.md · higher is better',
           v: 'none',
@@ -876,7 +904,7 @@ export function AxisStrip({ slim }: { slim: any }) {
 // pass/fail is evaluated live on demand via POST /api/aeo rather than faking ✓/✗.
 export function SystemAeoCards({ slim }: { slim: any }) {
   const sys = slim.system || null;
-  const sysTierColor = sys ? systemAxisColor(sys.score) : 'var(--text-4)';
+  const sysTierColor = sys && !slim.withheld ? systemAxisColor(sys.score) : 'var(--text-4)';
   return (
     <div class="sa">
       <div class="sa-card">
@@ -884,7 +912,7 @@ export function SystemAeoCards({ slim }: { slim: any }) {
           <span class="sa-title">system · DESIGN.md drift</span>
           {sys ? (
             <span class="sa-tier" style={`color:${sysTierColor}`}>
-              {sys.tier} · {sys.score}
+              {slim.withheld ? 'withheld · opt-in required' : `${sys.tier} · ${sys.score}`}
             </span>
           ) : null}
         </div>
@@ -1278,13 +1306,14 @@ export function Analytics({
     : [];
   const totalScans = dist ? dist.reduce((s, n) => s + (n || 0), 0) : 0;
   const showTime = points.length >= 2;
+  const showRadar = !slim?.withheld && categories.length > 0;
   const showDist = !!dist && totalScans >= 5;
   const showNeighbors = !!neighbors?.rows?.length;
-  if (!showTime && !showDist && !showNeighbors && !categories.length) return null;
+  if (!showTime && !showDist && !showNeighbors && !showRadar) return null;
   return (
     <div class="analytics">
       {showTime ? <ScoreOverTime points={points} /> : null}
-      {categories.length ? (
+      {showRadar ? (
         <Radar categories={categories} tier={slim.tier} catAvg={catAvg} catAvgCount={catAvgCount} />
       ) : null}
       {showNeighbors ? (
@@ -1350,7 +1379,7 @@ export function FixesPanel({
                   </span>{' '}
                   {f.label}
                 </span>
-                <span class="fix-w">+{f.weight}</span>
+                {!withheld ? <span class="fix-w">+{f.weight}</span> : null}
               </div>
               <div class="fix-grid">
                 <span class="fix-k why">why</span>

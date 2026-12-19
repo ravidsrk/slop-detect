@@ -25,6 +25,15 @@ function json(data, status = 200) {
   });
 }
 
+function redactPublicFlowDay(day) {
+  if (!day || typeof day !== 'object') return day;
+  if (!day.flows || typeof day.flows !== 'object') return day;
+  // Strip dashboard.link_sent from unauthenticated public /api/stats so attackers
+  // cannot use it as a real-time subscriber email enumeration oracle (#382).
+  const { dashboard: _dashboard, ...publicFlows } = day.flows;
+  return { ...day, flows: publicFlows };
+}
+
 export async function onRequestGet({ env }) {
   if (!env.RESULTS)
     return json({
@@ -45,6 +54,9 @@ export async function onRequestGet({ env }) {
   return json({
     ...(stats || { count: 0, avgScore: 0, slopShare: 0, clean: 0, mild: 0, heavy: 0 }),
     ops,
-    flows,
+    flows: {
+      today: redactPublicFlowDay(flows?.today),
+      yesterday: redactPublicFlowDay(flows?.yesterday),
+    },
   });
 }

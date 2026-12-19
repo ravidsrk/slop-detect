@@ -65,7 +65,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
 
   const origin = new URL(request.url).origin;
-  const max = Math.min(200, Math.max(1, parseInt(env.SWEEP_MAX || '50', 10) || 50));
+  // Default to a subrequest-safe batch size (10 watches/invocation, #386) so
+  // one sweep stays well inside Cloudflare Workers' subrequest and wall-clock budgets.
+  const reqUrl = new URL(request.url);
+  const maxParam = reqUrl.searchParams.get('max');
+  const defaultMax = parseInt(env.SWEEP_MAX || '10', 10) || 10;
+  const max = Math.min(50, Math.max(1, parseInt(maxParam || String(defaultMax), 10) || defaultMax));
 
   // Re-scan a watched domain through the public scan path (keyed unlimited →
   // bypasses limits/cost-cap/Turnstile). Watches that opted into design-system
@@ -172,11 +177,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
       permalink: resultUrl,
     });
     const host = new URL(check.url).hostname.toLowerCase();
-    const payload = host.includes('slack.com')
-      ? built.slack
-      : host.includes('discord.com') || host.includes('discordapp.com')
-        ? built.discord
-        : { ...built.json, kind };
+    const isSlack = host === 'hooks.slack.com' || host.endsWith('.slack.com');
+    const isDiscord =
+      host === 'discord.com' ||
+      host.endsWith('.discord.com') ||
+      host === 'discordapp.com' ||
+      host.endsWith('.discordapp.com');
+    const payload = isSlack ? built.slack : isDiscord ? built.discord : { ...built.json, kind };
+    // Never follow HTTP redirects on webhook POSTs (maxHops: 1, #386).
     const res = await fetchAllowedUrl(
       check.url,
       {
@@ -184,7 +192,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       },
-      { timeoutMs: 5000, maxHops: 2, attempts: 1 }
+      { timeoutMs: 5000, maxHops: 1, attempts: 1 }
     );
     return { sent: Boolean(res && res.ok) };
   };

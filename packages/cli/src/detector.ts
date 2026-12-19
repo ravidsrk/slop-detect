@@ -3,6 +3,8 @@
 // results, computes a 0-100 score.
 
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import {
   PATTERNS,
   buildPageScript,
@@ -31,6 +33,59 @@ import {
   type SlopRcConfig,
 } from '@slop-detect/core';
 
+const require = createRequire(import.meta.url);
+
+const METADATA_HOSTS = new Set([
+  '169.254.169.254',
+  '169.254.170.2',
+  '100.100.100.200',
+  'metadata.google.internal',
+  'metadata.goog',
+  'metadata',
+  'fd00:ec2::254',
+]);
+
+export function isCloudMetadataUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname
+      .replace(/^\[|\]$/g, '')
+      .toLowerCase()
+      .replace(/\.$/, '');
+    if (METADATA_HOSTS.has(host)) return true;
+    // IPv4-mapped IPv6 cloud metadata
+    if (host.startsWith('::ffff:') && (host.includes('169.254.') || host.includes('a9fe:'))) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function isLoopbackUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 const LOCAL_ENVIRONMENT = {
   viewport: { width: 1280, height: 800 },
   userAgent: SCANNER_USER_AGENT,
@@ -56,11 +111,14 @@ export interface ScanOptions {
   a11y?: boolean;
   // Optional weight-0 watchlist signals (--experimental).
   experimental?: boolean;
-  // Optional .sloprc.json and inline waiver controls (#207).
+  // Optional .sloprc.json and inline waiver controls (#207, #379).
   config?: SlopRcConfig | null;
   only?: string[];
   skip?: string[];
   noInlineIgnores?: boolean;
+  allowInlineIgnores?: boolean;
+  // Block non-loopback outbound network requests in Chromium (local static targets, #373).
+  blockExternalNetwork?: boolean;
   // Remote scans default to share: false (private). Opt in with --share.
   share?: boolean;
 }
@@ -152,31 +210,33 @@ async function ensureChromium() {
     if (!missingBinary) {
       throw err;
     }
-    let pwSpec = 'playwright@1.65.0';
-    try {
-      const { readFileSync } = await import('node:fs');
-      const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-      const raw = String(pkg?.dependencies?.playwright || '').replace(/^[^0-9]*/, '');
-      if (/^\d+\.\d+\.\d+/.test(raw)) pwSpec = `playwright@${raw}`;
-    } catch {
-      // fall back to pinned minor version
-    }
     process.stderr.write(
-      `slop-detect: first run — downloading Chromium via ${pwSpec} (~150 MB, one-time)…\n`
+      `slop-detect: first run — downloading Chromium via local Playwright CLI (~150 MB, one-time)…\n`
     );
-    const r = spawnSync('npx', ['--yes', pwSpec, 'install', 'chromium'], {
+    // Invoke the already-installed Playwright CLI directly via Node in tmpdir()
+    // rather than spawning unpinned `npx` in an untrusted repo cwd (#369).
+    let cliPath: string;
+    try {
+      cliPath = require.resolve('playwright/cli');
+    } catch {
+      throw new Error(
+        'Could not locate installed playwright/cli. Run `npx playwright@1.65.0 install chromium` manually, ' +
+          'or set SKIP_PLAYWRIGHT_DOWNLOAD=1 if you have Chromium installed elsewhere.'
+      );
+    }
+    const r = spawnSync(process.execPath, [cliPath, 'install', 'chromium'], {
+      cwd: tmpdir(),
       // Pipe stdout so a `--json` redirect never captures download progress.
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf8',
-      shell: process.platform === 'win32',
     });
     if (r.status !== 0) {
       const detail = String(r.stderr || r.stdout || '')
         .trim()
         .slice(0, 400);
       throw new Error(
-        `Failed to install Chromium (${pwSpec})${detail ? `: ${detail}` : ''}. ` +
-          `Run \`npx ${pwSpec} install chromium\` manually, ` +
+        `Failed to install Chromium${detail ? `: ${detail}` : ''}. ` +
+          `Run \`node "${cliPath}" install chromium\` manually, ` +
           'or set SKIP_PLAYWRIGHT_DOWNLOAD=1 if you have it installed elsewhere.'
       );
     }
@@ -199,27 +259,137 @@ function normalizeAxes(axes) {
 // Resolve the --design-md value to raw text. `auto` looks for <origin>/DESIGN.md
 // next to the scanned page; a 404 in auto mode returns null ("no system
 // declared") rather than an error, since absence is a normal state.
-export async function loadDesignMd(source, pageUrl) {
-  if (source === 'auto') {
-    const url = new URL('/DESIGN.md', pageUrl).toString();
-    try {
-      const res = await fetch(url, {
+const DESIGN_MD_MAX_BYTES = 512 * 1024;
+const DESIGN_MD_MAX_REDIRECTS = 5;
+
+async function fetchDesignMdSafe(
+  rawUrl: string,
+  opts: { isUrlAllowed?: (u: string) => boolean; optional?: boolean } = {}
+): Promise<{ text: string; from: string } | null> {
+  let current = rawUrl;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    for (let hop = 0; hop <= DESIGN_MD_MAX_REDIRECTS; hop++) {
+      let parsed: URL;
+      try {
+        parsed = new URL(current);
+      } catch {
+        if (opts.optional) return null;
+        throw new Error(`Invalid DESIGN.md URL: ${current}`);
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        if (opts.optional) return null;
+        throw new Error(`Unsupported DESIGN.md URL scheme: ${parsed.protocol}`);
+      }
+      if (parsed.username || parsed.password) {
+        if (opts.optional) return null;
+        throw new Error('DESIGN.md URL must not contain credentials.');
+      }
+      if (isCloudMetadataUrl(parsed.href)) {
+        if (opts.optional) return null;
+        throw new Error(`Blocked metadata URL for DESIGN.md: ${parsed.href}`);
+      }
+      if (opts.isUrlAllowed && !opts.isUrlAllowed(parsed.href)) {
+        if (opts.optional) return null;
+        throw new Error(`Blocked DESIGN.md URL: ${parsed.href}`);
+      }
+      const res = await fetch(parsed.href, {
         headers: { Accept: 'text/markdown,text/plain,*/*' },
-        signal: AbortSignal.timeout(15000),
+        redirect: 'manual',
+        signal: controller.signal,
       });
-      if (!res.ok) return null;
-      return { text: await res.text(), from: url };
+      if (res.status >= 300 && res.status < 400) {
+        try {
+          await res.body?.cancel?.();
+        } catch {}
+        const loc = res.headers.get('location');
+        if (!loc || hop === DESIGN_MD_MAX_REDIRECTS) {
+          if (opts.optional) return null;
+          throw new Error(`Too many redirects fetching DESIGN.md from ${rawUrl}`);
+        }
+        current = new URL(loc, parsed.href).href;
+        continue;
+      }
+      if (!res.ok) {
+        if (opts.optional) return null;
+        throw new Error(`Could not fetch DESIGN.md from ${parsed.href} (HTTP ${res.status})`);
+      }
+      const cl = Number(res.headers.get('content-length') || '0');
+      if (Number.isFinite(cl) && cl > DESIGN_MD_MAX_BYTES) {
+        if (opts.optional) return null;
+        throw new Error(`DESIGN.md exceeds ${DESIGN_MD_MAX_BYTES} byte cap.`);
+      }
+      if (!res.body || typeof res.body.getReader !== 'function') {
+        const text = await res.text();
+        if (Buffer.byteLength(text, 'utf8') > DESIGN_MD_MAX_BYTES) {
+          if (opts.optional) return null;
+          throw new Error(`DESIGN.md exceeds ${DESIGN_MD_MAX_BYTES} byte cap.`);
+        }
+        return { text, from: parsed.href };
+      }
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > DESIGN_MD_MAX_BYTES) {
+          try {
+            await reader.cancel();
+          } catch {}
+          if (opts.optional) return null;
+          throw new Error(`DESIGN.md exceeds ${DESIGN_MD_MAX_BYTES} byte cap.`);
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) {
+        merged.set(c, off);
+        off += c.byteLength;
+      }
+      return { text: new TextDecoder().decode(merged), from: parsed.href };
+    }
+    return null;
+  } catch (err) {
+    if (opts.optional) return null;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadDesignMd(
+  source: string,
+  pageUrl: string,
+  opts: { allowFile?: boolean; isUrlAllowed?: (u: string) => boolean } = {}
+) {
+  if (source === 'auto') {
+    let url: string;
+    try {
+      const parsed = new URL(pageUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      url = new URL('/DESIGN.md', parsed.origin).href;
     } catch {
       return null;
     }
+    return fetchDesignMdSafe(url, { isUrlAllowed: opts.isUrlAllowed, optional: true });
   }
   if (/^https?:\/\//i.test(source)) {
-    const res = await fetch(source, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`Could not fetch DESIGN.md from ${source} (HTTP ${res.status})`);
-    return { text: await res.text(), from: source };
+    return fetchDesignMdSafe(source, { isUrlAllowed: opts.isUrlAllowed, optional: false });
+  }
+  if (opts.allowFile === false) {
+    throw new Error('design_md_url must be "auto" or an http(s):// URL.');
   }
   const { readFile } = await import('node:fs/promises');
-  return { text: await readFile(source, 'utf8'), from: source };
+  const text = await readFile(source, 'utf8');
+  if (Buffer.byteLength(text, 'utf8') > DESIGN_MD_MAX_BYTES) {
+    throw new Error(`DESIGN.md file exceeds ${DESIGN_MD_MAX_BYTES} byte cap.`);
+  }
+  return { text, from: source };
 }
 
 // ── Remote mode ──────────────────────────────────────────────────────────────
@@ -228,10 +398,27 @@ export async function loadDesignMd(source, pageUrl) {
 // Chromium download. Returns the same result shape as scanUrl().
 const DEFAULT_API = 'https://slop-detect.com';
 
+function assertSafeApiBase(base: string, hasApiKey: boolean) {
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new Error(`Invalid API base URL: ${base}`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Unsupported API base scheme: ${parsed.protocol}`);
+  }
+  if (hasApiKey && parsed.protocol !== 'https:' && !isLoopbackUrl(parsed.href)) {
+    throw new Error('Refusing to transmit SLOP_API_KEY over non-HTTPS --api endpoint.');
+  }
+  return parsed;
+}
+
 export async function scanRemote(url, opts: ScanOptions = {}) {
   const base = opts.api || process.env.SLOP_API || DEFAULT_API;
-  const headers = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
   const key = opts.apiKey || process.env.SLOP_API_KEY;
+  assertSafeApiBase(base, Boolean(key));
   if (key) headers['x-api-key'] = key;
   const body: Record<string, any> = {
     url,
@@ -249,6 +436,7 @@ export async function scanRemote(url, opts: ScanOptions = {}) {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      redirect: key ? 'error' : 'follow',
       signal: AbortSignal.timeout(45000),
     });
   } catch (e) {
@@ -266,8 +454,9 @@ export async function scanRemote(url, opts: ScanOptions = {}) {
 
 export async function aeoRemote(url, opts: ScanOptions = {}) {
   const base = opts.api || process.env.SLOP_API || DEFAULT_API;
-  const headers = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
   const key = opts.apiKey || process.env.SLOP_API_KEY;
+  assertSafeApiBase(base, Boolean(key));
   if (key) headers['x-api-key'] = key;
   let res;
   try {
@@ -275,6 +464,7 @@ export async function aeoRemote(url, opts: ScanOptions = {}) {
       method: 'POST',
       headers,
       body: JSON.stringify({ url }),
+      redirect: key ? 'error' : 'follow',
       signal: AbortSignal.timeout(30000),
     });
   } catch (e) {
@@ -289,19 +479,64 @@ export function buildSarifReport(results: any[]) {
   return buildCoreSarifReport(results);
 }
 
+async function evaluateInIsolatedWorld(context: any, page: any, script: string): Promise<any> {
+  if (typeof context?.newCDPSession === 'function') {
+    let client: any = null;
+    try {
+      client = await context.newCDPSession(page);
+      const { frameTree } = await client.send('Page.getFrameTree');
+      const { executionContextId } = await client.send('Page.createIsolatedWorld', {
+        frameId: frameTree.frame.id,
+        worldName: 'slop-detect-isolated',
+        grantUniveralAccess: false,
+      });
+      const evalRes = await client.send('Runtime.evaluate', {
+        expression: script,
+        contextId: executionContextId,
+        returnByValue: true,
+        awaitPromise: false,
+      });
+      if (!evalRes?.exceptionDetails && evalRes?.result?.value !== undefined) {
+        return evalRes.result.value;
+      }
+    } catch {
+      // Fall back to standard Playwright evaluation when CDP isolated world is unavailable.
+    } finally {
+      if (client && typeof client.detach === 'function') {
+        await client.detach().catch(() => {});
+      }
+    }
+  }
+  return page.evaluate(script);
+}
+
 export async function scanUrl(url, opts: ScanOptions = {}) {
+  if (isCloudMetadataUrl(url)) {
+    throw new Error(`Refusing to scan cloud metadata URL: ${url}`);
+  }
   await ensureChromium();
   const chromium = await loadChromium();
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    userAgent: SCANNER_USER_AGENT,
-    deviceScaleFactor: 1,
-  });
-  const page = await context.newPage();
-  const browserVersion = browser.version();
+  const postNavTimeoutMs = Math.max(15000, Math.min(opts.timeout || 30000, 60000));
   let result;
   try {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      userAgent: SCANNER_USER_AGENT,
+      deviceScaleFactor: 1,
+    });
+    await context.route('**/*', (route) => {
+      const reqUrl = route.request().url();
+      if (isCloudMetadataUrl(reqUrl)) {
+        return route.abort('blockedbyclient');
+      }
+      if (opts.blockExternalNetwork && /^https?:/i.test(reqUrl) && !isLoopbackUrl(reqUrl)) {
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
+    const page = await context.newPage();
+    const browserVersion = browser.version();
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeout || 30000 });
     // Shared settle budget with the web runner (SCAN_PAGE_WAIT).
     await Promise.race([
@@ -311,13 +546,20 @@ export async function scanUrl(url, opts: ScanOptions = {}) {
       new Promise((r) => setTimeout(r, SCAN_PAGE_WAIT.totalWaitCapMs)),
     ]);
     await page.waitForTimeout(SCAN_PAGE_WAIT.postNetworkSettleMs);
-    await page.evaluate(waitFontsReadyInPage, SCAN_PAGE_WAIT.fontsReadyTimeoutMs);
+    await withTimeout(
+      page.evaluate(waitFontsReadyInPage, SCAN_PAGE_WAIT.fontsReadyTimeoutMs),
+      SCAN_PAGE_WAIT.fontsReadyTimeoutMs + 2000,
+      'fonts.ready'
+    ).catch(() => {});
 
-    const data = await page.evaluate(
-      buildPageScript({
-        includeSystem: shouldIncludeSystem(opts),
-        includeExperimental: Boolean(opts.experimental),
-      })
+    const pageScript = buildPageScript({
+      includeSystem: shouldIncludeSystem(opts),
+      includeExperimental: Boolean(opts.experimental),
+    });
+    const data = await withTimeout(
+      evaluateInIsolatedWorld(context, page, pageScript),
+      postNavTimeoutMs,
+      'page extraction'
     );
 
     // Anti-bot / dead-page detection — don't silently return Clean 0.
@@ -437,7 +679,24 @@ export async function scanUrl(url, opts: ScanOptions = {}) {
     if (opts.designMd) {
       const parsedDesign = parseDesignMd(opts.designMd);
       result.system = scoreSystemCompliance(parsedDesign, data.systemContext);
-      if (parsedDesign) Object.assign(result, applyDeclaredDesignWaivers(result, parsedDesign));
+      if (parsedDesign) {
+        Object.assign(result, applyDeclaredDesignWaivers(result, parsedDesign));
+        if (result.axes && result.axes.design) {
+          result.axes.design = {
+            ...result.axes.design,
+            score: result.score,
+            tier: result.tier,
+            grade: result.grade,
+            patternsFlagged: result.patternsFlagged,
+            patterns: result.patterns,
+          };
+          const summaries: Record<string, any> = {};
+          for (const [k, v] of Object.entries(result.axes)) {
+            if (k !== 'craft' && v) summaries[k] = v;
+          }
+          Object.assign(result, combineAxes(summaries));
+        }
+      }
     }
     if (opts.a11y) {
       result.a11y = { axe: formatAxeReport(axeResults, { enabled: true }) };
@@ -458,24 +717,30 @@ export async function scanUrl(url, opts: ScanOptions = {}) {
       }
     }
 
+    const allowInlineIgnores = Boolean(opts.allowInlineIgnores) && !opts.noInlineIgnores;
     if (
       opts.config ||
       (opts.only && opts.only.length > 0) ||
       (opts.skip && opts.skip.length > 0) ||
       opts.noInlineIgnores ||
-      (Array.isArray(data.inlineWaivers) && data.inlineWaivers.length > 0)
+      (allowInlineIgnores && Array.isArray(data.inlineWaivers) && data.inlineWaivers.length > 0)
     ) {
       result = applyConfigAndInlineWaivers(result, {
         config: opts.config || null,
         inlineWaivers: data.inlineWaivers || [],
         noInlineIgnores: Boolean(opts.noInlineIgnores),
+        allowInlineIgnores,
         only: opts.only,
         skip: opts.skip,
       });
     }
 
     if (opts.screenshot) {
-      const buf = await page.screenshot({ fullPage: false });
+      const buf = (await withTimeout(
+        page.screenshot({ fullPage: false }),
+        postNavTimeoutMs,
+        'screenshot'
+      )) as Buffer;
       result.screenshot = buf.toString('base64');
     }
 

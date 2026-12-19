@@ -32,7 +32,7 @@ Notes:
 ## 2. PR preview (post-H-01)
 
 Until H-01 lands (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets
-and live `preview_id` lines — see `docs/STAGING.md`), `preview.yml`
+and live `preview_id` lines — see `docs/operations/STAGING.md`), `preview.yml`
 self-skips and no previews deploy. Once wired, every PR gets:
 
 - a hash deployment `<hash>.slop-detector.pages.dev`, and

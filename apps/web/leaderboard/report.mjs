@@ -54,6 +54,13 @@ export function buildReport(sites, definitionsVersion) {
     arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : null;
   const slopCount = scored.filter((s) => s.tier !== 'Clean').length;
 
+  const scoreDistribution = new Array(10).fill(0);
+  for (const s of scored) {
+    if (typeof s.score !== 'number') continue;
+    const bucket = Math.min(9, Math.floor(Math.max(0, Math.min(100, s.score)) / 10));
+    scoreDistribution[bucket] += 1;
+  }
+
   const byBuilder = {};
   for (const s of scored) {
     (byBuilder[s.builtWith] ||= []).push(s.score);
@@ -63,9 +70,18 @@ export function buildReport(sites, definitionsVersion) {
   );
 
   const byCategory = {};
-  for (const s of scored) (byCategory[s.category] ||= []).push(s.score);
+  for (const s of scored) (byCategory[s.category] ||= []).push(s);
   const categories = Object.fromEntries(
-    Object.entries(byCategory).map(([k, v]) => [k, { count: v.length, avgScore: avg(v) }])
+    Object.entries(byCategory).map(([k, rows]) => [
+      k,
+      {
+        count: rows.length,
+        avgScore: avg(rows.map((r) => r.score)),
+        cleanCount: rows.filter((r) => r.tier === 'Clean').length,
+        mildCount: rows.filter((r) => r.tier === 'Mild').length,
+        heavyCount: rows.filter((r) => r.tier === 'Heavy').length,
+      },
+    ])
   );
 
   const patternPrevalence = {};
@@ -75,9 +91,38 @@ export function buildReport(sites, definitionsVersion) {
     }
   }
 
+  // Public opt-in guardrail (#384): aggregate statistics stay public, while
+  // per-domain score/grade/tier/resultUrl are stripped and rows are sorted
+  // alphabetically by domain rather than by score.
+  const publicSites = sites
+    .map((s) => {
+      if (!s.scored) {
+        return {
+          domain: s.domain,
+          url: s.url,
+          builtWith: s.builtWith,
+          category: s.category,
+          scored: false,
+          reason: s.reason || 'unscored',
+        };
+      }
+      return {
+        domain: s.domain,
+        url: s.url,
+        builtWith: s.builtWith,
+        category: s.category,
+        scored: true,
+        patternsFlagged: s.patternsFlagged ?? (s.flaggedPatterns?.length || 0),
+        flaggedPatterns: Array.isArray(s.flaggedPatterns) ? s.flaggedPatterns : [],
+      };
+    })
+    .sort((a, b) => String(a.domain || '').localeCompare(String(b.domain || '')));
+
   return {
     generatedAt: new Date().toISOString(),
     definitionsVersion,
+    measuredDefinitionsVersion: definitionsVersion,
+    rescored: true,
     count: sites.length,
     scored: scored.length,
     stats: {
@@ -87,14 +132,10 @@ export function buildReport(sites, definitionsVersion) {
       mildCount: scored.filter((s) => s.tier === 'Mild').length,
       heavyCount: scored.filter((s) => s.tier === 'Heavy').length,
     },
+    scoreDistribution,
     byBuilder: builders,
     byCategory: categories,
     patternPrevalence,
-    sites: sites.slice().sort((a, b) => {
-      if (!a.scored && !b.scored) return 0;
-      if (!a.scored) return 1;
-      if (!b.scored) return -1;
-      return a.score - b.score || tierRank(a.tier) - tierRank(b.tier);
-    }),
+    sites: publicSites,
   };
 }

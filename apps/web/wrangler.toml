@@ -25,7 +25,24 @@ binding = "RESULTS"
 id = "f8bbc9f7a16948a2995215321e679115"
 preview_id = "cda8560802c04fe6b4ba356a6115a478"
 
-# ── Preview KV (T-29 staging story; see docs/STAGING.md) ──────────────────────
+# Explicit remote preview environment bindings (#376) — Cloudflare Pages
+# preview deployments use [env.preview] rather than inheriting production KV `id`,
+# and environments do not inherit top-level `browser` or `vars`.
+[env.preview.browser]
+binding = "BROWSER"
+
+[env.preview.vars]
+TURNSTILE_SITEKEY = "0x4AAAAAADWirXpm1gXBhB5E"
+
+[[env.preview.kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "be2494e78b8e40bcbe42757f2a3ac1e7"
+
+[[env.preview.kv_namespaces]]
+binding = "RESULTS"
+id = "cda8560802c04fe6b4ba356a6115a478"
+
+# ── Preview KV (T-29 staging story; see docs/operations/STAGING.md) ───────────
 # PR previews MUST NOT share production KV. After H-01 lands, create the
 # preview namespaces (`bun apps/web/scripts/kv-namespaces.mjs ensure
 # --binding RESULTS --apply`, same for RATE_LIMIT), then add one

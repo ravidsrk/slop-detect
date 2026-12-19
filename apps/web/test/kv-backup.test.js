@@ -286,3 +286,28 @@ test('commented namespace examples never parse as config (T-29)', () => {
     expect(id).not.toContain('<');
   }
 });
+
+test('verifyNamespace skips already-expired manifest entries matching restoreNamespace (#390)', async () => {
+  const past = Math.floor(Date.now() / 1000) - 3600;
+  const future = Math.floor(Date.now() / 1000) + 3600;
+  const liveVal = Buffer.from('live-data');
+  const src = memoryKv({ 'r:live': liveVal });
+  const origList = src.listKeys.bind(src);
+  src.listKeys = async () => [
+    ...(await origList()).map((k) => ({ ...k, expiration: future })),
+    { name: 'r:expired', expiration: past },
+  ];
+  const origGet = src.getRaw.bind(src);
+  src.getRaw = async (k) => (k === 'r:expired' ? Buffer.from('gone') : origGet(k));
+
+  const manifest = await backupNamespace(src, REF, scratch());
+  const dst = memoryKv();
+  const plan = await restoreNamespace(dst, manifest, { apply: true, target: REF });
+  expect(plan.writes).toBe(1);
+  expect(plan.skippedExpired).toBe(1);
+
+  const check = await verifyNamespace(dst, manifest);
+  expect(check.mismatched).toEqual([]);
+  expect(check.checked).toBe(1);
+  expect(check.skippedExpired).toBe(1);
+});

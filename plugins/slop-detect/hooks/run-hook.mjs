@@ -1,21 +1,52 @@
 #!/usr/bin/env node
 // Plugin hook launcher. Claude Code copies a marketplace plugin into its cache
 // on its own, so this file can't reach scripts elsewhere in the repository
-// (#359). It does the cheap check itself, so the plugin costs nothing until you
-// opt in by setting SLOP_LOCAL_URL or writing .slop/local-url in the project.
-// Then it runs the hook from the published packages and relays its result:
-//   npx -y -p slop-detect -p slop-detect-mcp slop-detect-hook
+// (#359).
+//
+// Security (#369):
+//   - Never auto-execute repository-local binaries (e.g. `<cwd>/target/release`)
+//     unless SLOP_USE_LOCAL_TARGET_BIN=1 is explicitly opted into by the user.
+//   - Never auto-activate npx purely from a repo-tracked `.slop/local-url` file;
+//     require explicit out-of-repo user trust via SLOP_LOCAL_URL,
+//     SLOP_HOOKS_ENABLED=1, or a matching realpath in
+//     ~/.config/slop-detect/trusted-dirs.json.
+//   - Pin exact package versions and isolate npx from untrusted repo `.npmrc`
+//     files by running in a temporary directory with explicit npm_config_* vars.
+//
 // Exit 2 (a regression Claude should fix) is passed through; anything else,
 // including a missing npx, exits 0 so the plugin never blocks on setup issues.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { devNull, homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PINNED_VERSION = '0.9.2';
+const ENGINE_VERSION = '0.1.0';
+
+function isTrustedDirectory(cwd) {
+  if (process.env.SLOP_LOCAL_URL || process.env.SLOP_HOOKS_ENABLED === '1') return true;
+  const configBase = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
+  const trustFile = join(configBase, 'slop-detect', 'trusted-dirs.json');
+  if (!existsSync(trustFile)) return false;
+  try {
+    const list = JSON.parse(readFileSync(trustFile, 'utf8'));
+    if (!Array.isArray(list)) return false;
+    const realCwd = realpathSync(cwd);
+    return list.some((entry) => {
+      if (typeof entry !== 'string' || !entry) return false;
+      try {
+        return realpathSync(entry) === realCwd;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
 
 function findNativeBinary(cwd) {
-  const here = dirname(fileURLToPath(import.meta.url));
   const exe = process.platform === 'win32' ? 'slop-detect.exe' : 'slop-detect';
   const os =
     process.platform === 'darwin' ? 'darwin' : process.platform === 'linux' ? 'linux' : 'windows';
@@ -28,9 +59,9 @@ function findNativeBinary(cwd) {
       : join(homedir(), '.cache'));
   const candidates = [
     process.env.SLOP_DETECT_BIN,
-    join(cwd, 'target', 'release', exe),
-    join(cacheBase, 'slop-detect', 'engine', '0.1.0', asset),
-    join(here, '..', 'scripts', 'slop-detect'),
+    // Never auto-execute untrusted repo target/release binaries unless opted in (#369).
+    process.env.SLOP_USE_LOCAL_TARGET_BIN === '1' ? join(cwd, 'target', 'release', exe) : null,
+    join(cacheBase, 'slop-detect', 'engine', ENGINE_VERSION, asset),
   ].filter(Boolean);
   for (const c of candidates) {
     if (existsSync(c)) return c;
@@ -76,12 +107,15 @@ const cwd =
   process.env.CLAUDE_PROJECT_DIR ||
   process.cwd();
 
-// Fast-path: if a native Rust binary is cached/installed locally, run sub-15ms
+// Require explicit out-of-repo user trust before executing any hook in `cwd`.
+if (!isTrustedDirectory(cwd)) process.exit(0);
+
+// Fast-path: if a trusted native Rust binary is cached/installed locally, run sub-15ms
 // static checks on PostToolUse edits before falling through to live URL scans.
 const eventName = String((input && (input.hook_event_name || input.event)) || '');
 if (eventName === 'PostToolUse' && raw.trim()) {
   const nativeBin = findNativeBinary(cwd);
-  if (nativeBin && !nativeBin.endsWith('scripts/slop-detect')) {
+  if (nativeBin) {
     const fast = spawnSync(nativeBin, ['hook'], {
       cwd,
       input: raw,
@@ -133,19 +167,45 @@ if (eventName === 'PostToolUse') {
   }
 }
 
-const child = spawnSync(
-  'npx',
-  ['-y', '-p', 'slop-detect', '-p', 'slop-detect-mcp', 'slop-detect-hook'],
-  {
-    cwd,
-    input: raw,
-    encoding: 'utf8',
-    env: process.env,
-    shell: process.platform === 'win32',
-    maxBuffer: 16 * 1024 * 1024,
+// Isolate npx from untrusted repo `.npmrc` files and pin exact package versions (#369).
+const safeCwd = mkdtempSync(join(tmpdir(), 'slop-hook-npx-'));
+let child;
+try {
+  const payload = input && typeof input === 'object' ? JSON.stringify({ ...input, cwd }) : raw;
+  child = spawnSync(
+    'npx',
+    [
+      '-y',
+      '-p',
+      `slop-detect@${PINNED_VERSION}`,
+      '-p',
+      `slop-detect-mcp@${PINNED_VERSION}`,
+      'slop-detect-hook',
+    ],
+    {
+      cwd: safeCwd,
+      input: payload,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SLOP_HOOK_PROJECT_DIR: cwd,
+        npm_config_registry: 'https://registry.npmjs.org',
+        npm_config_userconfig: devNull,
+        npm_config_globalconfig: devNull,
+        npm_config_ignore_scripts: 'true',
+      },
+      shell: process.platform === 'win32',
+      maxBuffer: 16 * 1024 * 1024,
+    }
+  );
+} finally {
+  try {
+    rmSync(safeCwd, { recursive: true, force: true });
+  } catch {
+    /* ignore */
   }
-);
-if (child.error) process.exit(0);
+}
+if (!child || child.error) process.exit(0);
 if (child.stdout) process.stdout.write(child.stdout);
 if (child.stderr) process.stderr.write(child.stderr);
 process.exit(child.status === 2 ? 2 : 0);

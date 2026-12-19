@@ -183,7 +183,7 @@ describe('buildFixPrompt (#364)', () => {
   it('re-scanning is local-first: no curl to the hosted API', () => {
     const prompt = buildFixPrompt(fullResult(['bento_grid'], 14, 'Mild'));
     expect(prompt).not.toMatch(/curl -sX POST https:\/\/slop-detect\.com\/api\/scan/);
-    expect(prompt).toMatch(/npx slop-detect https:\/\/example\.com\//);
+    expect(prompt).toMatch(/npx slop-detect 'https:\/\/example\.com\/'/);
     expect(prompt).toMatch(/--local/);
   });
 

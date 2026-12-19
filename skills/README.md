@@ -14,8 +14,10 @@ Agent Skills are an open format ([agentskills.io](https://agentskills.io)) suppo
 
 ```bash
 mkdir -p ~/.claude/skills
-git clone --depth 1 https://github.com/ravidsrk/slop-detect /tmp/slop-detect
-cp -r /tmp/slop-detect/skills/slop-detect ~/.claude/skills/
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git clone --depth 1 https://github.com/ravidsrk/slop-detect "$tmp/repo"
+cp -r "$tmp/repo/skills/slop-detect" ~/.claude/skills/
 ```
 
 Restart Claude Code. Ask: *"Score https://your-site.com for AI design slop."*
@@ -24,16 +26,20 @@ Restart Claude Code. Ask: *"Score https://your-site.com for AI design slop."*
 
 ```bash
 mkdir -p .cursor/skills
-git clone --depth 1 https://github.com/ravidsrk/slop-detect /tmp/slop-detect
-cp -r /tmp/slop-detect/skills/slop-detect .cursor/skills/
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git clone --depth 1 https://github.com/ravidsrk/slop-detect "$tmp/repo"
+cp -r "$tmp/repo/skills/slop-detect" .cursor/skills/
 ```
 
 ### VS Code (GitHub Copilot)
 
 ```bash
 mkdir -p .github/copilot/skills
-git clone --depth 1 https://github.com/ravidsrk/slop-detect /tmp/slop-detect
-cp -r /tmp/slop-detect/skills/slop-detect .github/copilot/skills/
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git clone --depth 1 https://github.com/ravidsrk/slop-detect "$tmp/repo"
+cp -r "$tmp/repo/skills/slop-detect" .github/copilot/skills/
 ```
 
 ### Generic (any spec-compliant agent)

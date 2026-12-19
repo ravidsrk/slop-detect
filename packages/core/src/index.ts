@@ -238,6 +238,14 @@ export {
 } from './page-script.js';
 export { SCAN_PAGE_WAIT, waitFontsReadyInPage } from './runner-wait.js';
 export {
+  UNTRUSTED_DATA_PREAMBLE,
+  stripControlAndAnsi,
+  sanitizeUntrustedScalar,
+  sanitizeUntrustedMultiline,
+  shellQuoteArg,
+  wrapUntrustedData,
+} from './sanitize.js';
+export {
   assemblePatternResults,
   type PatternSignal,
   type AssembledPatternResults,
@@ -245,7 +253,7 @@ export {
 } from './result-assembly.js';
 
 import { gradeForScore, verdictFor } from './verdict.js';
-import { COPY_PATTERNS, detectEnglishProse } from './copyPatterns.js';
+import { COPY_PATTERNS, clearNormalizedTextViewCache, detectEnglishProse } from './copyPatterns.js';
 import { PATTERNS } from './patterns.js';
 import { scoreCraft } from './craft.js';
 import { evaluateDefaultKits } from './calibration.js';
@@ -363,65 +371,71 @@ export function scoreCopy(textCtx: any, _opts: Record<string, any> = {}) {
         ? 'low'
         : 'high';
 
-  const patterns = COPY_PATTERNS.map((p: any) => {
-    const isStatistical = p.statistical !== false;
-    let ev: any;
-    let status: 'fail' | 'review' | 'unknown' | 'pass' = 'pass';
-    let triggered = false;
+  const patterns = (() => {
+    try {
+      return COPY_PATTERNS.map((p: any) => {
+        const isStatistical = p.statistical !== false;
+        let ev: any;
+        let status: 'fail' | 'review' | 'unknown' | 'pass' = 'pass';
+        let triggered = false;
 
-    if (isStatistical && isNonEnglish) {
-      ev = {
-        triggered: false,
-        skipped: true,
-        gateReason: 'non-english',
-        lang: langInfo.lang,
-      };
-      status = 'unknown';
-    } else if (isStatistical && isShortProse) {
-      ev = {
-        triggered: false,
-        skipped: true,
-        gateReason: 'insufficient_prose',
-        proseWordCount,
-      };
-      status = 'unknown';
-    } else {
-      try {
-        ev = p.match(ctx);
-      } catch (e: any) {
-        ev = { triggered: false, error: e.message };
-      }
-      triggered = !!ev?.triggered;
-      const isReviewRule =
-        p.weight === 0 ||
-        p.status === 'review' ||
-        p.status === 'experimental' ||
-        p.status === 'retired';
-      status = ev?.error ? 'unknown' : triggered ? (isReviewRule ? 'review' : 'fail') : 'pass';
+        if (isStatistical && isNonEnglish) {
+          ev = {
+            triggered: false,
+            skipped: true,
+            gateReason: 'non-english',
+            lang: langInfo.lang,
+          };
+          status = 'unknown';
+        } else if (isStatistical && isShortProse) {
+          ev = {
+            triggered: false,
+            skipped: true,
+            gateReason: 'insufficient_prose',
+            proseWordCount,
+          };
+          status = 'unknown';
+        } else {
+          try {
+            ev = p.match(ctx);
+          } catch (e: any) {
+            ev = { triggered: false, error: e.message };
+          }
+          triggered = !!ev?.triggered;
+          const isReviewRule =
+            p.weight === 0 ||
+            p.status === 'review' ||
+            p.status === 'experimental' ||
+            p.status === 'retired';
+          status = ev?.error ? 'unknown' : triggered ? (isReviewRule ? 'review' : 'fail') : 'pass';
+        }
+
+        return {
+          id: p.id,
+          label: p.label,
+          short: p.short,
+          axis: 'copy',
+          category: p.category,
+          weight: p.weight,
+          statistical: isStatistical,
+          status,
+          ruleStatus: p.status || 'active',
+          evidenceGrade: p.evidenceGrade ?? null,
+          era: p.era ?? null,
+          modelFamilies: p.modelFamilies ?? [],
+          lastValidatedIn: p.lastValidatedIn ?? DEFINITIONS_VERSION,
+          likelihoodRatio: p.likelihoodRatio ?? null,
+          fpRate: p.fpRate ?? null,
+          fpRatePre2022: null,
+          coOccurrenceOnly: !!p.coOccurrenceOnly,
+          triggered,
+          evidence: ev,
+        };
+      });
+    } finally {
+      clearNormalizedTextViewCache();
     }
-
-    return {
-      id: p.id,
-      label: p.label,
-      short: p.short,
-      axis: 'copy',
-      category: p.category,
-      weight: p.weight,
-      statistical: isStatistical,
-      status,
-      ruleStatus: p.status || 'active',
-      evidenceGrade: p.evidenceGrade ?? null,
-      era: p.era ?? null,
-      modelFamilies: p.modelFamilies ?? [],
-      lastValidatedIn: p.lastValidatedIn ?? DEFINITIONS_VERSION,
-      likelihoodRatio: p.likelihoodRatio ?? null,
-      fpRate: p.fpRate ?? null,
-      fpRatePre2022: null,
-      coOccurrenceOnly: !!p.coOccurrenceOnly,
-      triggered,
-      evidence: ev,
-    };
-  });
+  })();
 
   // Effective weights with C-01 half-weight for 150-299 words, K-04 0-weight for review/unknown,
   // C-07 co-occurrence requirement for decaying rules (em_dash_overload, rule_of_three),
@@ -728,9 +742,13 @@ export function scoreSiteCopy(
 export function combineAxes(axisSummaries: Record<string, any> = {}) {
   const SCORED_UNIFIED_AXES = new Set(['design', 'copy']);
   const present = Object.keys(axisSummaries || {}).filter(
-    (k) => SCORED_UNIFIED_AXES.has(k) && axisSummaries[k]
+    (k) =>
+      SCORED_UNIFIED_AXES.has(k) &&
+      axisSummaries[k] &&
+      typeof axisSummaries[k].score === 'number' &&
+      Number.isFinite(axisSummaries[k].score)
   );
-  const scores = present.map((k) => axisSummaries[k].score || 0);
+  const scores = present.map((k) => axisSummaries[k].score);
   if (scores.length === 0) {
     return {
       unifiedScore: 0,
@@ -761,7 +779,13 @@ export function combineAxes(axisSummaries: Record<string, any> = {}) {
 // patterns that match tokens the site declared. The raw score stays on the
 // result. Craft, AEO, and system scores are left untouched.
 export function applyDeclaredDesignWaivers(result: any, parsedDesignMd: any) {
-  if (!result || result.blocked || typeof result.score !== 'number' || !parsedDesignMd) {
+  if (
+    !result ||
+    result.blocked ||
+    typeof result.score !== 'number' ||
+    !Number.isFinite(result.score) ||
+    !parsedDesignMd
+  ) {
     return result;
   }
   const waived = applyDesignSystemWaivers(result, parsedDesignMd);
@@ -863,7 +887,9 @@ export interface AssembleScanResultOptions {
   only?: string[];
   /** `--skip` blocklist of pattern/axis IDs. */
   skip?: string[];
-  /** `--no-inline-ignores` disables `data-slop-ignore` and `<!-- slop-ignore -->`. */
+  /** Opt-in flag to honor HTML `data-slop-ignore` and `<!-- slop-ignore -->` waivers (#379). Default: false. */
+  allowInlineIgnores?: boolean;
+  /** `--no-inline-ignores` explicitly disables inline waivers (alias; overrides `allowInlineIgnores`). */
   noInlineIgnores?: boolean;
 }
 
@@ -982,16 +1008,18 @@ export function assembleScanResult(raw: any, opts: AssembleScanResultOptions = {
     }
   }
   if (data.systemContext) result.systemContext = data.systemContext;
+  const allowInlineIgnores = Boolean(opts.allowInlineIgnores && !opts.noInlineIgnores);
   if (
     opts.config ||
     (opts.only && opts.only.length > 0) ||
     (opts.skip && opts.skip.length > 0) ||
     opts.noInlineIgnores ||
-    (Array.isArray(data.inlineWaivers) && data.inlineWaivers.length > 0)
+    (allowInlineIgnores && Array.isArray(data.inlineWaivers) && data.inlineWaivers.length > 0)
   ) {
     return applyConfigAndInlineWaivers(result, {
       config: opts.config || null,
       inlineWaivers: data.inlineWaivers || [],
+      allowInlineIgnores,
       noInlineIgnores: Boolean(opts.noInlineIgnores),
       only: opts.only,
       skip: opts.skip,

@@ -15,8 +15,13 @@ import {
   isDark,
 } from './color.js';
 import { scorePatterns } from './design-score.js';
+import { sanitizeUntrustedScalar, shellQuoteArg } from './sanitize.js';
 
 export const DESIGN_MD_SPEC_VERSION = 'alpha';
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_DTCG_INPUT_BYTES = 200_000;
+const MAX_DTCG_NODES = 10_000;
+const MAX_DTCG_DEPTH = 16;
 
 // ── Front-matter extraction (#203: YAML frontmatter OR ```yaml fenced block) ──
 export function extractFrontMatter(text: string): string | null {
@@ -30,7 +35,7 @@ export function extractFrontMatter(text: string): string | null {
 // Minimal YAML-subset reader: nested maps, scalar leaves, quoted/unquoted
 // values, full-line + trailing comments.
 function parseYamlSubset(src: string): Record<string, any> {
-  const root: Record<string, any> = {};
+  const root: Record<string, any> = Object.create(null);
   const stack: Array<{ indent: number; node: Record<string, any> }> = [{ indent: -1, node: root }];
   for (const rawLine of src.split(/\r?\n/)) {
     if (!rawLine.trim() || /^\s*#/.test(rawLine)) continue;
@@ -44,13 +49,15 @@ function parseYamlSubset(src: string): Record<string, any> {
       .slice(0, idx)
       .trim()
       .replace(/^['"]|['"]$/g, '');
+    if (!key || FORBIDDEN_KEYS.has(key)) continue;
     let value = line.slice(idx + 1).trim();
 
     while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
     const parent = stack[stack.length - 1].node;
 
     if (value === '') {
-      const child: Record<string, any> = {};
+      if (stack.length > MAX_DTCG_DEPTH) continue;
+      const child: Record<string, any> = Object.create(null);
       parent[key] = child;
       stack.push({ indent, node: child });
       continue;
@@ -305,10 +312,7 @@ const GENERIC_FONTS = new Set([
 ]);
 
 function normFont(name: unknown): string {
-  return String(name || '')
-    .replace(/['"]/g, '')
-    .trim()
-    .toLowerCase();
+  return sanitizeUntrustedScalar(String(name || '').replace(/['"]/g, ''), 120).toLowerCase();
 }
 
 export function primaryFamily(stack: unknown): string | null {
@@ -1700,14 +1704,51 @@ export function applyDesignSystemWaivers(scanResult: Record<string, any>, parsed
         return { ...p, waived: true, status: 'review' };
       }
     }
-    if ((p.id === 'slop_fonts' || p.id === 'display_mono_heading') && tokens.fonts.length > 0) {
+    if (p.id === 'slop_fonts' && tokens.fonts.length > 0) {
+      const observedSlopFams: string[] = Array.isArray(p.evidence?.slopFamilies)
+        ? p.evidence.slopFamilies
+            .map((f: unknown) => primaryFamily(f))
+            .filter((f: string | null): f is string => Boolean(f))
+        : [];
       const heroFam = primaryFamily(p.evidence?.heroFam || p.evidence?.family || '');
-      const matchingFont = heroFam ? tokens.fonts.find((f) => f === heroFam) : undefined;
-      if (matchingFont) {
+      let waivedLabel: string | null = null;
+      if (observedSlopFams.length > 0) {
+        const required = new Set(observedSlopFams);
+        if (p.evidence?.heroIsSlop && heroFam) required.add(heroFam);
+        const allDeclared = [...required].every((f) => tokens.fonts.includes(f));
+        if (allDeclared) waivedLabel = [...required].join(', ');
+      } else if (p.evidence?.heroIsSlop !== false && heroFam && tokens.fonts.includes(heroFam)) {
+        waivedLabel = heroFam;
+      }
+      if (waivedLabel) {
         waivedPatterns.push({
           id: p.id,
-          reason: `Font family "${matchingFont}" is explicitly declared in DESIGN.md typography`,
-          declaredToken: matchingFont,
+          reason: `Font family "${waivedLabel}" is explicitly declared in DESIGN.md typography`,
+          declaredToken: waivedLabel,
+          originalWeight: p.weight,
+        });
+        return { ...p, waived: true, status: 'review' };
+      }
+    }
+    if (p.id === 'display_mono_heading' && tokens.fonts.length > 0) {
+      const hits = Array.isArray(p.evidence?.hits) ? p.evidence.hits : [];
+      const hitFams: string[] = hits
+        .map((h: any) => primaryFamily(h?.family || ''))
+        .filter((f: string | null): f is string => Boolean(f));
+      const fallbackFam = primaryFamily(p.evidence?.heroFam || p.evidence?.family || '');
+      let waivedLabel: string | null = null;
+      if (hits.length > 0) {
+        if (hitFams.length === hits.length && hitFams.every((f) => tokens.fonts.includes(f))) {
+          waivedLabel = [...new Set(hitFams)].join(', ');
+        }
+      } else if (fallbackFam && tokens.fonts.includes(fallbackFam)) {
+        waivedLabel = fallbackFam;
+      }
+      if (waivedLabel) {
+        waivedPatterns.push({
+          id: p.id,
+          reason: `Monospace display font "${waivedLabel}" is explicitly declared in DESIGN.md typography`,
+          declaredToken: waivedLabel,
           originalWeight: p.weight,
         });
         return { ...p, waived: true, status: 'review' };
@@ -1738,13 +1779,20 @@ export function applyDesignSystemWaivers(scanResult: Record<string, any>, parsed
       }
     }
     if (p.id === 'uniform_radius_shadow' && hasRadiiScale) {
-      waivedPatterns.push({
-        id: p.id,
-        reason: `Border-radius scale (${tokens.radii.join(', ')}px) is explicitly declared in DESIGN.md`,
-        declaredToken: tokens.radii.join(','),
-        originalWeight: p.weight,
-      });
-      return { ...p, waived: true, status: 'review' };
+      const observedRadius = p.evidence?.dominantRadius;
+      const matchedRadius =
+        typeof observedRadius === 'number' && Number.isFinite(observedRadius)
+          ? tokens.radii.find((r) => Math.abs(r - observedRadius) <= 2)
+          : undefined;
+      if (matchedRadius !== undefined) {
+        waivedPatterns.push({
+          id: p.id,
+          reason: `Observed border-radius (${observedRadius}px) matches declared token (${matchedRadius}px) in DESIGN.md`,
+          declaredToken: `${matchedRadius}px`,
+          originalWeight: p.weight,
+        });
+        return { ...p, waived: true, status: 'review' };
+      }
     }
     return p;
   });
@@ -1868,6 +1916,7 @@ export function parseDtcgTokens(
 ): Record<string, any> | null {
   let raw: Record<string, any>;
   if (typeof input === 'string') {
+    if (input.length > MAX_DTCG_INPUT_BYTES) return null;
     const trimmed = input.trim();
     if (!trimmed) return null;
     try {
@@ -1880,15 +1929,48 @@ export function parseDtcgTokens(
       }
     }
   } else if (input && typeof input === 'object') {
-    raw = JSON.parse(JSON.stringify(input));
+    const serialized = JSON.stringify(input);
+    if (!serialized || serialized.length > MAX_DTCG_INPUT_BYTES) return null;
+    raw = JSON.parse(serialized);
   } else {
     return null;
   }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const errors: Array<{ code: string; path: string; message: string }> = [];
   let nonConformant = false;
+  let expandedNodes = 0;
+  let expansionCapped = false;
 
-  // Resolve $extends on groups first
+  const safeCloneCapped = (value: any, depth = 0): any => {
+    if (expansionCapped || depth > MAX_DTCG_DEPTH) {
+      expansionCapped = true;
+      return undefined;
+    }
+    if (!value || typeof value !== 'object') return value;
+    expandedNodes++;
+    if (expandedNodes > MAX_DTCG_NODES) {
+      expansionCapped = true;
+      return undefined;
+    }
+    if (Array.isArray(value)) {
+      const arr: any[] = [];
+      for (const item of value) {
+        if (expansionCapped) break;
+        arr.push(safeCloneCapped(item, depth + 1));
+      }
+      return arr;
+    }
+    const copy: Record<string, any> = Object.create(null);
+    for (const [k, v] of Object.entries(value)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      if (expansionCapped) break;
+      copy[k] = safeCloneCapped(v, depth + 1);
+    }
+    return copy;
+  };
+
+  // Resolve $extends on groups first (capped against diamond-DAG exponential blowup, #380)
   const resolveNodeByPath = (pathStr: string): any => {
     const clean = pathStr
       .replace(/^#\//, '')
@@ -1896,25 +1978,49 @@ export function parseDtcgTokens(
       .replace(/^\{|\}$/g, '');
     let cur: any = raw;
     for (const seg of clean.split('.').filter(Boolean)) {
-      if (!cur || typeof cur !== 'object') return undefined;
+      if (FORBIDDEN_KEYS.has(seg)) return undefined;
+      if (!cur || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, seg)) {
+        return undefined;
+      }
       cur = cur[seg];
     }
     return cur;
   };
 
-  const applyGroupExtends = (node: any, seen = new Set<any>()) => {
-    if (!node || typeof node !== 'object' || seen.has(node)) return;
+  const applyGroupExtends = (node: any, seen = new Set<any>(), depth = 0) => {
+    if (!node || typeof node !== 'object' || seen.has(node) || expansionCapped) return;
+    if (depth > MAX_DTCG_DEPTH) {
+      expansionCapped = true;
+      errors.push({
+        code: 'depth-limit',
+        path: '$extends',
+        message: `DTCG $extends nesting exceeded max depth (${MAX_DTCG_DEPTH}).`,
+      });
+      return;
+    }
     seen.add(node);
     if (typeof node.$extends === 'string') {
       const baseGroup = resolveNodeByPath(node.$extends);
       if (baseGroup && typeof baseGroup === 'object') {
-        applyGroupExtends(baseGroup, seen);
+        applyGroupExtends(baseGroup, seen, depth + 1);
         for (const [k, v] of Object.entries(baseGroup)) {
+          if (FORBIDDEN_KEYS.has(k)) continue;
           if (k.startsWith('$')) {
             if (k === '$type' && node.$type == null) node.$type = v;
             continue;
           }
-          if (!(k in node)) node[k] = JSON.parse(JSON.stringify(v));
+          if (!Object.prototype.hasOwnProperty.call(node, k)) {
+            const cloned = safeCloneCapped(v, depth + 1);
+            if (expansionCapped) {
+              errors.push({
+                code: 'expansion-limit',
+                path: node.$extends,
+                message: `DTCG $extends expansion exceeded max node budget (${MAX_DTCG_NODES}).`,
+              });
+              return;
+            }
+            node[k] = cloned;
+          }
         }
       } else {
         errors.push({
@@ -1925,7 +2031,10 @@ export function parseDtcgTokens(
       }
     }
     for (const [k, v] of Object.entries(node)) {
-      if (!k.startsWith('$') && v && typeof v === 'object') applyGroupExtends(v, seen);
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      if (!k.startsWith('$') && v && typeof v === 'object') {
+        applyGroupExtends(v, seen, depth + 1);
+      }
     }
   };
   applyGroupExtends(raw);
@@ -1940,21 +2049,26 @@ export function parseDtcgTokens(
     node: any,
     pathParts: string[],
     inheritedType?: string,
-    inheritedDeprecated?: boolean | string
+    inheritedDeprecated?: boolean | string,
+    depth = 0
   ) => {
-    if (!node || typeof node !== 'object') return;
+    if (!node || typeof node !== 'object' || depth > MAX_DTCG_DEPTH) return;
+    if (flatTokens.size >= MAX_DTCG_NODES) return;
     const currentType = typeof node.$type === 'string' ? node.$type : inheritedType;
     const currentDeprecated =
       node.$deprecated !== undefined ? node.$deprecated : inheritedDeprecated;
 
     // Check if this node is a token ($value or $ref, or lenient value)
-    const hasDollarValue = '$value' in node || '$ref' in node;
-    const hasLenientValue = !hasDollarValue && opts.lenient && 'value' in node;
+    const hasDollarValue =
+      Object.prototype.hasOwnProperty.call(node, '$value') ||
+      Object.prototype.hasOwnProperty.call(node, '$ref');
+    const hasLenientValue =
+      !hasDollarValue && opts.lenient && Object.prototype.hasOwnProperty.call(node, 'value');
     if (hasLenientValue) nonConformant = true;
 
     if (hasDollarValue || hasLenientValue) {
       const tokenPath = pathParts.join('.');
-      const val = '$value' in node ? node.$value : node.value;
+      const val = Object.prototype.hasOwnProperty.call(node, '$value') ? node.$value : node.value;
       const ref = typeof node.$ref === 'string' ? node.$ref : undefined;
       const tokType =
         currentType ||
@@ -1973,8 +2087,9 @@ export function parseDtcgTokens(
     }
 
     for (const [k, v] of Object.entries(node)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
       if (k === '$root' && v && typeof v === 'object') {
-        walkDtcg(v, pathParts, currentType, currentDeprecated);
+        walkDtcg(v, pathParts, currentType, currentDeprecated, depth + 1);
         continue;
       }
       if (k.startsWith('$')) continue;
@@ -1987,16 +2102,26 @@ export function parseDtcgTokens(
         if (!opts.lenient) continue;
         nonConformant = true;
       }
-      walkDtcg(v, [...pathParts, k], currentType, currentDeprecated);
+      walkDtcg(v, [...pathParts, k], currentType, currentDeprecated, depth + 1);
     }
   };
 
   walkDtcg(raw, []);
 
-  // Resolve aliases ({group.token} and $ref: "#/group/token/$value") with cycle detection
-  const resolveTokenValue = (path: string, visited = new Set<string>()): any => {
+  // Resolve aliases ({group.token} and $ref: "#/group/token/$value") with cycle & depth limits
+  const resolvedCache = new Map<string, any>();
+  const resolveTokenValue = (path: string, visited = new Set<string>(), depth = 0): any => {
+    if (resolvedCache.has(path)) return resolvedCache.get(path);
     const entry = flatTokens.get(path);
     if (!entry) return undefined;
+    if (depth > MAX_DTCG_DEPTH) {
+      errors.push({
+        code: 'depth-limit',
+        path,
+        message: `Token alias chain exceeded max depth (${MAX_DTCG_DEPTH}) at "${path}".`,
+      });
+      return undefined;
+    }
     if (visited.has(path)) {
       errors.push({
         code: 'cycle',
@@ -2027,12 +2152,16 @@ export function parseDtcgTokens(
         });
         return undefined;
       }
-      return resolveTokenValue(targetPath, visited);
+      const res = resolveTokenValue(targetPath, visited, depth + 1);
+      resolvedCache.set(path, res);
+      return res;
     }
+    resolvedCache.set(path, entry.value);
     return entry.value;
   };
 
-  const resolveNested = (value: any, visited: Set<string>): any => {
+  const resolveNested = (value: any, visited: Set<string>, depth = 0): any => {
+    if (depth > MAX_DTCG_DEPTH) return undefined;
     if (typeof value === 'string') {
       const alias = value.trim().match(/^\{([^{}]+)\}$/);
       if (!alias) return value;
@@ -2045,30 +2174,31 @@ export function parseDtcgTokens(
         });
         return undefined;
       }
-      return resolveTokenValue(targetPath, new Set(visited));
+      return resolveTokenValue(targetPath, new Set(visited), depth + 1);
     }
-    if (Array.isArray(value)) return value.map((item) => resolveNested(item, visited));
+    if (Array.isArray(value)) return value.map((item) => resolveNested(item, visited, depth + 1));
     if (value && typeof value === 'object') {
-      const out: Record<string, any> = {};
+      const out: Record<string, any> = Object.create(null);
       for (const [key, child] of Object.entries(value)) {
-        out[key] = resolveNested(child, visited);
+        if (FORBIDDEN_KEYS.has(key)) continue;
+        out[key] = resolveNested(child, visited, depth + 1);
       }
       return out;
     }
     return value;
   };
 
-  const colors: Record<string, string> = {};
-  const typography: Record<string, any> = {};
-  const rounded: Record<string, string> = {};
-  const spacing: Record<string, string> = {};
-  const shadows: Record<string, string> = {};
+  const colors: Record<string, string> = Object.create(null);
+  const typography: Record<string, any> = Object.create(null);
+  const rounded: Record<string, string> = Object.create(null);
+  const spacing: Record<string, string> = Object.create(null);
+  const shadows: Record<string, string> = Object.create(null);
   const motion: { durations: Record<string, string>; easings: Record<string, string> } = {
-    durations: {},
-    easings: {},
+    durations: Object.create(null),
+    easings: Object.create(null),
   };
   const deprecatedTokens: Array<{ path: string; type: string; value: string; reason: string }> = [];
-  const components: Record<string, any> = {};
+  const components: Record<string, any> = Object.create(null);
 
   for (const [path, entry] of flatTokens.entries()) {
     let resolved = resolveTokenValue(path);
@@ -2272,7 +2402,10 @@ export function generateDesignMd(
   opts: { name?: string; url?: string } = {}
 ): string {
   const obs = observed || {};
-  const name = opts.name || 'Site Design System';
+  const name =
+    sanitizeUntrustedScalar(opts.name || 'Site Design System', 120) || 'Site Design System';
+  const safeUrl = opts.url ? sanitizeUntrustedScalar(opts.url, 2048) : null;
+  const yamlQuote = (v: unknown, max = 120) => JSON.stringify(sanitizeUntrustedScalar(v, max));
 
   const tally = obs.fonts || {};
   const totalFonts = Object.values<number>(tally).reduce((a, b) => a + b, 0);
@@ -2355,20 +2488,20 @@ export function generateDesignMd(
   }
 
   const colorLines = [
-    `  surface: "${surfaceHex}"`,
-    `  ink: "${headingHex}"`,
-    `  primary: "${primaryCta}"`,
-    ...(onPrimaryHex ? [`  onPrimary: "${onPrimaryHex}"`] : []),
-    ...ctaHexes.slice(1).map((hx, idx) => `  accent_${idx + 1}: "${hx}"`),
-    ...extraHeadingHexes.map((hx, idx) => `  ink_${idx + 2}: "${hx}"`),
+    `  surface: ${yamlQuote(surfaceHex, 64)}`,
+    `  ink: ${yamlQuote(headingHex, 64)}`,
+    `  primary: ${yamlQuote(primaryCta, 64)}`,
+    ...(onPrimaryHex ? [`  onPrimary: ${yamlQuote(onPrimaryHex, 64)}`] : []),
+    ...ctaHexes.slice(1).map((hx, idx) => `  accent_${idx + 1}: ${yamlQuote(hx, 64)}`),
+    ...extraHeadingHexes.map((hx, idx) => `  ink_${idx + 2}: ${yamlQuote(hx, 64)}`),
   ];
 
   const typoLines = [
     `  h1:`,
-    `    fontFamily: "${h1Fam}"`,
+    `    fontFamily: ${yamlQuote(h1Fam, 120)}`,
     `  body:`,
-    `    fontFamily: "${bodyFam}"`,
-    ...extraFonts.map((f, idx) => `  font_${idx + 1}:\n    fontFamily: "${f}"`),
+    `    fontFamily: ${yamlQuote(bodyFam, 120)}`,
+    ...extraFonts.map((f, idx) => `  font_${idx + 1}:\n    fontFamily: ${yamlQuote(f, 120)}`),
   ];
 
   const roundedLines = (radii.length ? radii : [4, 8]).map(
@@ -2393,7 +2526,7 @@ export function generateDesignMd(
     : '';
 
   return `---
-name: "${name.replace(/"/g, '\\"')}"
+name: ${yamlQuote(name, 120)}
 specVersion: "${DESIGN_MD_SPEC_VERSION}"
 colors:
 ${colorLines.join('\n')}
@@ -2409,18 +2542,18 @@ components:
 
 # ${name} — Design System (\`DESIGN.md\`)
 
-${opts.url ? `Extracted from live DOM tokens at \`${opts.url}\`.\n\n` : ''}## Normative Tokens
+${safeUrl ? `Extracted from live DOM tokens at \`${safeUrl.replace(/`/g, '')}\`.\n\n` : ''}## Normative Tokens
 
-- **Surface**: \`${surfaceHex}\`
-- **Primary / Ink**: \`${headingHex}\`
-- **CTA Accent**: \`${primaryCta}\`
-- **Typography**: Heading \`${h1Fam}\`, Body \`${bodyFam}\`
+- **Surface**: \`${sanitizeUntrustedScalar(surfaceHex, 64)}\`
+- **Primary / Ink**: \`${sanitizeUntrustedScalar(headingHex, 64)}\`
+- **CTA Accent**: \`${sanitizeUntrustedScalar(primaryCta, 64)}\`
+- **Typography**: Heading \`${sanitizeUntrustedScalar(h1Fam, 120)}\`, Body \`${sanitizeUntrustedScalar(bodyFam, 120)}\`
 - **Corner Radius Scale**: ${(radii.length ? radii : [4, 8]).map((r) => `${r}px`).join(', ')}
 
 Verify alignment anytime with:
 
 \`\`\`bash
-npx slop-detect ${opts.url || '<url>'} --design-md ./DESIGN.md
+npx slop-detect ${shellQuoteArg(safeUrl || '<url>')} --design-md ./DESIGN.md
 \`\`\`
 `;
 }

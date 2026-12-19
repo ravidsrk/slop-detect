@@ -19,6 +19,8 @@ on:
     - cron: '17 8 * * *' # daily at 08:17 UTC
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   sweep:
     if: vars.MONITORING_ENABLED == 'true' || github.event_name == 'workflow_dispatch'

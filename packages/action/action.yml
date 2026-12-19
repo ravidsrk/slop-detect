@@ -8,10 +8,11 @@
 # Security — pull_request_target and the url input:
 #   This action accepts pull_request and pull_request_target events (see scan.mjs).
 #   pull_request_target runs with a write-scoped GITHUB_TOKEN even for fork PRs.
-#   The action does not check out or execute PR code — it only POSTs `url` to the
-#   public slop-detect API and may post a sticky PR comment — but a misconfigured
-#   workflow that passes a PR-controlled URL while using pull_request_target is a
-#   footgun. Use pull_request_target ONLY when `url` is a trusted, workflow-derived
+#   In `mode: api` (the default), the action does not check out or execute PR code —
+#   it only POSTs `url` to the slop-detect API and may post a sticky PR comment.
+#   NEVER use `mode: local` under `pull_request_target`: local mode launches Chromium
+#   and evaluates page scripts against `url` or `static-dir`. Even in `mode: api`,
+#   use pull_request_target ONLY when `url` is a trusted, workflow-derived
 #   deploy-preview URL (from your host's API or deployment status), never from PR
 #   body/title/branch content. Treat `url` as untrusted user input. Grant least
 #   privilege: `permissions: pull-requests: write` (plus `contents: read` if needed).
@@ -166,7 +167,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
     - name: Upload SARIF to GitHub Code Scanning
       if: ${{ !cancelled() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif-file != '' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
       with:
         sarif_file: ${{ steps.scan.outputs.sarif-file }}
         category: slop-detect/${{ inputs.url || inputs.static-dir || 'scan' }}

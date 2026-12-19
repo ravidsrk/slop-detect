@@ -20,10 +20,10 @@ import {
 import { scanFlowEvent, onRequestPost as scanPost } from '../functions/api/scan.ts';
 import { onRequestPost as fixPost } from '../functions/api/fix-prompt.ts';
 import { onRequestPost as watchPost } from '../functions/api/watch.ts';
-import { onRequestGet as confirmGet } from '../functions/api/watch/confirm.tsx';
+import { onRequestPost as confirmPost } from '../functions/api/watch/confirm.tsx';
 import { onRequestPost as sweepPost } from '../functions/api/cron/sweep.ts';
 import { onRequestPost as linkPost } from '../functions/api/dashboard/link.ts';
-import { onRequestGet as dashGet } from '../functions/dashboard.tsx';
+import { onRequestPost as dashPost } from '../functions/dashboard.tsx';
 import { onRequestGet as statsGet } from '../functions/api/stats.ts';
 
 const realFetch = globalThis.fetch;
@@ -237,8 +237,11 @@ test('watch funnel: subscribed once, confirmed, unsubscribed (re-POSTs excluded)
     env,
   });
   const token = await issueWatchToken(kv, 'funnel.example.com', 'owner@funnel.example.com');
-  const conf = await confirmGet({
-    request: { url: `https://slop-detect.com/api/watch/confirm?token=${token}` },
+  const conf = await confirmPost({
+    request: new Request(`https://slop-detect.com/api/watch/confirm?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env,
   });
   expect(conf.status).toBe(200);
@@ -373,16 +376,19 @@ test('dashboard funnel: link_sent then session_minted (known emails only)', asyn
     env,
   });
   const token = await issueDashboardToken(kv, 'owner@dash.example.com');
-  const dash = await dashGet({
-    request: {
-      url: `https://slop-detect.com/dashboard?token=${token}`,
-      headers: { get: () => null },
-    },
+  const dash = await dashPost({
+    request: new Request(`https://slop-detect.com/dashboard?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env,
   });
   expect(dash.status).toBe(302);
   await flush();
   expect(await flowBlob(kv)).toEqual({ dashboard: { link_sent: 1, session_minted: 1 } });
+  // Public GET /api/stats redacts dashboard flows to prevent subscriber email enumeration (#382).
+  const stats = await (await statsGet({ env: { RESULTS: kv } })).json();
+  expect(stats.flows.today.flows.dashboard).toBeUndefined();
 });
 
 // ── Exposure + privacy ───────────────────────────────────────────────────────

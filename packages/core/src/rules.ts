@@ -116,8 +116,13 @@ export function validateRule(rule) {
   if (!rule.id || !/^[a-z0-9_]+$/.test(rule.id)) errs.push('id required, lowercase snake_case');
   if (!rule.label) errs.push('label required');
   if (!rule.short) errs.push('short required');
-  if (typeof rule.weight !== 'number' || rule.weight < 0 || rule.weight > 40) {
-    errs.push('weight required (number 0–40)');
+  if (
+    typeof rule.weight !== 'number' ||
+    !Number.isFinite(rule.weight) ||
+    rule.weight < 0 ||
+    rule.weight > 40
+  ) {
+    errs.push('weight required (finite number 0–40)');
   }
   if (rule.category && !VALID_CATEGORIES.has(rule.category)) {
     errs.push(`category must be one of: ${[...VALID_CATEGORIES].join(', ')}`);

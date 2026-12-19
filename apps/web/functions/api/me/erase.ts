@@ -19,7 +19,12 @@ import {
   isSuppressed,
   deleteEmailCounters,
 } from '../../_shared.js';
-import { sessionEmail, isForeignOrigin, clearSessionCookie } from '../../_session.js';
+import {
+  sessionEmail,
+  isForeignOrigin,
+  clearSessionCookie,
+  revokeSessionsForEmail,
+} from '../../_session.js';
 import { report } from '../../_report.js';
 
 function redact(addr) {
@@ -40,7 +45,7 @@ export async function onRequestPost({ request, env }) {
   if (!env.RESULTS || !env.SESSION_SECRET)
     return json({ error: 'account storage unavailable' }, 503);
   if (isForeignOrigin(request)) return json({ error: 'foreign origin' }, 403);
-  const email = await sessionEmail(request, env.SESSION_SECRET);
+  const email = await sessionEmail(request, env.SESSION_SECRET, env.RESULTS);
   if (!email) return json({ error: 'sign in to erase your data' }, 401);
 
   let body: any = {};
@@ -84,6 +89,8 @@ export async function onRequestPost({ request, env }) {
   const hadSuppression = await isSuppressed(env.RESULTS, email);
   if (hadSuppression) await deleteSuppression(env.RESULTS, email);
   const countersCleared = await deleteEmailCounters(env.RATE_LIMIT, email);
+  // Revoke any other outstanding 30-day session cookies issued for this address (#382).
+  await revokeSessionsForEmail(env.RESULTS, email);
 
   report(env, 'info', 'data_erased', { to: redact(email), erased, stale });
   return json(

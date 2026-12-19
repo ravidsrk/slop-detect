@@ -242,7 +242,7 @@ Tools: `scan_page`, `check_aeo`, `check_design_system`, `extract_design_system`,
 ## 10 · CI gate · GitHub Action
 
 ```yaml
-- uses: ravidsrk/slop-detect@v0.9.1
+- uses: ravidsrk/slop-detect@v0.9.2
   with:
     url: ${{ steps.preview.outputs.url }}
     fail-under: 'B'

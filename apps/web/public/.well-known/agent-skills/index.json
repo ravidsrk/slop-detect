@@ -10,7 +10,7 @@
       "type": "skill-md",
       "description": "Score any landing page against the versioned design-slop fingerprint, copy axis, DESIGN.md system compliance, and AEO readiness, then generate a fix prompt.",
       "url": "https://raw.githubusercontent.com/ravidsrk/slop-detect/main/skills/slop-detect/SKILL.md",
-      "digest": "sha256:a50f5d60681ea74e66d823c65d9bffd3d6159344b75d6fd5f41d5f4fb2acaa0c",
+      "digest": "sha256:05a438d9dc55f3e0ec7c27f5221060f597c51dbccc8c5b49ccd21c132df3e2bd",
       "license": "MIT",
       "homepage": "https://slop-detect.com",
       "repository": "https://github.com/ravidsrk/slop-detect"
