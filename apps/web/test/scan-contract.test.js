@@ -179,8 +179,8 @@ test('a healthy scan returns the design-axis scoring contract', async () => {
   expect(res.headers.get('Content-Type')).toBe('application/json');
   const r = await res.json();
 
-  // Echoed request + page identity.
-  expect(r.url).toBe('https://acme.example.com');
+  // Echoed request + page identity (normalized parsed.href from validateScanUrl, #372).
+  expect(r.url).toBe('https://acme.example.com/');
   expect(r.finalUrl).toBe('https://acme.example.com/');
   expect(r.title).toBe('Acme — the AI-native platform');
   expect(r.h1).toBe('Build faster with Acme');

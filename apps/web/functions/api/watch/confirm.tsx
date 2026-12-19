@@ -16,6 +16,7 @@ import {
   consumeWatchToken,
   getWatch,
   putWatch,
+  addToEmailIndex,
   deferFlowBump,
   activateListing,
 } from '../../_shared.js';
@@ -102,7 +103,11 @@ function page({
   );
   return new Response('<!doctype html>' + doc.toString(), {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    },
   });
 }
 
@@ -214,6 +219,7 @@ async function performConfirm({ request, env, waitUntil }) {
   watch.verified = true;
   watch.verifiedAt = new Date().toISOString();
   await putWatch(env.RESULTS, watch);
+  await addToEmailIndex(env.RESULTS, watch.email, domain);
   // Verification is what makes a directory listing public: an opted-in but
   // unconfirmed claim stays out of /directory until this click.
   if (watch.listed) {
@@ -249,32 +255,64 @@ async function performConfirm({ request, env, waitUntil }) {
   });
 }
 
-export async function onRequestGet({ request, env, waitUntil }) {
-  // Never burn single-use verification tokens on browser/mail-scanner prefetches.
-  if (isPrefetchRequest(request)) {
-    const token = new URL(request.url).searchParams.get('token') || '';
+export async function onRequestGet({ request, env }) {
+  // Always keep GET idempotent (never burn tokens or opt-in on GET) so
+  // enterprise email security scanners (Defender Safe Links, Proofpoint,
+  // Mimecast) and prefetchers cannot involuntarily verify/publish domains (#382).
+  if (!env.RESULTS)
     return page({
-      title: 'Confirm monitoring',
-      status: 200,
+      title: 'Unavailable',
+      status: 503,
       ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'Confirm monitoring',
+      heading: 'Temporarily unavailable',
       tone: 'warn',
-      state: 'awaiting confirmation',
+      state: 'storage offline',
       body: (
-        <>
-          <p class="confirm-body">Click below to confirm email alerts for this domain monitor.</p>
-          <form method="post" action={`/api/watch/confirm?token=${encodeURIComponent(token)}`}>
-            <div class="confirm-actions">
-              <button type="submit" class="btn btn-outline">
-                Confirm email alerts
-              </button>
-            </div>
-          </form>
-        </>
+        <p class="confirm-body">
+          Monitoring storage is offline. Open the link again in a few minutes.
+        </p>
       ),
+      action: { href: '/', label: 'Back to slop-detect' },
     });
-  }
-  return performConfirm({ request, env, waitUntil });
+
+  const token = new URL(request.url).searchParams.get('token') || '';
+  if (!token)
+    return page({
+      title: 'Invalid link',
+      status: 400,
+      ledger: { tag: 'monitoring', label: 'double opt-in' },
+      heading: 'Invalid confirmation link',
+      tone: 'err',
+      state: 'token missing',
+      body: (
+        <p class="confirm-body">
+          This link is missing its token. Open it straight from the verification email, or
+          re-subscribe for a fresh one.
+        </p>
+      ),
+      action: { href: '/', label: 'Re-subscribe' },
+    });
+
+  return page({
+    title: 'Confirm monitoring',
+    status: 200,
+    ledger: { tag: 'monitoring', label: 'double opt-in' },
+    heading: 'Confirm monitoring',
+    tone: 'warn',
+    state: 'awaiting confirmation',
+    body: (
+      <>
+        <p class="confirm-body">Click below to confirm email alerts for this domain monitor.</p>
+        <form method="post" action={`/api/watch/confirm?token=${encodeURIComponent(token)}`}>
+          <div class="confirm-actions">
+            <button type="submit" class="btn btn-outline">
+              Confirm email alerts
+            </button>
+          </div>
+        </form>
+      </>
+    ),
+  });
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {

@@ -22,6 +22,12 @@ function json(data, status = 200) {
   });
 }
 
+// Short per-isolate directory cache prevents cache-busted ?_=N requests from
+// amplifying KV list()+get() operations (#389). Keyed by KV binding object so
+// isolated unit-test KV instances never bleed across tests.
+const SITES_CACHE_TTL_MS = 30_000;
+const sitesCache = new WeakMap<object, { expiresAt: number; rows: any[] }>();
+
 export async function onRequestGet({ request, env }) {
   if (!env.RESULTS) return json({ error: 'directory storage unavailable' }, 503);
 
@@ -32,12 +38,13 @@ export async function onRequestGet({ request, env }) {
     Math.max(1, parseInt(u.searchParams.get('limit') || '500', 10) || 500)
   );
 
-  // Enumerate the whole directory and sort GLOBALLY so the JSON view matches the
-  // /directory page exactly (a per-page sort would diverge once there are more
-  // listings than one KV page). Fine at validation scale; revisit if the
-  // catalogue grows past a few thousand. A null score (listed, not yet scored)
-  // always sinks to the end.
-  const all = await listAllSites(env.RESULTS);
+  const now = Date.now();
+  const cached = sitesCache.get(env.RESULTS);
+  const rawAll = cached && cached.expiresAt > now ? cached.rows : await listAllSites(env.RESULTS);
+  if (!cached || cached.expiresAt <= now) {
+    sitesCache.set(env.RESULTS, { expiresAt: now + SITES_CACHE_TTL_MS, rows: rawAll });
+  }
+  const all = rawAll.slice();
   all.sort((a, b) => {
     // Pending (unscored) entries always sink to the end, in BOTH sort modes —
     // mapping null→Infinity would float them to the top of a slop (desc) sort.

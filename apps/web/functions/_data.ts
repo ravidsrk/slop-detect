@@ -62,6 +62,12 @@ export function slimResult(data, id) {
     definitionsVersion: data.definitionsVersion || null,
     browserVersion: data.browserVersion || null,
     patternsErrored: data.patternsErrored || 0,
+    ...(typeof data.rawScore === 'number' && data.rawScore !== data.score
+      ? {
+          rawScore: data.rawScore,
+          waivedCount: Array.isArray(data.waivedPatterns) ? data.waivedPatterns.length : 0,
+        }
+      : {}),
     triggered,
     createdAt: new Date().toISOString(),
   };
@@ -102,12 +108,13 @@ export function slimResult(data, id) {
   return slim;
 }
 
-export async function saveResult(kv, slim) {
+export async function saveResult(kv, slim, opts: { updateDomainPointer?: boolean } = {}) {
   if (!kv) return;
-  await Promise.all([
-    kv.put(`r:${slim.id}`, JSON.stringify(slim), { expirationTtl: RESULT_TTL }),
-    kv.put(`d:${slim.domain}`, slim.id, { expirationTtl: DOMAIN_TTL }),
-  ]);
+  const writes = [kv.put(`r:${slim.id}`, JSON.stringify(slim), { expirationTtl: RESULT_TTL })];
+  if (opts.updateDomainPointer !== false) {
+    writes.push(kv.put(`d:${slim.domain}`, slim.id, { expirationTtl: DOMAIN_TTL }));
+  }
+  await Promise.all(writes);
 }
 
 export async function getResult(kv, id) {
@@ -750,6 +757,8 @@ export const OPS_ROUTES = new Set([
   'health',
   'stats',
   'patterns',
+  'patterns.md',
+  'llms.txt',
   'fix-prompt',
   'watch',
   'sites',
@@ -1102,9 +1111,28 @@ export async function recordScanForWatch(kv, slim) {
   return summary;
 }
 
-// Public-facing view of a watch — never leaks the subscriber's email.
-export function publicWatch(watch, history) {
+// Public-facing view of a watch — never leaks the subscriber's email, and
+// withholds scores/history unless the owner has email-verified opt-in or is
+// viewing their own authenticated session (#384).
+export function publicWatch(watch, history, opts: { includeScores?: boolean } = {}) {
   if (!watch) return null;
+  const allowScores = opts.includeScores === true || isEmailVerifiedListing(watch);
+  if (!allowScores) {
+    return {
+      domain: watch.domain,
+      monitoring: true,
+      listed: !!watch.listed,
+      withheld: true,
+      plan: watch.plan || 'trial',
+      createdAt: watch.createdAt,
+      baseline: null,
+      last: null,
+      regressed: false,
+      systemMonitoring: !!watch.system,
+      system: null,
+      history: [],
+    };
+  }
   return {
     domain: watch.domain,
     monitoring: true,

@@ -53,9 +53,21 @@ beforeEach(() => {
   mock.calls = { sessions: 0, connect: 0, launch: 0, disconnect: 0, close: 0 };
 });
 
-test('acquireBrowser connects to an idle session without launching', async () => {
+test('acquireBrowser launches fresh and releaseBrowser closes by default (protects free-tier Browser Rendering quota)', async () => {
   mock.idleSessionId = 'warm-sess-42';
   const { browser, reused } = await acquireBrowser({});
+  expect(reused).toBe(false);
+  expect(mock.calls.sessions).toBe(0);
+  expect(mock.calls.connect).toBe(0);
+  expect(mock.calls.launch).toBe(1);
+  await releaseBrowser(browser);
+  expect(mock.calls.close).toBe(1);
+  expect(mock.calls.disconnect).toBe(0);
+});
+
+test('acquireBrowser connects to an idle session when warmReuse is opted in', async () => {
+  mock.idleSessionId = 'warm-sess-42';
+  const { browser, reused } = await acquireBrowser({}, { warmReuse: true });
   expect(reused).toBe(true);
   expect(mock.calls.sessions).toBe(1);
   expect(mock.calls.connect).toBe(1);
@@ -63,8 +75,8 @@ test('acquireBrowser connects to an idle session without launching', async () =>
   expect(browser).toBeTruthy();
 });
 
-test('acquireBrowser launches when no idle session is available', async () => {
-  const { browser, reused } = await acquireBrowser({});
+test('acquireBrowser launches when warmReuse is enabled and no idle session is available', async () => {
+  const { browser, reused } = await acquireBrowser({}, { warmReuse: true });
   expect(reused).toBe(false);
   expect(mock.calls.sessions).toBe(1);
   expect(mock.calls.connect).toBe(0);
@@ -75,15 +87,15 @@ test('acquireBrowser launches when no idle session is available', async () => {
 test('acquireBrowser launches when connect to idle session fails', async () => {
   mock.idleSessionId = 'stale-sess';
   mock.connectError = new Error('session gone');
-  const { reused } = await acquireBrowser({});
+  const { reused } = await acquireBrowser({}, { warmReuse: true });
   expect(reused).toBe(false);
   expect(mock.calls.connect).toBe(1);
   expect(mock.calls.launch).toBe(1);
 });
 
-test('releaseBrowser disconnects instead of closing', async () => {
-  const { browser } = await acquireBrowser({});
-  await releaseBrowser(browser);
+test('releaseBrowser disconnects instead of closing when warmReuse is opted in', async () => {
+  const { browser } = await acquireBrowser({}, { warmReuse: true });
+  await releaseBrowser(browser, { warmReuse: true });
   expect(mock.calls.disconnect).toBe(1);
   expect(mock.calls.close).toBe(0);
 });

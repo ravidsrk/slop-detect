@@ -64,7 +64,7 @@ test('a browser failure emits a scan_failed line carrying requestId + diagnostic
   const line = logged[0];
   expect(line.level).toBe('error');
   expect(line.event).toBe('scan_failed');
-  expect(line.url).toBe('https://acme.example.com');
+  expect(line.url).toBe('https://acme.example.com/');
   expect(line.message).toMatch(/simulated navigation boom/);
   expect(line.requestId).toBe('trace-42');
   expect(line).toHaveProperty('navMs');

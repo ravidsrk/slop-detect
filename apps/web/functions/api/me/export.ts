@@ -38,7 +38,7 @@ export async function onRequestGet({ request, env }) {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
-  const email = await sessionEmail(request, env.SESSION_SECRET);
+  const email = await sessionEmail(request, env.SESSION_SECRET, env.RESULTS);
   if (!email)
     return new Response(JSON.stringify({ error: 'sign in to export your data' }), {
       status: 401,

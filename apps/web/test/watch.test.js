@@ -185,7 +185,9 @@ test('POST /api/watch subscribes, seeding baseline from the latest scan', async 
   const j = await res.json();
   expect(j.monitoring).toBe(true);
   expect(j.domain).toBe('example.com');
-  expect(j.baseline.score).toBe(6);
+  // Unverified watch response withholds baseline score to prevent opt-in bypass (#384).
+  expect(j.withheld).toBe(true);
+  expect(j.baseline).toBe(null);
 
   const watch = await getWatch(kv, 'example.com');
   expect(watch.email, 'email is normalized lowercase').toBe('dev@startup.io');
@@ -223,11 +225,13 @@ test('POST /api/watch unsubscribe requires a matching email', async () => {
 });
 
 // ── GET /api/watch ───────────────────────────────────────────────────────────
-test('GET /api/watch reports status without leaking the email', async () => {
+test('GET /api/watch withholds scores for unverified watches and reports status for verified listings without leaking email (#384)', async () => {
   const kv = makeKv({
     'w:example.com': JSON.stringify({
       domain: 'example.com',
       email: 'secret@x.io',
+      verified: false,
+      listed: false,
       baselineScore: 8,
       baselineGrade: 'A-',
       baselineTier: 'Clean',
@@ -242,6 +246,25 @@ test('GET /api/watch reports status without leaking the email', async () => {
   });
   const env = { RESULTS: kv };
 
+  const withheldRes = await onRequestGet({ request: makeGetReq('example.com'), env });
+  expect(withheldRes.status).toBe(200);
+  const wj = await withheldRes.json();
+  expect(wj.monitoring).toBe(true);
+  expect(wj.withheld).toBe(true);
+  expect(wj.baseline).toBe(null);
+  expect(wj.regressed).toBe(false);
+  expect(wj.history).toEqual([]);
+  expect(JSON.stringify(wj).includes('secret@x.io')).toBeFalsy();
+
+  // Once verified + listed, scores & history are exposed (still without email).
+  kv.store.set(
+    'w:example.com',
+    JSON.stringify({
+      ...JSON.parse(kv.store.get('w:example.com')),
+      verified: true,
+      listed: true,
+    })
+  );
   const res = await onRequestGet({ request: makeGetReq('example.com'), env });
   expect(res.status).toBe(200);
   const j = await res.json();

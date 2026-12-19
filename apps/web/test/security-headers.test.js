@@ -39,7 +39,7 @@ test('text/html Function responses get CSP, X-Frame-Options, nosniff, and HSTS',
   expect(await res.text()).toContain('<!doctype html>');
 });
 
-test('JSON and image responses are left untouched', async () => {
+test('JSON responses get no HTML CSP; SVG responses get sandboxed CSP (#389)', async () => {
   const json = new Response('{"ok":true}', {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -53,7 +53,7 @@ test('JSON and image responses are left untouched', async () => {
     headers: { 'Content-Type': 'image/svg+xml' },
   });
   const sr = await onRequest(ctx(svg));
-  expect(sr.headers.get('Content-Security-Policy')).toBe(null);
+  expect(sr.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
 });
 
 test('a header a route set itself is not overridden', async () => {

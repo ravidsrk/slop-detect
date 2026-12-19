@@ -87,44 +87,63 @@ function buildNeighbors(
   if (!me) return null;
   const siblings = sites.filter((s: any) => s.category === me.category && s.scored);
   if (siblings.length < 2) return null;
-  const sorted = siblings.slice().sort((a: any, b: any) => a.score - b.score);
+  const hasPerSiteScores = siblings.every((s: any) => typeof s.score === 'number');
+  const sorted = hasPerSiteScores
+    ? siblings.slice().sort((a: any, b: any) => a.score - b.score)
+    : siblings.slice().sort((a: any, b: any) => String(a.domain).localeCompare(String(b.domain)));
   const myIdx = sorted.findIndex((s: any) => s.domain === domain);
   const myRank = myIdx + 1;
   const WINDOW = 6;
   // Always include the current domain. Top 6 when it ranks there; otherwise the
-  // five cleanest peers plus you at your true category rank.
+  // five peers plus you.
   const window =
     myRank <= WINDOW ? sorted.slice(0, WINDOW) : [...sorted.slice(0, WINDOW - 1), sorted[myIdx]];
   const categoryLabel = CATEGORY_NAMES[me.category] || me.category;
-  const avgScore =
-    Math.round(
-      (siblings.reduce((sum: number, s: any) => sum + (Number(s.score) || 0), 0) /
-        siblings.length) *
-        10
-    ) / 10;
-  const stats = {
-    count: siblings.length,
-    avgScore,
-    cleanCount: siblings.filter((s: any) => s.tier === 'Clean').length,
-    mildCount: siblings.filter((s: any) => s.tier === 'Mild').length,
-    heavyCount: siblings.filter((s: any) => s.tier === 'Heavy').length,
-  };
+  const catMeta = lbData?.byCategory?.[me.category];
+  const avgScore = hasPerSiteScores
+    ? Math.round(
+        (siblings.reduce((sum: number, s: any) => sum + (Number(s.score) || 0), 0) /
+          siblings.length) *
+          10
+      ) / 10
+    : typeof catMeta?.avgScore === 'number'
+      ? catMeta.avgScore
+      : null;
+  const stats =
+    avgScore !== null
+      ? {
+          count: catMeta?.count ?? siblings.length,
+          avgScore,
+          cleanCount: hasPerSiteScores
+            ? siblings.filter((s: any) => s.tier === 'Clean').length
+            : (catMeta?.cleanCount ?? 0),
+          mildCount: hasPerSiteScores
+            ? siblings.filter((s: any) => s.tier === 'Mild').length
+            : (catMeta?.mildCount ?? 0),
+          heavyCount: hasPerSiteScores
+            ? siblings.filter((s: any) => s.tier === 'Heavy').length
+            : (catMeta?.heavyCount ?? 0),
+        }
+      : null;
   return {
     categoryLabel,
     stats,
     rows: window.map((s: any) => {
       const isYou = includeSelfScore && s.domain === domain;
       const isListed = verifiedDomains.has(s.domain);
-      const showGrade = isYou || isListed;
+      const showGrade = (isYou || isListed) && typeof s.score === 'number' && !!s.grade;
       return {
-        rank: showGrade ? sorted.findIndex((x: any) => x.domain === s.domain) + 1 : null,
+        rank:
+          showGrade && hasPerSiteScores
+            ? sorted.findIndex((x: any) => x.domain === s.domain) + 1
+            : null,
         name: s.title || s.domain,
         domain: s.domain,
         score: showGrade ? s.score : null,
         grade: showGrade ? s.grade : null,
         tier: showGrade ? s.tier : null,
         you: isYou,
-        listed: isListed,
+        listed: isListed && showGrade,
       };
     }),
   };

@@ -39,3 +39,15 @@ test('leaderboard.json stores triggered rule ids for the prevalence table', () =
   expect(leaderboard.patternPrevalence).toEqual(fromSites);
   expect(Object.keys(fromSites).length).toBeGreaterThan(0);
 });
+
+test('leaderboard.json withholds raw per-domain score, grade, tier, and resultUrl (#384)', () => {
+  const leaderboard = JSON.parse(fs.readFileSync(LEADERBOARD_PATH, 'utf8'));
+  expect(Array.isArray(leaderboard.scoreDistribution)).toBe(true);
+  expect(leaderboard.scoreDistribution.length).toBe(10);
+  for (const site of leaderboard.sites || []) {
+    expect(site.score).toBeUndefined();
+    expect(site.grade).toBeUndefined();
+    expect(site.tier).toBeUndefined();
+    expect(site.resultUrl).toBeUndefined();
+  }
+});

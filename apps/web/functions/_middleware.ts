@@ -45,5 +45,8 @@ export async function onRequest(context) {
   if (contentType.startsWith('image/') && !merged.headers.has('Cross-Origin-Resource-Policy')) {
     merged.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
   }
+  if (contentType.includes('image/svg+xml') && !merged.headers.has('Content-Security-Policy')) {
+    merged.headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+  }
   return merged;
 }
