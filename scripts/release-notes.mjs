@@ -3,7 +3,7 @@
 // CHANGELOG.md, up to the next "## " heading. publish.yml writes this to the
 // GitHub Release.
 //
-// Usage: node scripts/release-notes.mjs v0.9.1 [path/to/CHANGELOG.md]
+// Usage: node scripts/release-notes.mjs v0.9.2 [path/to/CHANGELOG.md]
 //
 // The inline regex this replaced used the m flag, so `$` matched the blank line
 // under the heading and the v0.9.0 release body came out empty.
