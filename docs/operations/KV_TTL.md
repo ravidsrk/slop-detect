@@ -25,19 +25,20 @@ this table is a bug — add the key here when you add a `kv.put`.
 | `lv:pending` | 1y (`LISTING_TTL`) | `{ domain: retryAfterMs }` for legacy rows the sweep couldn't decide yet (claim still confirmable, or watch without `updatedAt`); hidden on read and re-examined at most weekly |
 | `lv:cursor` | 1y (`LISTING_TTL`) | Resume cursor for the sweep's bounded walk of `l:` for unclassified legacy rows; deleted when a walk completes |
 | `og:<id>` | 30d (`OG_TTL`) | Rendered OG images |
-| `rl:dashlink:<hash>` | 1h (`DASHLINK_WINDOW_SEC`) | Magic-link send cap (3/hour/email) |
-| `rl:watchverify:<hash>` | 1h (`WATCH_VERIFY_WINDOW_SEC`) | Watch confirmation cap |
-| `rl:ogrender:<ip>` | 60s (`OG_RENDER_WINDOW_SEC`) | OG render cap (see #109 for atomicity limits) |
+| `rev:<emailHash>` | 30d (`SESSION_TTL`) | Per-email session revocation cutoff timestamp (written on logout and GDPR erase) |
 
 ## RATE_LIMIT namespace
 
 | Key | TTL | Rationale |
 |---|---|---|
 | `rl:<route>:<bucket>` | 60s rolling | Per-IP/keyed per-route counters |
+| `rl:dashlink:<hash>` | 1h (`DASHLINK_WINDOW_SEC`) | Magic-link send cap (3/hour/email) |
+| `rl:watchverify:<hash>` | 1h (`WATCH_VERIFY_WINDOW_SEC`) | Watch confirmation cap |
+| `rl:ogrender:<ip>` | 60s (`OG_RENDER_WINDOW_SEC`) | OG render cap (see #109 for atomicity limits) |
 | `rl:global:scan:<day>` | 2d (172800) | Global daily browser-scan budget |
 | `key:<apikey>` | durable (operator-managed) | API-key records minted via wrangler (see API.md) |
 
 ## Not KV (for the avoidance of doubt)
 
 - `BADGE_TTL` (3h) is an HTTP `Cache-Control` max-age, not a KV TTL.
-- Dashboard sessions are stateless HMAC cookies (30d), no KV state.
+- Dashboard sessions use `__Host-sd_session` HMAC cookies (30d) checked against `rev:<emailHash>` revocation markers in `RESULTS`.

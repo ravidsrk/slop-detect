@@ -19,15 +19,16 @@ Credential kinds: **none** (public) · **token** (single-use capability URL)
 | /api/aeo | POST | none¹, gated AS scan | same as scan | authz-matrix.test.js (gate) |
 | /api/fix-prompt {result} | POST | none, cheap limit | 429 past 20/min | authz-matrix.test.js (gate) |
 | /api/fix-prompt {url} | POST | none, gated AS scan | same as scan | authz-matrix.test.js (gate) |
-| /api/watch | POST | none, cheap limit | 429; unsubscribe needs matching email | watch.test.js |
-| /api/dashboard/link | POST | none, cheap limit | 429; 503 unconfigured; always generic 200 | dashboard.test.js |
+| /api/watch | POST | none (new/unverified); `__Host-sd_session` cookie (verified mutations/unsubscribe when `SESSION_SECRET` set) | 403/429 | watch.test.js, security-edge-hardening.test.js |
+| /api/dashboard/link | POST | none, cheap limit (verified watches only; fail-closed on missing `RATE_LIMIT`) | 429; 503 unconfigured; always generic 200 | dashboard.test.js |
+| /api/email/webhook | POST | Svix HMAC-SHA256 signature (`RESEND_WEBHOOK_SECRET`) | 401/503 | mail-compliance.test.js |
 | /api/cron/sweep | POST | Bearer [REDACTED] (handler-judged; middleware ignores Authorization here — resolving it as an API key 401d every run, T-15) | 401; 503 unconfigured; 500 no INTERNAL_API_KEY | authz-matrix.test.js |
-| /api/patterns, /api/stats, /api/sites | GET | none (public) | n/a | authz-matrix.test.js (patterns), api-stats.test.js, sites.test.js |
-| /api/watch?domain= | GET | none (public, email stripped) | n/a | watch.test.js |
-| /api/watch/confirm?token= | GET | token (single-use, 7d) | login-safe invalid page | alerts.test.js |
-| /dashboard | GET | cookie, or ?token= once | login form (200, leaks nothing); 503 unconfigured | dashboard.test.js, authz-matrix.test.js |
-| /dashboard?logout=1 | GET | none | clears cookie | dashboard.test.js |
-| /r/:id, /og/:id, /badge/:d, /score/:d, /report/:d | GET | none (public) | n/a | og-route, badge, score, report tests |
+| /api/patterns, /api/stats, /api/sites, /api/opt-in | GET | none (public; `/api/stats` redacts `dashboard` flow counters) | n/a | authz-matrix.test.js, stats.test.js, sites.test.js, opt-in.test.js |
+| /api/watch?domain= | GET | none (public; scores/history withheld unless email-verified listing or owner session) | n/a | watch.test.js |
+| /api/watch/confirm?token= | GET / POST | token (single-use, 7d; GET renders confirmation form, POST verifies) | 410 invalid/expired page | alerts.test.js |
+| /dashboard | GET / POST | `__Host-sd_session` cookie (checked against `rev:` KV revocation); GET `?token=` renders POST confirm form; POST `?token=` exchanges | login form (200, leaks nothing); 503 unconfigured | dashboard.test.js, authz-matrix.test.js |
+| /dashboard?logout=1 | POST | same-origin POST (GET does not logout) | clears cookie + writes `rev:` KV cutoff | dashboard.test.js |
+| /r/:id, /og/:id, /badge/:d, /score/:d, /report/:d | GET | none (public; `/score` and `/report` withhold grades/weights unless email-verified listing) | n/a | og-route, badge, score, report tests |
 
 ¹ POST /api/* passes `api/_middleware.ts` first. The gate matrix:
 
@@ -65,11 +66,14 @@ unless noted.
 | INTERNAL_API_KEY | secret value | sweep re-scans | sweep 500 misconfigured (even with valid Bearer) |
 | SESSION_SECRET | secret | dashboard + link endpoint | both 503 dashboard_unavailable |
 | RESEND_API_KEY + ALERT_FROM | secret + var | all email | sends no-op (no_provider); watch/sweep flows still 200 — EXCEPT /api/dashboard/link, which is 503 configured-off without a provider (+ SESSION_SECRET); /dashboard renders but sign-in can't email |
+| MAIL_POSTAL_ADDRESS | var | CAN-SPAM footer on monitoring alerts | sweep alerts fail closed (skipped with `mail_postal_missing` warning) |
+| RESEND_WEBHOOK_SECRET | secret | `POST /api/email/webhook` Svix signature check | webhook fails closed (503) |
+| BROWSER_WARM_REUSE | var | keep Cloudflare Browser Rendering session warm | unset = close browser after each scan (protects free-tier daily quota) |
 | TURNSTILE_SECRET | secret | browser-scan captcha | no captcha check (rate limits remain the floor) |
 | TURNSTILE_SITEKEY | public var | browser widget | **write-only**: nothing reads it server-side and nothing sets `window.__TURNSTILE_SITEKEY`; the widget always uses the hardcoded fallback in public/index.html (same value today). Rotating the var alone silently does nothing — follow-up: inject it or drop the var. |
 | SCAN_DAILY_CAP | var | cost guard | default 10000/day |
-| SCAN_DISABLED | var | kill switch | unset = scanning on; `1`/`true` = 503/redirect |
-| SWEEP_MAX | var | sweep size | default 50, clamped 1–200 |
+| SCAN_DISABLED | var | kill switch | unset = scanning on; `1`/`true` = 503/redirect (cached OG PNGs still serve) |
+| SWEEP_MAX | var | sweep size | default 10, clamped 1–50 |
 | ERROR_WEBHOOK | var | error alerts | console-only structured log line |
 
 Secrets never touch disk: Pages env vars in prod, `.dev.vars` (gitignored)

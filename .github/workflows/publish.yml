@@ -1,32 +1,14 @@
 name: publish
 
-# Publishes the npm packages (@slop-detect/core, slop-detect, slop-detect-mcp)
-# on a release tag. This is the funnel: `npx slop-detect` only ever resolves to
-# what is on npm, so a merged-but-unpublished version is invisible to users.
+# Publishes the npm packages (slop-detect-core, slop-detect, slop-detect-mcp)
+# on a release tag.
 #
-# Trigger: a version tag (v0.8.0, v0.8.1, …). Cut the tag AFTER the version bump
-# is on main and CHANGELOG is updated.
-#
-# Required repository secret:
-#   NPM_TOKEN — an npm automation token with publish rights to the three
-#               packages. Without it the job fails fast (it does not silently
-#               no-op), so a release can never appear to succeed while npm stays
-#               stale.
-# Note: the workspace name is @slop-detect/core, but core's `prepack` renames
-# it to the unscoped `slop-detect-core` before packing, so that is the name
-# that lands on npm (no npm org needed).
-#
-# Publish order matters: `slop-detect` (CLI) depends on `@slop-detect/core`,
-# so core must land first.
-#
-# Packing matters just as much: the CLI depends on core via "workspace:*",
-# which plain `npm publish` leaves UNREWRITTEN — the published CLI would be
-# uninstallable. So each package is packed with `bun pm pack` (which rewrites
-# workspace:* to the real version), the tarball is asserted workspace-free,
-# and the TARBALL is what gets published.
-#
-# Manual runs are dry-runs unless `dry_run: false` is chosen explicitly, so
-# rehearsing a release can never half-publish it.
+# Security isolation (#377):
+#   - `build-and-smoke` runs with read-only permissions and NO NPM_TOKEN / OIDC.
+#     It verifies refs, versions, harness sync, builds, tests, packs, and
+#     install-smokes the tarballs with `--ignore-scripts`.
+#   - `publish` consumes only the verified tarball artifact on a clean runner
+#     inside `environment: production` with `id-token: write` & `contents: write`.
 
 on:
   push:
@@ -40,55 +22,58 @@ on:
         default: true
 
 permissions:
-  contents: write # GitHub Release + Vale rules asset
-  id-token: write # npm --provenance
+  contents: read
 
 concurrency:
   group: publish-npm
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish to npm
+  build-and-smoke:
+    name: Build, pack & install-smoke
     runs-on: ubuntu-latest
-    environment: production
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dry: ${{ steps.meta.outputs.dry }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
-      - name: Install npm >= 11.5.1
-        run: |
-          npm install -g --no-audit --no-fund "npm@^11.5.1"
-          NPM_VER="$(npm --version)"
-          if ! printf '11.5.1\n%s\n' "$NPM_VER" | sort -V -C; then
-            echo "::error::npm $NPM_VER is older than required 11.5.1."
-            exit 1
-          fi
-          echo "npm $NPM_VER (>= 11.5.1)"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.2
 
-      - name: Preflight — NPM_TOKEN present (real publishes only)
-        if: github.event_name != 'workflow_dispatch' || inputs.dry_run == false
+      - name: Preflight — ref eligibility for real publishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ -z "${{ secrets.NPM_TOKEN }}" ]; then
-            echo "::error::NPM_TOKEN must be set as a repo secret to publish."
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN" = "false" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Real workflow_dispatch publishes must run from main (selected: $REF)."
             exit 1
+          fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            status=$(gh api "repos/$REPO/compare/main...${REF_NAME}" --jq '.status' 2>/dev/null) || status="error"
+            if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+              echo "::error::Release tag ${REF_NAME} is not contained in main (compare status: ${status})."
+              exit 1
+            fi
           fi
 
       - run: bun install --frozen-lockfile --ignore-scripts
-
-      # Build all three publishable packages (turbo handles dependency order).
       - run: bun run build
-
-      # Gate the release on the unit suite — never publish a red build.
       - run: bun run test
+      - run: node scripts/sync-skills.mjs --check
 
-      # Guard: a tag must match the versions it claims to publish. Stops a stale
-      # `v0.8.0` tag from re-publishing 0.7.0 (or failing midway, half-released).
       - name: Verify tag matches package versions
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -101,9 +86,6 @@ jobs:
             fi
           done
 
-      # Pack with bun (rewrites workspace:* → real version), assert each
-      # directory's tarball carries the expected published package name, and
-      # assert no tarball still carries a workspace: spec before publishing.
       - name: Pack all three packages (bun pm pack)
         run: |
           mkdir -p tarballs
@@ -131,7 +113,6 @@ jobs:
             fi
             mv "$tarball" tarballs/
           done
-          ls -la tarballs
           for t in tarballs/*.tgz; do
             tar -xzOf "$t" package/package.json | node -e '
               const fs = require("fs");
@@ -139,11 +120,11 @@ jobs:
               for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
                 for (const [k, v] of Object.entries(pkg[field] || {})) {
                   if (String(v).startsWith("workspace:")) {
-                    console.error(`::error::${process.argv[1]} has unresolved workspace dependency ${field}.${k}=${v}`);
+                    console.error("::error::" + process.argv[1] + " has unresolved workspace dependency " + field + "." + k + "=" + v);
                     process.exit(1);
                   }
                   if (field !== "devDependencies" && k === "@slop-detect/core") {
-                    console.error(`::error::${process.argv[1]} has unpublished scoped ${field}.${k} (expected slop-detect-core)`);
+                    console.error("::error::" + process.argv[1] + " has unpublished scoped " + field + "." + k + " (expected slop-detect-core)");
                     process.exit(1);
                   }
                 }
@@ -152,95 +133,139 @@ jobs:
           done
           (cd styles && zip -rq "$GITHUB_WORKSPACE/tarballs/SlopDetect.zip" SlopDetect)
 
-      # Smoke the packed CLI, core, and MCP server before publishing: install the
-      # tarballs in a clean dir and verify all three packages load cleanly.
-      - name: Install-smoke the packed tarballs
+      - name: Install-smoke the packed tarballs (no lifecycle scripts)
         run: |
           SMOKE="$(mktemp -d)"
           cd "$SMOKE"
           npm init -y >/dev/null
-          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/tarballs/*.tgz
+          npm install --ignore-scripts --no-audit --no-fund "$GITHUB_WORKSPACE"/tarballs/*.tgz
           ./node_modules/.bin/slop-detect --help >/dev/null
           ./node_modules/.bin/slop-detect --version
           node -e 'import("slop-detect-core").then((m) => { if (!m.PATTERNS?.length) process.exit(1); })'
           node -e 'import("slop-detect-mcp").then((m) => { if (!m.TOOLS?.length) process.exit(1); })'
           echo "packed core, CLI, and MCP install and run"
 
-      - name: Resolve publish mode
-        id: mode
+      - name: Resolve publish metadata
+        id: meta
         run: |
           VER="$(node -p "require('./packages/core/package.json').version")"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then
             echo "dry=true" >> "$GITHUB_OUTPUT"
-            echo "args=--dry-run" >> "$GITHUB_OUTPUT"
-            echo "core_args=--dry-run" >> "$GITHUB_OUTPUT"
-            echo "Manual dry-run: packing verified, nothing will be published."
           else
             echo "dry=false" >> "$GITHUB_OUTPUT"
-            echo "args=--provenance" >> "$GITHUB_OUTPUT"
-            # Note: packages/core is @slop-detect/core in git and renamed to
-            # slop-detect-core by prepack; npm's async SLSA provenance verifier
-            # drops uploads whose tarball package name differs from git's
-            # package.json, so core publishes via NPM_TOKEN without --provenance.
-            echo "core_args=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-tarballs
+          path: tarballs
+          retention-days: 1
+
+  publish:
+    name: Publish to npm
+    needs: [build-and-smoke]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: npm-tarballs
+          path: tarballs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Install pinned npm 11.5.1
+        run: |
+          npm install -g --ignore-scripts --no-audit --no-fund "npm@11.5.1"
+          echo "npm $(npm --version)"
+
+      - name: Preflight — NPM_TOKEN present (real publishes only)
+        if: needs.build-and-smoke.outputs.dry == 'false'
+        env:
+          TOKEN_CHECK: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$TOKEN_CHECK" ]; then
+            echo "::error::NPM_TOKEN must be set as a repo secret to publish."
+            exit 1
           fi
 
       - name: Publish slop-detect-core
-        run: |
-          if [ "${{ steps.mode.outputs.dry }}" = "false" ] && curl -fsSL "https://registry.npmjs.org/slop-detect-core/${{ steps.mode.outputs.version }}" >/dev/null 2>&1; then
-            echo "slop-detect-core@${{ steps.mode.outputs.version }} already live on npm — skipping."
-          else
-            npm publish ./tarballs/slop-detect-core-*.tgz --access public ${{ steps.mode.outputs.core_args }}
-          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY: ${{ needs.build-and-smoke.outputs.dry }}
+          VER: ${{ needs.build-and-smoke.outputs.version }}
+        run: |
+          if [ "$DRY" = "true" ]; then
+            npm publish ./tarballs/slop-detect-core-*.tgz --access public --dry-run
+          elif curl -fsSL "https://registry.npmjs.org/slop-detect-core/$VER" >/dev/null 2>&1; then
+            echo "slop-detect-core@$VER already live on npm — skipping."
+          else
+            npm publish ./tarballs/slop-detect-core-*.tgz --access public --provenance
+          fi
 
       - name: Publish slop-detect (CLI)
-        run: |
-          if [ "${{ steps.mode.outputs.dry }}" = "false" ] && curl -fsSL "https://registry.npmjs.org/slop-detect/${{ steps.mode.outputs.version }}" >/dev/null 2>&1; then
-            echo "slop-detect@${{ steps.mode.outputs.version }} already live on npm — skipping."
-          else
-            npm publish ./tarballs/slop-detect-[0-9]*.tgz --access public ${{ steps.mode.outputs.args }}
-          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY: ${{ needs.build-and-smoke.outputs.dry }}
+          VER: ${{ needs.build-and-smoke.outputs.version }}
+        run: |
+          if [ "$DRY" = "true" ]; then
+            npm publish ./tarballs/slop-detect-[0-9]*.tgz --access public --dry-run
+          elif curl -fsSL "https://registry.npmjs.org/slop-detect/$VER" >/dev/null 2>&1; then
+            echo "slop-detect@$VER already live on npm — skipping."
+          else
+            npm publish ./tarballs/slop-detect-[0-9]*.tgz --access public --provenance
+          fi
 
       - name: Publish slop-detect-mcp
-        run: |
-          if [ "${{ steps.mode.outputs.dry }}" = "false" ] && curl -fsSL "https://registry.npmjs.org/slop-detect-mcp/${{ steps.mode.outputs.version }}" >/dev/null 2>&1; then
-            echo "slop-detect-mcp@${{ steps.mode.outputs.version }} already live on npm — skipping."
-          else
-            npm publish ./tarballs/slop-detect-mcp-*.tgz --access public ${{ steps.mode.outputs.args }}
-          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Verify all three packages are live on npm
-        if: steps.mode.outputs.dry == 'false'
+          DRY: ${{ needs.build-and-smoke.outputs.dry }}
+          VER: ${{ needs.build-and-smoke.outputs.version }}
         run: |
-          VER="${{ steps.mode.outputs.version }}"
+          if [ "$DRY" = "true" ]; then
+            npm publish ./tarballs/slop-detect-mcp-*.tgz --access public --dry-run
+          elif curl -fsSL "https://registry.npmjs.org/slop-detect-mcp/$VER" >/dev/null 2>&1; then
+            echo "slop-detect-mcp@$VER already live on npm — skipping."
+          else
+            npm publish ./tarballs/slop-detect-mcp-*.tgz --access public --provenance
+          fi
+
+      - name: Verify all three packages are live on npm (up to 600s)
+        if: needs.build-and-smoke.outputs.dry == 'false'
+        env:
+          VER: ${{ needs.build-and-smoke.outputs.version }}
+        run: |
           for pkg in slop-detect-core slop-detect slop-detect-mcp; do
             ok=0
-            for attempt in $(seq 1 24); do
+            for _ in $(seq 1 60); do
               if curl -fsSL "https://registry.npmjs.org/$pkg/$VER" >/dev/null 2>&1; then
                 echo "Verified live on npm: $pkg@$VER"
                 ok=1
                 break
               fi
-              sleep 5
+              sleep 10
             done
             if [ "$ok" -ne 1 ]; then
-              echo "::error::$pkg@$VER did not appear on registry.npmjs.org within 120s after publish."
+              echo "::error::$pkg@$VER did not appear on registry.npmjs.org within 600s after publish."
               exit 1
             fi
           done
 
-      - name: Create GitHub Release and update floating major tag
-        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
+      - name: Create GitHub Release and update floating major tag (only if highest semver)
+        if: startsWith(github.ref, 'refs/tags/v') && needs.build-and-smoke.outputs.dry == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
             NOTES_FILE="$(mktemp)"
@@ -251,26 +276,30 @@ jobs:
           fi
           MAJOR_TAG="$(echo "$TAG_NAME" | sed -E 's/^(v[0-9]+)\..*$/\1/')"
           if [ -n "$MAJOR_TAG" ] && [ "$MAJOR_TAG" != "$TAG_NAME" ]; then
-            git config user.name "Ravindra Kumar"
-            git config user.email "ravidsrk@gmail.com"
-            git tag -f "$MAJOR_TAG" "$GITHUB_SHA"
-            git push origin "refs/tags/$MAJOR_TAG" --force
+            HIGHEST="$(gh api "repos/$REPO/tags?per_page=100" --jq '.[].name' | grep -E "^${MAJOR_TAG}\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1 || true)"
+            if [ -z "$HIGHEST" ] || [ "$HIGHEST" = "$TAG_NAME" ]; then
+              gh api -X PATCH "repos/$REPO/git/refs/tags/$MAJOR_TAG" -f sha="$GITHUB_SHA" -F force=true \
+                || gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$MAJOR_TAG" -f sha="$GITHUB_SHA"
+            else
+              echo "Skipping floating $MAJOR_TAG update: $TAG_NAME is older than $HIGHEST."
+            fi
           fi
 
       - name: Publish slop-detect-mcp to Official MCP Registry
-        if: (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) && vars.MCP_REGISTRY_ENABLED == 'true'
+        if: needs.build-and-smoke.outputs.dry == 'false' && vars.MCP_REGISTRY_ENABLED == 'true'
         continue-on-error: true
         working-directory: packages/mcp
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          if [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-            node -e 'const fs=require("fs"),f="server.json",j=JSON.parse(fs.readFileSync(f,"utf8"));j.version=process.env.TAG;if(j.packages&&j.packages[0])j.packages[0].version=process.env.TAG;fs.writeFileSync(f,JSON.stringify(j,null,2)+"\n");'
-          fi
-          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.1/mcp-publisher_linux_amd64.tar.gz -o /tmp/mcp-publisher.tar.gz
-          tar -xzf /tmp/mcp-publisher.tar.gz -C /tmp mcp-publisher
-          chmod +x /tmp/mcp-publisher
-          /tmp/mcp-publisher login github-oidc
-          /tmp/mcp-publisher publish
         env:
-          TAG: ${{ steps.mode.outputs.version }}
-
+          VER: ${{ needs.build-and-smoke.outputs.version }}
+        run: |
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            node -e 'const fs=require("fs"),f="server.json",j=JSON.parse(fs.readFileSync(f,"utf8"));j.version=process.env.VER;if(j.packages&&j.packages[0])j.packages[0].version=process.env.VER;fs.writeFileSync(f,JSON.stringify(j,null,2)+"\n");'
+          fi
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.1/mcp-publisher_linux_amd64.tar.gz -o "$TMP_DIR/mcp-publisher.tar.gz"
+          echo "a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc  $TMP_DIR/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf "$TMP_DIR/mcp-publisher.tar.gz" -C "$TMP_DIR" mcp-publisher
+          chmod +x "$TMP_DIR/mcp-publisher"
+          "$TMP_DIR/mcp-publisher" login github-oidc
+          "$TMP_DIR/mcp-publisher" publish

@@ -21,8 +21,10 @@ bun apps/web/scripts/kv-backup.mjs backup --out kv-backup-$(date +%F)
 ```
 
 Writes `<out>/<BINDING>/manifest.json` (keys, expirations, sha256, base64
-values). Copy the dir off-machine; it contains user emails in hashed form
-plus scan snapshots — treat as production data.
+values) with `0600`/`0700` permissions. Copy the dir off-machine onto encrypted
+storage; `w:<domain>` values contain **plaintext subscriber emails** (while
+`e:<hash>` index keys are hashed) plus scan snapshots — treat as sensitive PII /
+production data.
 
 ## Verify (read-only)
 

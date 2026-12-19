@@ -9,9 +9,9 @@ concurrency: [KV_LIMITS.md](KV_LIMITS.md).
 
 | Store | Binding | Namespace ID | Contents (key map) |
 |---|---|---|---|
-| KV | `RESULTS` | `f8bbc9f7a16948a2995215321e679115` | Product data: scan snapshots `r:`, domain pointers `d:`, history `h:`, watches `w:` + email index `e:`, tokens `wv:`/`dt:`, stats `stats:*` + `gs:`, ops `stats:ops:`, listings `l:`, OG `og:`, mail gates `rl:dashlink`/`rl:watchverify`/`rl:ogrender` |
-| KV | `RATE_LIMIT` | `c5aad4cb07e7405e86c3cf1aebcae772` | Counters `rl:*` + operator-minted API-key records `key:*` |
-| None (stateless) | — | — | Dashboard sessions: HMAC cookies, 30d, need only `SESSION_SECRET` |
+| KV | `RESULTS` | `f8bbc9f7a16948a2995215321e679115` | Product data: scan snapshots `r:`, domain pointers `d:`, history `h:`, watches `w:` + email index `e:`, tokens `wv:`/`dt:`, revocations `rev:`, stats `stats:*` + `gs:`, ops `stats:ops:`, listings `l:`, OG `og:` |
+| KV | `RATE_LIMIT` | `c5aad4cb07e7405e86c3cf1aebcae772` | Counters `rl:*` (including `rl:dashlink:`, `rl:watchverify:`, `rl:ogrender:`, `rl:global:scan:`) + operator-minted API-key records `key:*` |
+| Cookie + KV | — | — | Dashboard sessions: `__Host-sd_session` HMAC cookies (30d), verified against `rev:<emailHash>` revocation markers in `RESULTS` |
 
 IDs from `apps/web/wrangler.toml` (namespace IDs, safe to reference —
 not secrets). Secrets themselves live in Pages env / repo secrets, never

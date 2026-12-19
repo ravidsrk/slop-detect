@@ -1,7 +1,7 @@
 {
   "name": "slop-detect-monorepo",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Score any landing page against the multi-axis (design + copy) AI-slop fingerprint. Detect Cursor/v0/Lovable templates and GPT-default copy in the wild.",
   "type": "module",
   "packageManager": "bun@1.4.2",
@@ -17,8 +17,7 @@
   "author": "Ravindra Kumar <ravidsrk@gmail.com>",
   "workspaces": [
     "packages/*",
-    "apps/*",
-    "examples/*"
+    "apps/*"
   ],
   "scripts": {
     "build": "turbo run build",
@@ -26,15 +25,15 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "verify": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,mdx}\" && turbo run lint typecheck test",
-    "test:golden": "bun run --filter @slop-detect/core --filter slop-detect --filter slop-detect-mcp build && bun run --filter slop-detect --filter slop-detect-mcp test:golden",
-    "smoke:mcp-npx": "bun run --filter @slop-detect/core --filter slop-detect --filter slop-detect-mcp build && node scripts/smoke-mcp-npx.mjs",
+    "test:golden": "turbo run build --filter=@slop-detect/core --filter=slop-detect --filter=slop-detect-mcp && bun run --filter slop-detect --filter slop-detect-mcp test:golden",
+    "smoke:mcp-npx": "turbo run build --filter=@slop-detect/core --filter=slop-detect --filter=slop-detect-mcp && node scripts/smoke-mcp-npx.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,mdx}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,mdx}\"",
     "changeset": "changeset",
     "version-packages": "changeset version && bun install --lockfile-only",
     "release": "echo 'Do not npm-publish from here. Cut a vX.Y.Z tag after versions match; .github/workflows/publish.yml publishes core then cli then mcp.' && exit 1",
     "clean": "turbo run clean && rm -rf node_modules",
-    "s4": "bun run --filter @slop-detect/core --filter slop-detect --filter slop-detect-mcp build && bun scripts/s4/run.ts",
+    "s4": "turbo run build --filter=@slop-detect/core --filter=slop-detect --filter=slop-detect-mcp && bun scripts/s4/run.ts",
     "e2e": "NODE_PATH=./node_modules:./packages/cli/node_modules bun scripts/e2e-live.mjs",
     "scan": "bun run --filter slop-detect scan --",
     "demo": "bun run --filter slop-detect demo",
@@ -53,13 +52,24 @@
     "node": ">=20.0.0"
   },
   "overrides": {
-    "ws": "^8.22.1"
+    "basic-ftp": "^6.2.6",
+    "body-parser": "^2.4.0",
+    "brace-expansion": "^5.1.6",
+    "cross-spawn": "^7.1.2",
+    "fast-uri": "^3.1.9",
+    "postcss": "^8.5.35",
+    "proxy-addr": "^2.0.8",
+    "source-map-js": "^1.3.0",
+    "tinypool": "^2.2.0",
+    "vite": "^6.4.6",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.7",
     "@eslint/js": "^9.39.5",
     "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^3.2.7",
     "ajv": "^8.20.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
@@ -69,6 +79,6 @@
     "turbo": "^2.11.10",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.1",
-    "vitest": "^2.1.9"
+    "vitest": "^3.2.7"
   }
 }
