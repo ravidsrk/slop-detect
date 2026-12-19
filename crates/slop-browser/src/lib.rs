@@ -15,7 +15,7 @@ use slop_core::design_md::{
     WaivedPattern,
 };
 use slop_core::verdict::{combine_axes, AxisSummaryInput, CombinedAxesResult};
-use slop_core::{DEFINITIONS_VERSION, SCAN_SCHEMA_VERSION};
+use slop_core::{detect_blocked, DEFINITIONS_VERSION, SCANNER_USER_AGENT, SCAN_SCHEMA_VERSION};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -23,17 +23,24 @@ use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tungstenite::{connect, Message, WebSocket};
+use url::Url;
 
 const PROBE_JS: &str = include_str!("../../../browser-bundle/probe.js");
 const MOBILE_REFLOW_JS: &str = include_str!("../../../browser-bundle/mobile-reflow.js");
+static PROFILE_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
 pub enum BrowserError {
+    #[error("invalid or disallowed scan URL: {0}")]
+    InvalidUrl(String),
+    #[error("target page could not be scored ({0})")]
+    Blocked(String),
     #[error("no Chrome, Chromium, Edge, or Brave binary found on this machine (set SLOP_CHROME_PATH or install Chrome)")]
     ChromeNotFound,
     #[error("failed to spawn Chromium at {0}: {1}")]
@@ -46,6 +53,83 @@ pub enum BrowserError {
     Protocol(String),
     #[error("page evaluation failed: {0}")]
     EvalFailed(String),
+}
+
+pub fn is_cloud_metadata_host(host: &str) -> bool {
+    let norm = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    matches!(
+        norm.as_str(),
+        "169.254.169.254"
+            | "169.254.170.2"
+            | "100.100.100.200"
+            | "metadata.google.internal"
+            | "metadata.goog"
+            | "metadata"
+            | "fd00:ec2::254"
+    ) || (norm.starts_with("::ffff:") && (norm.contains("169.254.") || norm.contains("a9fe:")))
+}
+
+pub fn is_loopback_http_url(raw: &str) -> bool {
+    let Ok(parsed) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let norm = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    matches!(norm.as_str(), "localhost" | "127.0.0.1" | "::1")
+}
+
+#[derive(Debug, Clone)]
+pub enum ValidatedScanUrl {
+    Http(String),
+    File(PathBuf, String),
+}
+
+pub fn validate_scan_url(raw: &str) -> Result<ValidatedScanUrl, BrowserError> {
+    let parsed = Url::parse(raw.trim()).map_err(|e| BrowserError::InvalidUrl(e.to_string()))?;
+    match parsed.scheme() {
+        "http" | "https" => {
+            if !parsed.username().is_empty() || parsed.password().is_some() {
+                return Err(BrowserError::InvalidUrl(
+                    "URLs with embedded credentials are not allowed".to_string(),
+                ));
+            }
+            let host = parsed
+                .host_str()
+                .ok_or_else(|| BrowserError::InvalidUrl("missing host".to_string()))?;
+            if is_cloud_metadata_host(host) {
+                return Err(BrowserError::InvalidUrl(format!(
+                    "refusing to scan cloud metadata host '{}'",
+                    host
+                )));
+            }
+            Ok(ValidatedScanUrl::Http(parsed.to_string()))
+        }
+        "file" => {
+            let path = parsed
+                .to_file_path()
+                .map_err(|_| BrowserError::InvalidUrl("invalid file:// path".to_string()))?;
+            Ok(ValidatedScanUrl::File(path, parsed.to_string()))
+        }
+        other => Err(BrowserError::InvalidUrl(format!(
+            "unsupported scheme '{}' (only http://, https://, and file:// are allowed)",
+            other
+        ))),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -233,6 +317,10 @@ struct CdpSession {
 impl CdpSession {
     fn connect(ws_url: &str) -> Result<Self, BrowserError> {
         let (ws, _) = connect(ws_url).map_err(|e| BrowserError::WebSocket(e.to_string()))?;
+        if let tungstenite::stream::MaybeTlsStream::Plain(ref s) = ws.get_ref() {
+            let _ = s.set_read_timeout(Some(Duration::from_secs(20)));
+            let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
+        }
         Ok(Self { ws, next_id: 1 })
     }
 
@@ -248,11 +336,32 @@ impl CdpSession {
             .send(Message::Text(payload.to_string()))
             .map_err(|e| BrowserError::WebSocket(e.to_string()))?;
 
+        let deadline = Instant::now() + Duration::from_secs(25);
         loop {
-            let msg = self
-                .ws
-                .read()
-                .map_err(|e| BrowserError::WebSocket(e.to_string()))?;
+            if Instant::now() >= deadline {
+                return Err(BrowserError::Protocol(format!(
+                    "CDP '{}' timed out waiting for response",
+                    method
+                )));
+            }
+            let msg = match self.ws.read() {
+                Ok(m) => m,
+                Err(tungstenite::Error::Io(ref e))
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if Instant::now() >= deadline {
+                        return Err(BrowserError::Protocol(format!(
+                            "CDP '{}' timed out waiting for response",
+                            method
+                        )));
+                    }
+                    continue;
+                }
+                Err(e) => return Err(BrowserError::WebSocket(e.to_string())),
+            };
             let Message::Text(txt) = msg else {
                 continue;
             };
@@ -317,14 +426,58 @@ impl CdpSession {
             .cloned()
             .unwrap_or(Value::Null))
     }
+
+    fn eval_json_isolated(
+        &mut self,
+        expression: &str,
+        await_promise: bool,
+    ) -> Result<Value, BrowserError> {
+        if let Ok(tree) = self.send("Page.getFrameTree", json!({})) {
+            if let Some(frame_id) = tree
+                .pointer("/frameTree/frame/id")
+                .and_then(|v| v.as_str())
+            {
+                if let Ok(world) = self.send(
+                    "Page.createIsolatedWorld",
+                    json!({
+                        "frameId": frame_id,
+                        "worldName": "slop-detect-isolated",
+                        "grantUniveralAccess": false,
+                    }),
+                ) {
+                    if let Some(ctx_id) = world.get("executionContextId").and_then(|v| v.as_i64()) {
+                        let res = self.send(
+                            "Runtime.evaluate",
+                            json!({
+                                "expression": expression,
+                                "contextId": ctx_id,
+                                "returnByValue": true,
+                                "awaitPromise": await_promise,
+                            }),
+                        )?;
+                        if let Some(exc) = res.get("exceptionDetails") {
+                            return Err(BrowserError::EvalFailed(exc.to_string()));
+                        }
+                        return Ok(res
+                            .get("result")
+                            .and_then(|r| r.get("value"))
+                            .cloned()
+                            .unwrap_or(Value::Null));
+                    }
+                }
+            }
+        }
+        self.eval_json(expression, await_promise)
+    }
 }
 
 fn spawn_chrome(chrome_path: &Path, timeout_secs: u64) -> Result<(ChromeGuard, u16), BrowserError> {
-    let unique = format!(
-        "slop-cdp-{}-{}",
-        std::process::id(),
-        Instant::now().elapsed().as_nanos()
-    );
+    let ts_nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = PROFILE_DIR_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let unique = format!("slop-cdp-{}-{}-{}", std::process::id(), ts_nanos, seq);
     let user_data_dir = env::temp_dir().join(unique);
     let _ = fs::create_dir_all(&user_data_dir);
 
@@ -348,10 +501,12 @@ fn spawn_chrome(chrome_path: &Path, timeout_secs: u64) -> Result<(ChromeGuard, u
         "--disable-extensions",
         "--disable-gpu",
         "--disable-dev-shm-usage",
-        "--no-sandbox",
         "--window-size=1280,800",
-    ])
-    .arg(format!("--user-data-dir={}", user_data_dir.display()))
+    ]);
+    if env::var("SLOP_CHROME_NO_SANDBOX").as_deref() == Ok("1") {
+        cmd.arg("--no-sandbox");
+    }
+    cmd.arg(format!("--user-data-dir={}", user_data_dir.display()))
     .arg("about:blank")
     .stdin(Stdio::null())
     .stdout(Stdio::null())
@@ -365,25 +520,47 @@ fn spawn_chrome(chrome_path: &Path, timeout_secs: u64) -> Result<(ChromeGuard, u
         .take()
         .ok_or_else(|| BrowserError::Protocol("failed to capture Chromium stderr".to_string()))?;
 
-    let (tx, rx) = mpsc::channel::<u16>();
+    let (tx, rx) = mpsc::channel::<Result<u16, String>>();
     thread::spawn(move || {
         let reader = BufReader::new(stderr);
+        let mut diag_lines: Vec<String> = Vec::new();
         for line in reader.lines().map_while(Result::ok) {
             if let Some(pos) = line.find("ws://127.0.0.1:") {
                 let after = &line[pos + "ws://127.0.0.1:".len()..];
                 if let Some(slash) = after.find('/') {
                     if let Ok(port) = after[..slash].parse::<u16>() {
-                        let _ = tx.send(port);
-                        break;
+                        let _ = tx.send(Ok(port));
+                        return;
                     }
                 }
             }
+            if diag_lines.len() < 8 && !line.trim().is_empty() {
+                diag_lines.push(line);
+            }
         }
+        let detail = diag_lines.join(" | ");
+        let lower = detail.to_ascii_lowercase();
+        let hint = if lower.contains("sandbox") || lower.contains("namespace") {
+            " (container restricts Chromium sandbox; set SLOP_CHROME_NO_SANDBOX=1 if running inside a trusted container)"
+        } else {
+            ""
+        };
+        let _ = tx.send(Err(format!(
+            "Chromium exited before publishing DevTools endpoint{}{}",
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", detail)
+            },
+            hint
+        )));
     });
 
-    let port = rx
-        .recv_timeout(Duration::from_secs(timeout_secs.min(12)))
-        .map_err(|_| BrowserError::DevToolsTimeout(timeout_secs.min(12)))?;
+    let port = match rx.recv_timeout(Duration::from_secs(timeout_secs.min(12))) {
+        Ok(Ok(p)) => p,
+        Ok(Err(msg)) => return Err(BrowserError::Protocol(msg)),
+        Err(_) => return Err(BrowserError::DevToolsTimeout(timeout_secs.min(12))),
+    };
 
     Ok((
         ChromeGuard {
@@ -418,6 +595,10 @@ fn find_page_ws_url(port: u16) -> Result<String, BrowserError> {
 /// Scan any URL (http://, https://, file://) using native Chrome + raw CDP + Rust `slop-core`.
 pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanResult, BrowserError> {
     let started = Instant::now();
+    let normalized_url = match validate_scan_url(url)? {
+        ValidatedScanUrl::Http(u) => u,
+        ValidatedScanUrl::File(_, u) => u,
+    };
     let chrome_bin =
         discover_chrome(opts.chrome_path.as_deref()).ok_or(BrowserError::ChromeNotFound)?;
 
@@ -427,6 +608,11 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
 
     cdp.send("Page.enable", json!({}))?;
     cdp.send("Runtime.enable", json!({}))?;
+    let _ = cdp.send("Network.enable", json!({}));
+    let _ = cdp.send(
+        "Network.setUserAgentOverride",
+        json!({ "userAgent": SCANNER_USER_AGENT }),
+    );
     cdp.send(
         "Emulation.setDeviceMetricsOverride",
         json!({
@@ -437,7 +623,7 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
         }),
     )?;
 
-    cdp.send("Page.navigate", json!({ "url": url }))?;
+    cdp.send("Page.navigate", json!({ "url": normalized_url }))?;
     cdp.wait_for_event("Page.loadEventFired", Duration::from_secs(opts.timeout_secs))?;
 
     // Wait for document.fonts.ready + short layout settle
@@ -449,11 +635,31 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
         thread::sleep(Duration::from_millis(opts.settle_ms));
     }
 
-    let raw = cdp.eval_json(PROBE_JS, false)?;
+    let raw = cdp.eval_json_isolated(PROBE_JS, false)?;
     if !raw.is_object() {
         return Err(BrowserError::EvalFailed(
             "probe script returned non-object payload".to_string(),
         ));
+    }
+
+    if let Some(final_url) = raw.get("url").and_then(|v| v.as_str()) {
+        if let Ok(parsed_final) = Url::parse(final_url) {
+            if parsed_final
+                .host_str()
+                .is_some_and(is_cloud_metadata_host)
+            {
+                return Err(BrowserError::InvalidUrl(
+                    "page redirected to a disallowed cloud metadata host".to_string(),
+                ));
+            }
+        }
+    }
+
+    if let Some(blocked) = detect_blocked(&raw) {
+        return Err(BrowserError::Blocked(format!(
+            "{}: {}",
+            blocked.code, blocked.reason
+        )));
     }
 
     let title = raw
@@ -523,6 +729,15 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
                     .collect()
             })
             .unwrap_or_default();
+        let paragraphs: Vec<String> = tc
+            .and_then(|t| t.get("paragraphs"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
         let word_count = tc
             .and_then(|t| t.get("wordCount"))
             .and_then(|v| v.as_u64())
@@ -536,7 +751,7 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
             text,
             lang,
             headings,
-            paragraphs: vec![],
+            paragraphs,
             links,
             word_count,
             prose_word_count,
@@ -567,7 +782,7 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
             .is_ok()
         {
             thread::sleep(Duration::from_millis(60));
-            if let Ok(reflow_val) = cdp.eval_json(MOBILE_REFLOW_JS, false) {
+            if let Ok(reflow_val) = cdp.eval_json_isolated(MOBILE_REFLOW_JS, false) {
                 if reflow_val.is_object() {
                     craft_map.insert("mobile_reflow_failure".to_string(), reflow_val);
                 }
