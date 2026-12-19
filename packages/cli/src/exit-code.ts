@@ -21,6 +21,10 @@ export function exitCodeForScanResults(results: any[] | any, flags: ScanExitFlag
     return 2;
 
   let exitCode: 0 | 1 = 0;
+  // Honor .sloprc.json error-level assertions (#379).
+  if (list.some((r) => r.configAssertions && r.configAssertions.passed === false)) {
+    exitCode = 1;
+  }
   if (flags.failOn === 'Drift') {
     const drifted = list.some(
       (r) =>
@@ -42,7 +46,7 @@ export function exitCodeForScanResults(results: any[] | any, flags: ScanExitFlag
     const maxAllowed = flags.failUnderScore;
     const failed = list.some((r) => {
       const score = r.axes && r.axes.copy ? r.unifiedScore : r.score;
-      return typeof score !== 'number' || score > maxAllowed;
+      return typeof score !== 'number' || !Number.isFinite(score) || score > maxAllowed;
     });
     if (failed) exitCode = 1;
   }

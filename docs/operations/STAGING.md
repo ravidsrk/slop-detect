@@ -45,10 +45,10 @@ that must be impossible, not merely undocumented.
 
 ## KV namespace strategy (G-11)
 
-| Binding | Production `id` | Preview `preview_id` | Preview title |
+| Binding | Production `id` | Preview `preview_id` / `[env.preview]` | Preview title |
 |---|---|---|---|
-| `RESULTS` | `f8bbc9…` (wrangler.toml) | TBD (H-01) | `slop-detector-RESULTS-preview` |
-| `RATE_LIMIT` | `c5aad4…` (wrangler.toml) | TBD (H-01) | `slop-detector-RATE_LIMIT-preview` |
+| `RESULTS` | `f8bbc9…` (wrangler.toml) | `cda856…` (live in wrangler.toml) | `slop-detector-RESULTS-preview` |
+| `RATE_LIMIT` | `c5aad4…` (wrangler.toml) | `be2494…` (live in wrangler.toml) | `slop-detector-RATE_LIMIT-preview` |
 
 Tooling: `apps/web/scripts/kv-namespaces.mjs` (no deps):
 
@@ -78,9 +78,11 @@ against a mocked API (`kv-namespaces.test.js`); the live run is H-01.
 
 ## Secrets map (staging-relevant)
 
-Same repo secrets as production (`CLOUDFLARE_API_TOKEN`,
-`CLOUDFLARE_ACCOUNT_ID`); the token needs Pages: Write for deploys
-plus KV edit for `ensure`. Preview Functions inherit Pages env vars
-per the dashboard's preview environment — set non-secret vars to
-staging-safe values there (notably: no `ERROR_WEBHOOK`, no
-`RESEND_API_KEY`, unless testing alerts; `SCAN_DAILY_CAP` low).
+Prefer a dedicated preview-scoped `CLOUDFLARE_PREVIEW_API_TOKEN` (Pages:
+Write without production KV edit access; `preview.yml` falls back to
+`CLOUDFLARE_API_TOKEN` only when unset) plus `CLOUDFLARE_ACCOUNT_ID`.
+`preview.yml` isolates PR build/test execution in a secret-free `build` job
+and deploys the built artifact from a separate `deploy` job (#376). Preview
+Functions bind `[[env.preview.kv_namespaces]]` and inherit preview-scoped
+Pages env vars (set `ERROR_WEBHOOK` and `RESEND_API_KEY` unset; keep
+`SCAN_DAILY_CAP` low).

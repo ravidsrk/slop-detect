@@ -18,15 +18,34 @@ export interface AeoFixOptions {
 function cleanOrigin(raw: string | undefined): string {
   const value = (raw || 'https://example.com').trim();
   const url = new URL(value);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`Unsupported origin protocol "${url.protocol}" (expected http: or https:).`);
+  }
+  url.username = '';
+  url.password = '';
   url.hash = '';
   url.search = '';
   url.pathname = '';
   return url.toString().replace(/\/$/, '');
 }
 
+function cleanPageUrl(raw: string, origin: string): string {
+  const url = new URL(String(raw || '').trim(), origin);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`Unsupported page URL protocol "${url.protocol}" (expected http: or https:).`);
+  }
+  url.username = '';
+  url.password = '';
+  return url
+    .toString()
+    .replace(/[\r\n\t\s]+/g, '')
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29');
+}
+
 export function buildAeoFixFiles(opts: AeoFixOptions = {}): Record<string, string> {
   const origin = cleanOrigin(opts.origin);
-  const siteName = (opts.siteName || 'Site').replace(/[\r\n#]/g, ' ').trim() || 'Site';
+  const siteName = (opts.siteName || 'Site').replace(/[\r\n#<>]+/g, ' ').trim() || 'Site';
   const pages =
     opts.pages && opts.pages.length ? opts.pages : [{ title: 'Home', url: `${origin}/` }];
 
@@ -50,12 +69,14 @@ export function buildAeoFixFiles(opts: AeoFixOptions = {}): Record<string, strin
   ].join('\n');
 
   const linkLines = pages.map((page) => {
+    const safeUrl = cleanPageUrl(page.url, origin);
     const title =
-      String(page.title || page.url)
+      String(page.title || safeUrl)
+        .replace(/[\r\n\t]+/g, ' ')
         .replaceAll('[', '')
         .replaceAll(']', '')
         .trim() || 'Page';
-    return `- [${title}](${page.url}): ${title}`;
+    return `- [${title}](${safeUrl}): ${title}`;
   });
   const llms = [
     `# ${siteName}`,

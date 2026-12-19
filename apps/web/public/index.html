@@ -88,7 +88,7 @@
       "operatingSystem": "Web, Node.js (CLI), MCP",
       "url": "https://slop-detect.com",
       "downloadUrl": "https://www.npmjs.com/package/slop-detect",
-      "softwareVersion": "0.9.1",
+      "softwareVersion": "0.9.2",
       "license": "https://opensource.org/licenses/MIT",
       "isAccessibleForFree": true,
       "publisher": { "@id": "https://slop-detect.com/#org" },
@@ -1309,7 +1309,7 @@ const form = $('form'), urlInput = $('url'), goBtn = $('go'),
     },
     action: {
       label: '.github/workflows/slop-check.yml · PR comment + SARIF',
-      code: '- uses: ravidsrk/slop-detect@v0.9.1\n  with:\n    url: ${{ steps.preview.outputs.url }}\n    axes: "design,copy,craft"\n    design-md: "auto"\n    fail-on: "heavy"\n    upload-sarif: "true"',
+      code: '- uses: ravidsrk/slop-detect@v0.9.2\n  with:\n    url: ${{ steps.preview.outputs.url }}\n    axes: "design,copy,craft"\n    design-md: "auto"\n    fail-on: "heavy"\n    upload-sarif: "true"',
       note: 'Scans deploy previews or local static dist directories (mode: local), posts one sticky PR scorecard comment, and uploads SARIF 2.1.0 annotations to GitHub Code Scanning.',
       out: 'PR Check: PASS · Design 6/100 (Clean, A-) · Copy 0/100 (Clean)\nDESIGN.md: 96/100 (Aligned) · Craft floor: 100/100\nSARIF uploaded: 0 blocking alerts · baseline delta: -12 pts',
     },
@@ -1384,7 +1384,10 @@ const form = $('form'), urlInput = $('url'), goBtn = $('go'),
     board.innerHTML = keys.map((k) => {
       const catLabel = esc(CATEGORY_NAMES[k] || k);
       const group = groups[k];
-      const catAvg = Math.round((group.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / Math.max(1, group.length)) * 10) / 10;
+      const catAvg =
+        data && data.byCategory && data.byCategory[k] && typeof data.byCategory[k].avgScore === 'number'
+          ? data.byCategory[k].avgScore
+          : Math.round((group.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / Math.max(1, group.length)) * 10) / 10;
       const rows = group.slice().sort((a, b) => String(a.domain).localeCompare(String(b.domain))).slice(0, 4).map((s) => {
         const dom = esc(s.domain);
         return '<a class="lr" href="/score/' + encodeURIComponent(s.domain) + '">' +
@@ -1961,8 +1964,7 @@ async function handoffTo(targetKey) {
   if (!text || text.startsWith('Generating') || text.startsWith('✗')) return;
 
   const encoded = encodeURIComponent(text);
-  if (encoded.length <= HANDOFF_MAX || targetKey === 'cursor') {
-    // Cursor's deep-link handles long text fine; web chats get the length guard.
+  if (encoded.length <= HANDOFF_MAX) {
     window.open(target.base + encoded, '_blank', 'noopener,noreferrer');
     return;
   }
@@ -2032,21 +2034,14 @@ copyBtn.addEventListener('click', async () => {
 });
 
 // Deep-link prefill: /?url=... (used by the "Re-scan this page" CTA on /r/:id).
-// Waits briefly for Turnstile initialization so we never race a null token.
+// Prefills and focuses the input without auto-submitting so external links
+// cannot silently spend a visitor's Turnstile/scan quota on navigation (#389).
 (function prefillFromQuery() {
   try {
     const q = new URLSearchParams(location.search).get('url');
     if (!q) return;
     urlInput.value = stripScheme(q);
-    const start = Date.now();
-    const waitTurnstile = () => {
-      if (turnstileToken || turnstileWidgetId !== null || Date.now() - start >= 2500) {
-        form.requestSubmit();
-      } else {
-        setTimeout(waitTurnstile, 150);
-      }
-    };
-    waitTurnstile();
+    urlInput.focus();
   } catch (_) {}
 })();
 </script>

@@ -15,8 +15,19 @@
 // From a terminal: 0 ok · 1 regression (text on stdout) · 2 could not run.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   firstLine,
@@ -24,6 +35,7 @@ import {
   hookTarget,
   isStopEvent,
   readHookInput,
+  sanitizeTargetForDisplay,
   stopAlreadyContinued,
   touchesUi,
 } from './hook-input.mjs';
@@ -31,7 +43,46 @@ import {
 const input = await readHookInput();
 const asHook = !!input;
 const event = hookEvent(input);
-const cwd = (input && typeof input.cwd === 'string' && input.cwd) || process.cwd();
+const cwd =
+  (input && typeof input.cwd === 'string' && input.cwd) ||
+  process.env.SLOP_HOOK_PROJECT_DIR ||
+  process.cwd();
+
+function resolveConfinedPath(rootDir, targetPath) {
+  const realRoot = realpathSync(resolve(rootDir));
+  const absTarget = resolve(targetPath);
+  const relToRoot = relative(realRoot, absTarget);
+  if (relToRoot.startsWith('..') || isAbsolute(relToRoot)) return null;
+  const parent = dirname(absTarget);
+  mkdirSync(parent, { recursive: true });
+  const realParent = realpathSync(parent);
+  const relParent = relative(realRoot, realParent);
+  if (relParent.startsWith('..') || isAbsolute(relParent)) return null;
+  const safePath = join(realParent, relative(parent, absTarget));
+  try {
+    if (lstatSync(safePath).isSymbolicLink()) return null;
+  } catch (err) {
+    if (err && err.code !== 'ENOENT') return null;
+  }
+  return safePath;
+}
+
+function safeWriteConfined(rootDir, targetPath, contents, { exclusive = false } = {}) {
+  const safePath = resolveConfinedPath(rootDir, targetPath);
+  if (!safePath) return false;
+  const flags =
+    fsConstants.O_WRONLY |
+    fsConstants.O_CREAT |
+    (exclusive ? fsConstants.O_EXCL : fsConstants.O_TRUNC) |
+    (fsConstants.O_NOFOLLOW || 0);
+  const fd = openSync(safePath, flags, 0o644);
+  try {
+    writeFileSync(fd, contents, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+  return true;
+}
 
 function finish(code, { stdout = '', stderr = '' } = {}) {
   if (stdout) process.stdout.write(stdout.endsWith('\n') ? stdout : `${stdout}\n`);
@@ -59,24 +110,28 @@ if (asHook && event === 'PostToolUse' && !touchesUi(input)) finish(0);
 // Guard against concurrent PostToolUse hook invocations racing on the same baseline file.
 const lockPath = join(cwd, '.slop', 'hook.lock');
 let lockAcquired = false;
+let safeLockPath = null;
 function releaseLock() {
-  if (!lockAcquired) return;
+  if (!lockAcquired || !safeLockPath) return;
   lockAcquired = false;
   try {
-    unlinkSync(lockPath);
+    unlinkSync(safeLockPath);
   } catch {
     /* ignore */
   }
 }
 if (asHook && event === 'PostToolUse') {
   try {
-    mkdirSync(dirname(lockPath), { recursive: true });
-    if (existsSync(lockPath)) {
-      const ageMs = Date.now() - statSync(lockPath).mtimeMs;
+    safeLockPath = resolveConfinedPath(cwd, lockPath);
+    if (!safeLockPath) finish(0);
+    if (existsSync(safeLockPath)) {
+      const lst = lstatSync(safeLockPath);
+      if (lst.isSymbolicLink()) finish(0);
+      const ageMs = Date.now() - lst.mtimeMs;
       if (ageMs < 30000) finish(0);
-      unlinkSync(lockPath);
+      unlinkSync(safeLockPath);
     }
-    writeFileSync(lockPath, String(process.pid), { flag: 'wx' });
+    if (!safeWriteConfined(cwd, lockPath, String(process.pid), { exclusive: true })) finish(0);
     lockAcquired = true;
     process.on('exit', releaseLock);
   } catch {
@@ -86,8 +141,12 @@ if (asHook && event === 'PostToolUse') {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-// SLOP_HOOK_SCANNER swaps the scanner for a stub in tests.
-const scanner = process.env.SLOP_HOOK_SCANNER || join(here, 'scan-local.mjs');
+// SLOP_HOOK_SCANNER swaps the scanner for a stub ONLY in test environments (#375).
+const isTestEnv = process.env.VITEST === 'true' || process.env.NODE_ENV === 'test';
+const scanner =
+  isTestEnv && process.env.SLOP_HOOK_SCANNER
+    ? process.env.SLOP_HOOK_SCANNER
+    : join(here, 'scan-local.mjs');
 const child = spawnSync(process.execPath, [scanner, target], {
   cwd,
   encoding: 'utf8',
@@ -116,10 +175,12 @@ const { importCore } = await import('./import-core.mjs');
 const { regressionAgainstBaseline, triggeredPatterns } = await importCore();
 
 const baselinePath = process.env.SLOP_BASELINE_PATH || join(cwd, '.slop', 'session-baseline.json');
+const baselineRoot = process.env.SLOP_BASELINE_PATH ? dirname(resolve(baselinePath)) : cwd;
 let baseline = null;
-if (existsSync(baselinePath)) {
+const safeReadBaseline = resolveConfinedPath(baselineRoot, baselinePath);
+if (safeReadBaseline && existsSync(safeReadBaseline)) {
   try {
-    baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+    baseline = JSON.parse(readFileSync(safeReadBaseline, 'utf8'));
   } catch {
     baseline = null;
   }
@@ -127,20 +188,19 @@ if (existsSync(baselinePath)) {
 
 const decision = regressionAgainstBaseline(baseline, result);
 if (decision.establish) {
-  mkdirSync(dirname(baselinePath), { recursive: true });
-  writeFileSync(
-    baselinePath,
-    `${JSON.stringify(
-      {
-        score: result.score,
-        tier: result.tier,
-        patterns: triggeredPatterns(result).map((pattern) => pattern.id),
-        definitionsVersion: result.definitionsVersion || null,
-      },
-      null,
-      2
-    )}\n`
-  );
+  const payload = `${JSON.stringify(
+    {
+      score: result.score,
+      tier: result.tier,
+      patterns: triggeredPatterns(result).map((pattern) => pattern.id),
+      definitionsVersion: result.definitionsVersion || null,
+    },
+    null,
+    2
+  )}\n`;
+  if (!safeWriteConfined(baselineRoot, baselinePath, payload)) {
+    cannotRun('refused unsafe symlink or out-of-repo baseline path');
+  }
   if (!asHook && !decision.silent && decision.text) finish(0, { stdout: decision.text });
   finish(0);
 }
@@ -150,7 +210,8 @@ if (decision.silent || !decision.worse) {
 }
 
 if (!asHook) finish(1, { stdout: decision.text });
-const message = `slop-detect: ${decision.text} Fix the new patterns, or say why they are intended. (Scanned ${target}.)`;
+const displayTarget = sanitizeTargetForDisplay(target);
+const message = `slop-detect: ${decision.text} Fix the new patterns, or say why they are intended. (Scanned ${displayTarget}.)`;
 if (isStopEvent(event) && stopAlreadyContinued(input)) {
   finish(0, { stdout: JSON.stringify({ systemMessage: message }) });
 }

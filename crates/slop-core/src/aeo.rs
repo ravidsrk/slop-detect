@@ -516,7 +516,11 @@ pub fn parse_preview_directives(
         }
     }
 
-    let head_slice = &html_body[..html_body.len().min(100_000)];
+    let mut head_end = html_body.len().min(100_000);
+    while head_end > 0 && !html_body.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let head_slice = &html_body[..head_end];
     for m in meta_tag_re().find_iter(head_slice) {
         let tag = m.as_str();
         let Some(name_cap) = meta_name_re().captures(tag) else {
@@ -660,4 +664,23 @@ pub fn detect_prompt_injection(html: &str) -> Vec<String> {
         .take(5)
         .map(|m| m.as_str().to_string())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_directives_handles_multibyte_utf8_at_100k_boundary() {
+        let mut html = String::from(
+            "<html><head><meta name=\"robots\" content=\"index,follow\"></head><body>",
+        );
+        // Pad with 3-byte UTF-8 characters so byte offset 100_000 lands inside a character.
+        while html.len() < 100_050 {
+            html.push('€');
+        }
+        html.push_str("</body></html>");
+        let res = parse_preview_directives(&HashMap::new(), &html);
+        assert!(!res.global_noindex);
+    }
 }

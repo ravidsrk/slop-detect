@@ -1,6 +1,6 @@
 {
   "app": "Slop Detector",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "endpoint": "https://slop-detect.com/mcp",
   "positiveCases": [
     {

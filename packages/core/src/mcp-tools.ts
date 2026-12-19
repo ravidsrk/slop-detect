@@ -6,6 +6,7 @@
 // schemas, cache hints) on top.
 
 import { PRESETS } from './presets.js';
+import { sanitizeUntrustedScalar } from './sanitize.js';
 
 export const MCP_TOOL_NAMES = [
   'scan_page',
@@ -383,6 +384,21 @@ export function validateMcpToolArguments(name: string, raw: unknown): McpArgsRes
       if (spec.enum && !spec.enum.includes(trimmed)) {
         return fail(`"${key}" must be one of: ${spec.enum.join(', ')} (got "${trimmed}").`);
       }
+      if (key === 'design_md_url' && trimmed !== 'auto') {
+        let parsedDesignUrl: URL;
+        try {
+          parsedDesignUrl = new URL(trimmed);
+        } catch {
+          return fail(
+            '"design_md_url" must be "auto" or an absolute http:// or https:// URL (local filesystem paths are not allowed in MCP).'
+          );
+        }
+        if (parsedDesignUrl.protocol !== 'http:' && parsedDesignUrl.protocol !== 'https:') {
+          return fail(
+            '"design_md_url" must be "auto" or an absolute http:// or https:// URL (local filesystem paths are not allowed in MCP).'
+          );
+        }
+      }
       out[key] = RAW_TEXT_KEYS.has(key) ? value : trimmed;
     } else if (spec.type === 'boolean') {
       if (typeof value !== 'boolean') return fail(`"${key}" must be true or false.`);
@@ -501,7 +517,10 @@ export function renderMcpPrompt(
   const name = MCP_PROMPT_ALIASES[rawName] || rawName;
   const prompt = MCP_PROMPTS.find((p) => p.name === name);
   if (!prompt) return null;
-  const url = typeof args?.url === 'string' && args.url.trim() ? args.url.trim() : '<url>';
+  const url =
+    typeof args?.url === 'string' && args.url.trim()
+      ? sanitizeUntrustedScalar(args.url, 2048)
+      : '<url>';
   let text: string;
   if (name === 'audit_landing_page') {
     const quotedUrl = JSON.stringify(url);

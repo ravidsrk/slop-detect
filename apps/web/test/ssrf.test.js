@@ -54,20 +54,20 @@ const BLOCKED = [
 ];
 
 const ALLOWED = [
-  ['https://stripe.com', 'https://stripe.com'],
-  ['example.com', 'https://example.com'], // scheme prepended
-  ['http://93.184.216.34', 'http://93.184.216.34'],
+  ['https://stripe.com', 'https://stripe.com/'],
+  ['example.com', 'https://example.com/'], // scheme prepended + normalized
+  ['http://93.184.216.34', 'http://93.184.216.34/'],
   ['https://sub.example.co.uk/path?q=1', 'https://sub.example.co.uk/path?q=1'],
-  ['http://172.32.0.1', 'http://172.32.0.1'], // just outside 172.16/12
-  ['http://11.0.0.1', 'http://11.0.0.1'], // public, adjacent to 10/8
-  ['http://8.8.8.8', 'http://8.8.8.8'],
+  ['http://172.32.0.1', 'http://172.32.0.1/'], // just outside 172.16/12
+  ['http://11.0.0.1', 'http://11.0.0.1/'], // public, adjacent to 10/8
+  ['http://8.8.8.8', 'http://8.8.8.8/'],
   // A PUBLIC IPv4-mapped address must still be allowed (we decode + apply the v4
   // rule, not block the whole form) — guards against over-blocking the fix.
-  ['http://[::ffff:8.8.8.8]/', 'http://[::ffff:8.8.8.8]/'],
+  ['http://[::ffff:8.8.8.8]/', 'http://[::ffff:808:808]/'],
   // A legitimate PUBLIC FQDN with a trailing dot must still pass (we only strip
   // the dot for the block decision, not from the returned URL) — guards against
   // the trailing-dot fix over-blocking real fully-qualified names.
-  ['http://example.com.', 'http://example.com.'],
+  ['http://example.com.', 'http://example.com./'],
 ];
 
 test('SSRF guard blocks private/loopback/metadata/non-http hosts', () => {

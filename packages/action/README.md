@@ -16,21 +16,26 @@ Heavy `28+`), surfaced as a letter grade (`A+ … F`).
 
 ---
 
-## Security (`pull_request_target` and `url`)
+## Security (`pull_request_target`, `mode: local`, and `url`)
 
-This action works on `pull_request` and `pull_request_target`. It does **not**
-check out or run PR code — it forwards `url` to the public slop-detect API via
-`fetch` and may post a sticky PR comment.
+This action works on `pull_request` and `pull_request_target`.
 
-`pull_request_target` is different: GitHub supplies a **write-scoped token even
-for fork PRs**. That is safe here only when `url` is a **trusted, workflow-derived
+- **Default `mode: api`:** Does **not** check out or run PR code — it forwards
+  `url` to the slop-detect API via `fetch` and may post a sticky PR comment.
+- **`mode: local`:** Launches local headless Chromium via the pinned
+  `slop-detect` CLI and evaluates page scripts against `url` or `static-dir`.
+  **NEVER use `mode: local` on `pull_request_target`** — run `mode: local` only
+  on `pull_request` (unprivileged fork token) or trusted push workflows.
+
+`pull_request_target` supplies a **write-scoped token even for fork PRs**. That
+is safe with `mode: api` only when `url` is a **trusted, workflow-derived
 deploy-preview URL** (resolved from your Vercel/Netlify/Cloudflare API or a
 deployment status your workflow controls). **Never** pass a URL taken from PR
 body, title, branch name, or other PR-controlled fields — especially on fork PRs.
 
-Treat the `url` input as **untrusted**. The action already limits it to a single
-`fetch` against the scan API; the risk is workflow misconfiguration, not code
-execution inside the action.
+Treat the `url` input and all step outputs (`verdict`, `result-url`, etc.) as
+**untrusted** — pass outputs to shell steps via `env:`, never direct `${{ }}`
+interpolation in `run:`.
 
 Grant **least privilege** in your workflow:
 
@@ -60,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Slop Detect
-        uses: ravidsrk/slop-detect@v0.9.1
+        uses: ravidsrk/slop-detect@v0.9.2
         with:
           # Replace with your deploy-preview URL (see note below).
           url: https://your-site.com
@@ -83,7 +88,7 @@ jobs:
           URL=$(vercel inspect --token=$VERCEL_TOKEN ... )   # your lookup
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
-      - uses: ravidsrk/slop-detect@v0.9.1
+      - uses: ravidsrk/slop-detect@v0.9.2
         with:
           url: ${{ steps.preview.outputs.url }}
           fail-under: 'B'   # fail if the page grades worse than B
@@ -97,32 +102,53 @@ jobs:
 
 ## Inputs
 
-| Input          | Required | Default                    | Description                                                                                                   |
-| -------------- | :------: | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `url`          |   yes    | —                          | The page to scan (usually a deploy-preview URL).                                                              |
-| `fail-under`   |    no    | `''`                       | Gate the check. Empty = report-only. A **number** fails when slop score exceeds it. A **letter grade** fails when the page grades worse than it. |
-| `api-base`     |    no    | `https://slop-detect.com`  | Base URL of the slop-detect API.                                                                              |
-| `comment`      |    no    | `'true'`                   | Post/update a sticky PR comment.                                                                              |
-| `github-token` |    no    | `${{ github.token }}`      | Token used to post the comment.                                                                               |
+| Input                | Required | Default                   | Description                                                                                                                                      |
+| -------------------- | :------: | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `url`                |  cond.   | `''`                      | The page URL to scan (required unless `mode: local` with `static-dir`).                                                                          |
+| `mode`               |    no    | `'api'`                   | `'api'` (hosted scanner) or `'local'` (headless Chromium via pinned CLI; never use with `pull_request_target`).                                  |
+| `static-dir`         |    no    | `''`                      | Local build directory (e.g. `./dist`) to serve and scan when `mode: local`.                                                                      |
+| `baseline-url`       |    no    | `''`                      | Production/baseline URL for regression ratcheting with `fail-on-regression`.                                                                     |
+| `fail-on-regression` |    no    | `'false'`                 | Fail if unified score increases or a new scored pattern appears vs `baseline-url`.                                                               |
+| `fail-on`            |    no    | `''`                      | Fail on tier (`mild`, `heavy`) or `DESIGN.md` drift (`drift`).                                                                                   |
+| `fail-under`         |    no    | `''`                      | Gate the check. Empty = report-only. A **number** fails when slop score exceeds it. A **letter grade** fails when the page grades worse than it. |
+| `api-base`           |    no    | `https://slop-detect.com` | Base URL of the slop-detect API.                                                                                                                 |
+| `axes`               |    no    | `'design'`                | Axes to score: `design`, `design,copy`, `design,craft`, or `all`.                                                                                |
+| `preset`             |    no    | `'full'`                  | Scoring preset: `full`, `strict`, `marketing`, `minimal`, `editorial`, `devtool`.                                                                |
+| `design-md`          |    no    | `''`                      | Check `DESIGN.md` compliance (`auto` for `<origin>/DESIGN.md` or an `http(s)` URL).                                                              |
+| `aeo`                |    no    | `'false'`                 | Run AEO technical crawler eligibility checks (`'true'`/`'false'`).                                                                               |
+| `api-key`            |    no    | `''`                      | Optional `SLOP_API_KEY` for higher API rate limits.                                                                                              |
+| `share`              |    no    | `'true'`                  | Mint a public shareable permalink (`'false'` keeps results private).                                                                             |
+| `comment`            |    no    | `'true'`                  | Post/update a sticky PR comment.                                                                                                                 |
+| `github-token`       |    no    | `${{ github.token }}`     | Token used to post the comment.                                                                                                                  |
+| `sarif`              |    no    | `''`                      | Write a SARIF 2.1.0 report to this file path.                                                                                                    |
+| `upload-sarif`       |    no    | `'false'`                 | Upload SARIF to GitHub Code Scanning (requires `security-events: write`).                                                                        |
 
 ## Outputs
 
-| Output       | Description                              |
-| ------------ | ---------------------------------------- |
-| `score`      | Slop score `0–100` (lower is better).    |
-| `grade`      | Letter grade `A+ … F`.                   |
-| `tier`       | `Clean` / `Mild` / `Heavy`.              |
-| `verdict`    | One-line human-readable verdict.         |
-| `result-url` | Shareable result page URL.               |
+| Output          | Description                                                             |
+| --------------- | ----------------------------------------------------------------------- |
+| `score`         | Slop score `0–100` (lower is better).                                   |
+| `grade`         | Letter grade `A+ … F`.                                                  |
+| `tier`          | `Clean` / `Mild` / `Heavy`.                                             |
+| `verdict`       | One-line human-readable verdict.                                        |
+| `copy-score`    | Copy axis score `0–100` (lower is better), when copy axis is enabled.   |
+| `unified-score` | Unified multi-axis score `0–100` (lower is better).                     |
+| `system-score`  | `DESIGN.md` compliance score `0–100` (higher is better), when enabled.  |
+| `aeo-score`     | AEO readiness score `0–100` (higher is better), when enabled.           |
+| `result-url`    | Shareable result page URL.                                              |
+| `sarif-file`    | Path of the generated SARIF file, when `sarif` or `upload-sarif` set.   |
 
-Use them in later steps:
+Use them safely in later steps via `env:` (never interpolate untrusted outputs directly into `run:`):
 
 ```yaml
       - id: slop
-        uses: ravidsrk/slop-detect@v0.9.1
+        uses: ravidsrk/slop-detect@v0.9.2
         with:
           url: https://your-site.com
-      - run: echo "Graded ${{ steps.slop.outputs.grade }} (${{ steps.slop.outputs.score }}/100)"
+      - env:
+          SLOP_GRADE: ${{ steps.slop.outputs.grade }}
+          SLOP_SCORE: ${{ steps.slop.outputs.score }}
+        run: printf 'Graded %s (%s/100)\n' "$SLOP_GRADE" "$SLOP_SCORE"
 ```
 
 ---

@@ -396,7 +396,7 @@ export const MCP_APP_SCORECARD_HTML = `<!doctype html>
   </div>
   <script>
     window.addEventListener('message', (ev) => {
-      if (window.parent && ev.source !== window.parent) return;
+      if (window.parent === window || ev.source !== window.parent) return;
       const msg = ev.data;
       if (!msg || typeof msg !== 'object') return;
       const p = msg.params?.structuredContent || msg.result?.structuredContent || msg.structuredContent || msg.data || msg;
@@ -508,7 +508,13 @@ function urlProblem(url: string): string | null {
 
 function designMdOption(value: string | undefined): string | boolean | undefined {
   if (!value) return undefined;
-  return value === 'auto' ? true : value;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (trimmed === 'auto') return true;
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('design_md_url must be "auto" or an http(s):// URL.');
+  }
+  return trimmed;
 }
 
 async function runScan(

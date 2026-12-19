@@ -2,8 +2,12 @@
 // reporters, and AEO starter files.
 
 import {
+  closeSync,
+  constants as fsConstants,
   existsSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -29,23 +33,83 @@ import {
   isReportFormat,
   scoreSiteCopy,
 } from '@slop-detect/core';
-import { buildSarifReport } from './detector.js';
+import { buildSarifReport, isCloudMetadataUrl } from './detector.js';
 
 const SKIP_DIRS = new Set(['node_modules', '.git']);
 const HTML_CAP = 40;
+const MAX_WALK_DEPTH = 32;
+
+// Symlink-safe file write confined within `rootDir` (optional) using O_NOFOLLOW (#375).
+export function safeWriteFile(targetPath: string, contents: string, rootDir?: string): void {
+  const absTarget = resolve(targetPath);
+  const absRoot = rootDir ? realpathSync(resolve(rootDir)) : null;
+  const parent = dirname(absTarget);
+  mkdirSync(parent, { recursive: true });
+  // Ensure no path segment inside rootDir (or the leaf itself) is a symlink.
+  const realParent = realpathSync(parent);
+  if (absRoot) {
+    const rel = relative(absRoot, realParent);
+    if (rel.startsWith('..') || isAbsolute(rel)) {
+      throw new Error(`Refusing to write outside target directory: ${targetPath}`);
+    }
+  }
+  const safeLeaf = join(realParent, relative(parent, absTarget));
+  try {
+    const lst = lstatSync(safeLeaf);
+    if (lst.isSymbolicLink()) {
+      throw new Error(`Refusing to overwrite symlink: ${targetPath}`);
+    }
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+  const flags =
+    fsConstants.O_WRONLY |
+    fsConstants.O_CREAT |
+    fsConstants.O_TRUNC |
+    (fsConstants.O_NOFOLLOW || 0);
+  const fd = openSync(safeLeaf, flags, 0o644);
+  try {
+    writeFileSync(fd, contents, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export function listHtmlFiles(dir: string): string[] {
   const out: string[] = [];
-  const walk = (current: string) => {
-    for (const name of readdirSync(current)) {
+  const visited = new Set<string>();
+  const walk = (current: string, depth: number) => {
+    if (depth > MAX_WALK_DEPTH) return;
+    let dirStat;
+    try {
+      dirStat = statSync(current);
+    } catch {
+      return;
+    }
+    const key = `${dirStat.dev}:${dirStat.ino}`;
+    if (visited.has(key)) return;
+    visited.add(key);
+    let entries: string[];
+    try {
+      entries = readdirSync(current);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
       if (SKIP_DIRS.has(name)) continue;
-      const path = join(current, name);
-      const info = statSync(path);
-      if (info.isDirectory()) walk(path);
-      else if (/\.html?$/i.test(name)) out.push(path);
+      const p = join(current, name);
+      let info;
+      try {
+        info = lstatSync(p);
+      } catch {
+        continue;
+      }
+      if (info.isSymbolicLink()) continue;
+      if (info.isDirectory()) walk(p, depth + 1);
+      else if (info.isFile() && /\.html?$/i.test(name)) out.push(p);
     }
   };
-  walk(dir);
+  walk(dir, 0);
   out.sort((a, b) => a.localeCompare(b));
   return out;
 }
@@ -85,8 +149,14 @@ export function readJsonFile(path: string): any {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
+const isSafeSiteUrl = (u: string) => !isCloudMetadataUrl(u);
+
 export async function siteCopyReport(url: string, max: number) {
-  const { plan, pages } = await collectSiteCopyPages(url, fetch, { max, delayMs: 200 });
+  const { plan, pages } = await collectSiteCopyPages(url, fetch, {
+    max,
+    delayMs: 200,
+    isUrlAllowed: isSafeSiteUrl,
+  });
   if (pages.length === 0) {
     return {
       ok: false as const,
@@ -97,7 +167,11 @@ export async function siteCopyReport(url: string, max: number) {
 }
 
 export async function discoverRenderedSite(url: string, max: number): Promise<string[]> {
-  const plan = await discoverSitePages(url, fetch, { max, timeoutMs: 8000 });
+  const plan = await discoverSitePages(url, fetch, {
+    max,
+    timeoutMs: 8000,
+    isUrlAllowed: isSafeSiteUrl,
+  });
   return plan.urls;
 }
 
@@ -109,7 +183,7 @@ export function writeAeoFixes(dir: string, opts: { origin?: string; siteName?: s
   const files = buildAeoFixFiles(opts);
   mkdirSync(dir, { recursive: true });
   for (const [name, contents] of Object.entries(files)) {
-    writeFileSync(join(dir, name), contents);
+    safeWriteFile(join(dir, name), contents, dir);
   }
   return Object.keys(files).sort();
 }
@@ -127,8 +201,7 @@ export function writeBaseline(path: string, result: any) {
   if (!result || result.blocked || result.error || typeof result.score !== 'number') {
     throw new Error('Scan could not run. This is not a Clean score.');
   }
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(result, null, 2)}\n`);
+  safeWriteFile(path, `${JSON.stringify(result, null, 2)}\n`);
 }
 
 export function pathExists(path: string): boolean {
@@ -164,7 +237,11 @@ export function isLocalTarget(target: string): boolean {
     }
   }
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return false;
-  return existsSync(target) && (statSync(target).isDirectory() || /\.html?$/i.test(target));
+  try {
+    return existsSync(target) && (statSync(target).isDirectory() || /\.html?$/i.test(target));
+  } catch {
+    return false;
+  }
 }
 
 export async function startStaticTargetServer(target: string): Promise<{
@@ -179,7 +256,9 @@ export async function startStaticTargetServer(target: string): Promise<{
   const info = statSync(fsTarget);
   const rootDir = realpathSync(info.isDirectory() ? fsTarget : dirname(fsTarget));
   const realTarget = realpathSync(fsTarget);
-  const entryPath = info.isDirectory() ? '/' : '/' + relative(rootDir, realTarget);
+  const entryPath = info.isDirectory()
+    ? '/'
+    : '/' + relative(rootDir, realTarget).replace(/\\/g, '/');
   const isSingleFile = !info.isDirectory();
 
   const isInsideRoot = (candidatePath: string): boolean => {
@@ -209,6 +288,19 @@ export async function startStaticTargetServer(target: string): Promise<{
         res.end('Bad request');
         return;
       }
+      // Single-file mode (#373): NEVER expose sibling files from dirname(fsTarget).
+      if (isSingleFile) {
+        if (decoded !== '/' && decoded !== entryPath) {
+          res.writeHead(403, { 'content-type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        const ext = extname(realTarget).toLowerCase();
+        const ct = MIME_BY_EXT[ext] || 'text/html; charset=utf-8';
+        res.writeHead(200, { 'content-type': ct });
+        res.end(readFileSync(realTarget));
+        return;
+      }
       let candidate = resolve(rootDir, '.' + decoded);
       if (!isInsideRoot(candidate) || hasHiddenSegment(candidate)) {
         res.writeHead(403, { 'content-type': 'text/plain' });
@@ -220,9 +312,15 @@ export async function startStaticTargetServer(target: string): Promise<{
       } else if (!existsSync(candidate) && existsSync(candidate + '.html')) {
         candidate = candidate + '.html';
       }
-      if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+      if (!existsSync(candidate)) {
         res.writeHead(404, { 'content-type': 'text/plain' });
         res.end('Not found');
+        return;
+      }
+      const linfo = lstatSync(candidate);
+      if (linfo.isSymbolicLink() || !linfo.isFile()) {
+        res.writeHead(403, { 'content-type': 'text/plain' });
+        res.end('Forbidden');
         return;
       }
       const realCandidate = realpathSync(candidate);
@@ -231,16 +329,14 @@ export async function startStaticTargetServer(target: string): Promise<{
         res.end('Forbidden');
         return;
       }
-      // When scanning a single local HTML file, only serve that file plus safe
-      // static asset extensions so sibling configs/secrets (.env, *.json, etc.)
-      // are never exposed to scripts running inside the scanned page.
+      // Allowlist known static web asset extensions only (no arbitrary octet-stream exfil, #373).
       const ext = extname(realCandidate).toLowerCase();
-      if (isSingleFile && realCandidate !== realTarget && !MIME_BY_EXT[ext]) {
+      const ct = MIME_BY_EXT[ext];
+      if (!ct) {
         res.writeHead(403, { 'content-type': 'text/plain' });
         res.end('Forbidden');
         return;
       }
-      const ct = MIME_BY_EXT[ext] || 'application/octet-stream';
       const body = readFileSync(realCandidate);
       res.writeHead(200, { 'content-type': ct });
       res.end(body);

@@ -27,6 +27,7 @@ import {
   sessionEmail,
   sessionCookie,
   clearSessionCookie,
+  revokeSessionsForEmail,
   isForeignOrigin,
 } from './_session.js';
 import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
@@ -135,7 +136,7 @@ const ERASE_SCRIPT = `
     try{
       const r=await fetch('/api/me/erase',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email:eb.getAttribute('data-email')||''})});
-      if(r.ok)window.location.href='/dashboard?logout=1';
+      if(r.ok)window.location.href='/dashboard';
       else{eb.disabled=false;eb.textContent='erase my data';}
     }catch(_){eb.disabled=false;eb.textContent='erase my data';}
   });}
@@ -478,8 +479,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return new Response('Forbidden', { status: 403 });
   }
   if (url.searchParams.get('logout') === '1') {
+    const authed = await sessionEmail(request, env.SESSION_SECRET, env.RESULTS);
+    if (authed && env.RESULTS) {
+      await revokeSessionsForEmail(env.RESULTS, authed);
+    }
     return page(origin, 'Signed out', <LoginView origin={origin} note="" />, {
-      headers: { 'Set-Cookie': clearSessionCookie() },
+      headers: { 'Set-Cookie': clearSessionCookie(), 'Referrer-Policy': 'no-referrer' },
     });
   }
   const token = url.searchParams.get('token');
@@ -489,7 +494,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   return new Response(null, { status: 303, headers: { Location: `${origin}/dashboard` } });
 }
 
-export async function onRequestGet({ request, env, waitUntil }) {
+export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const origin = url.origin;
 
@@ -499,40 +504,31 @@ export async function onRequestGet({ request, env, waitUntil }) {
     return page(origin, 'Dashboard', <NotConfiguredView />, { status: 503 });
   }
 
-  // Sign out.
-  if (url.searchParams.get('logout') === '1') {
-    return page(origin, 'Signed out', <LoginView origin={origin} note="" />, {
-      headers: { 'Set-Cookie': clearSessionCookie() },
-    });
-  }
-
-  // Magic-link exchange: burn the token, mint the session, land clean (the
-  // redirect strips the token from the URL/history). Never burn on prefetches.
+  // Magic-link exchange is POST-only so mail security scanners and cross-site
+  // GET navigations cannot burn tokens or perform Login CSRF (#382).
   const token = url.searchParams.get('token');
   if (token) {
-    if (isPrefetch(request)) {
-      return page(
-        origin,
-        'Confirm sign-in',
-        <main class="dash-wrap" id="main">
-          <div class="dash-head">
-            <SectionLedger label="dashboard" />
-            <h1 class="dash-h">Continue to your dashboard</h1>
-          </div>
-          <p class="dash-sub lead">Click below to complete sign-in with your magic link.</p>
-          <form method="post" action={`${origin}/dashboard?token=${encodeURIComponent(token)}`}>
-            <button type="submit" class="dash-add-go" style="margin-top:18px">
-              Sign in to dashboard →
-            </button>
-          </form>
-        </main>
-      );
-    }
-    return exchangeMagicToken(origin, token, env, waitUntil);
+    return page(
+      origin,
+      'Confirm sign-in',
+      <main class="dash-wrap" id="main">
+        <div class="dash-head">
+          <SectionLedger label="dashboard" />
+          <h1 class="dash-h">Continue to your dashboard</h1>
+        </div>
+        <p class="dash-sub lead">Click below to complete sign-in with your magic link.</p>
+        <form method="post" action={`${origin}/dashboard?token=${encodeURIComponent(token)}`}>
+          <button type="submit" class="dash-add-go" style="margin-top:18px">
+            Sign in to dashboard →
+          </button>
+        </form>
+      </main>,
+      { headers: { 'Referrer-Policy': 'no-referrer' } }
+    );
   }
 
-  // Cookie session.
-  const email = await sessionEmail(request, env.SESSION_SECRET);
+  // Cookie session (checks KV revocation timestamp on logout/erase, #382).
+  const email = await sessionEmail(request, env.SESSION_SECRET, env.RESULTS);
   if (!email) return page(origin, 'Sign in', <LoginView origin={origin} note="" />);
 
   // Strict ownership isolation: only the domains owned by this email.

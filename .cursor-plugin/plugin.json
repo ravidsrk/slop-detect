@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "schemaVersion": "1.0.0",
   "name": "slop-detect",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "displayName": "Slop Detector",
   "description": "Deterministic landing-page auditor across design patterns, copy tells, DESIGN.md token compliance, craft floor, and AEO eligibility.",
   "author": {
@@ -16,7 +16,19 @@
   "mcpServers": {
     "slop-detect": {
       "command": "npx",
-      "args": ["-y", "-p", "slop-detect", "-p", "slop-detect-mcp", "slop-detect-mcp", "--local"]
+      "args": [
+        "-y",
+        "-p",
+        "slop-detect@0.9.2",
+        "-p",
+        "slop-detect-mcp@0.9.2",
+        "slop-detect-mcp",
+        "--local"
+      ],
+      "env": {
+        "npm_config_registry": "https://registry.npmjs.org",
+        "npm_config_ignore_scripts": "true"
+      }
     }
   },
   "extensions": {
@@ -30,7 +42,7 @@
       "reviewCases": "docs/openai-app-review-cases.json"
     },
     "com.cursor": {
-      "installDeeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=slop-detect&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNsb3AtZGV0ZWN0LW1jcCJdfQ=="
+      "installDeeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=slop-detect&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi1wIiwic2xvcC1kZXRlY3RAMC45LjIiLCItcCIsInNsb3AtZGV0ZWN0LW1jcEAwLjkuMiIsInNsb3AtZGV0ZWN0LW1jcCIsIi0tbG9jYWwiXSwiZW52Ijp7Im5wbV9jb25maWdfcmVnaXN0cnkiOiJodHRwczovL3JlZ2lzdHJ5Lm5wbWpzLm9yZyIsIm5wbV9jb25maWdfaWdub3JlX3NjcmlwdHMiOiJ0cnVlIn19"
     }
   }
 }

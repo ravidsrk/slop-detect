@@ -63,9 +63,14 @@ async function scan(url, attempt = 0) {
   } catch (e) {
     return { error: `network: ${e.message}` };
   }
-  if (res.status === 429 && attempt < 4) {
-    const wait = 60000 * (attempt + 1);
-    process.stderr.write(`  429 — backing off ${wait / 1000}s\n`);
+  if ((res.status === 429 || res.status === 503) && attempt < 4) {
+    const data = await res.json().catch(() => ({}));
+    if (data?.code === 'browser_quota_exhausted') {
+      return { error: data.error || 'Browser quota exhausted', code: data.code };
+    }
+    const retryAfterSec = Number(res.headers.get('retry-after') || data?.retryAfter || 0);
+    const wait = Math.max(15000, (retryAfterSec || 60 * (attempt + 1)) * 1000);
+    process.stderr.write(`  ${res.status} — backing off ${Math.round(wait / 1000)}s\n`);
     await sleep(wait);
     return scan(url, attempt + 1);
   }
@@ -111,9 +116,17 @@ for (const entry of corpus.sites) {
     });
   }
 
-  // Incremental write so an interrupted run still leaves a usable artifact.
-  writeFileSync(OUT, JSON.stringify(buildReport(sites, DEFINITIONS_VERSION), null, 2) + '\n');
   if (i < corpus.sites.length && SPACING_MS > 0) await sleep(SPACING_MS);
 }
 
-process.stderr.write(`\nDone. Wrote ${OUT.pathname}\n`);
+const report = buildReport(sites, DEFINITIONS_VERSION);
+const minRequired = Math.ceil(corpus.sites.length * 0.5);
+if (report.scored < minRequired) {
+  process.stderr.write(
+    `\nRefusing to overwrite ${OUT.pathname}: only ${report.scored}/${corpus.sites.length} sites scored (minimum required: ${minRequired}).\n`
+  );
+  process.exit(1);
+}
+
+writeFileSync(OUT, JSON.stringify(report, null, 2) + '\n');
+process.stderr.write(`\nDone. Wrote ${OUT.pathname} (${report.scored}/${report.count} scored)\n`);

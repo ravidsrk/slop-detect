@@ -1,6 +1,6 @@
 {
   "name": "lighthouse-plugin-slop-copy",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Lighthouse plugin for Slop Detector Copy axis, chatbot paste artifacts, and HTML-level AEO checks (excludes computed-style Design rules).",
   "type": "module",
   "main": "./index.js",

@@ -1,7 +1,7 @@
 # RETENTION.md — what we keep, for how long, and why (G-35)
 
 The compliance view of stored data. The ops view (namespace layout, TTL
-mechanics) is `docs/KV_TTL.md`; the TTL constants below all live in
+mechanics) is `docs/operations/KV_TTL.md`; the TTL constants below all live in
 `apps/web/functions/_data.ts` and are pinned by `test/kv-ttl.test.js` and
 `test/legal.test.js`. Lawful basis for email storage is consent (double
 opt-in, `consentAt` + `policyVersion` stamped per record).

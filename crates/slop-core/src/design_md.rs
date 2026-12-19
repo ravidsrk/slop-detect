@@ -128,18 +128,22 @@ fn parse_yaml_scalar(raw: &str) -> String {
 fn insert_at_path(root: &mut Map<String, Value>, path: &[String], key: String, val: Value) {
     let mut cur = root;
     for seg in path {
-        cur = cur
+        let entry = cur
             .entry(seg.clone())
-            .or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut()
-            .unwrap();
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !entry.is_object() {
+            *entry = Value::Object(Map::new());
+        }
+        cur = entry.as_object_mut().expect("ensured object");
     }
     cur.insert(key, val);
 }
 
 fn lookup_scalar(root: &Map<String, Value>, path: &str) -> Option<String> {
-    let mut cur: &Value = &Value::Object(root.clone());
-    for seg in path.split('.') {
+    let mut parts = path.split('.');
+    let first = parts.next()?;
+    let mut cur = root.get(first)?;
+    for seg in parts {
         cur = cur.as_object()?.get(seg)?;
     }
     match cur {
@@ -1344,23 +1348,106 @@ pub fn apply_design_system_waivers(
                     });
                 }
             }
-            "slop_fonts" | "display_mono_heading" if !tokens.fonts.is_empty() => {
-                let hero = p
+            "slop_fonts" if !tokens.fonts.is_empty() => {
+                let observed_slop_fams: Vec<String> = p
+                    .evidence
+                    .get("slopFamilies")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().and_then(primary_family))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let hero_fam = p
                     .evidence
                     .get("heroFam")
                     .or_else(|| p.evidence.get("family"))
                     .and_then(|v| v.as_str())
                     .and_then(primary_family);
-                if let Some(fam) = hero {
-                    if tokens.fonts.iter().any(|f| f == &fam) {
-                        waived_ids.insert(p.id.clone());
-                        waived_patterns.push(WaivedPattern {
-                            id: p.id.clone(),
-                            reason: format!("Font family \"{}\" is explicitly declared in DESIGN.md typography", fam),
-                            declared_token: fam,
-                            original_weight: p.weight,
-                        });
+                let hero_is_slop = p.evidence.get("heroIsSlop").and_then(|v| v.as_bool());
+                let mut waived_label: Option<String> = None;
+                if !observed_slop_fams.is_empty() {
+                    let mut required: Vec<String> = Vec::new();
+                    for f in observed_slop_fams {
+                        if !required.contains(&f) {
+                            required.push(f);
+                        }
                     }
+                    if hero_is_slop == Some(true) {
+                        if let Some(hf) = hero_fam {
+                            if !required.contains(&hf) {
+                                required.push(hf);
+                            }
+                        }
+                    }
+                    if required.iter().all(|f| tokens.fonts.iter().any(|t| t == f)) {
+                        waived_label = Some(required.join(", "));
+                    }
+                } else if hero_is_slop != Some(false) {
+                    if let Some(hf) = hero_fam {
+                        if tokens.fonts.iter().any(|t| t == &hf) {
+                            waived_label = Some(hf);
+                        }
+                    }
+                }
+                if let Some(label) = waived_label {
+                    waived_ids.insert(p.id.clone());
+                    waived_patterns.push(WaivedPattern {
+                        id: p.id.clone(),
+                        reason: format!("Font family \"{}\" is explicitly declared in DESIGN.md typography", label),
+                        declared_token: label,
+                        original_weight: p.weight,
+                    });
+                }
+            }
+            "display_mono_heading" if !tokens.fonts.is_empty() => {
+                let hits = p
+                    .evidence
+                    .get("hits")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let hit_fams: Vec<String> = hits
+                    .iter()
+                    .filter_map(|h| {
+                        h.get("family")
+                            .and_then(|v| v.as_str())
+                            .and_then(primary_family)
+                    })
+                    .collect();
+                let fallback_fam = p
+                    .evidence
+                    .get("heroFam")
+                    .or_else(|| p.evidence.get("family"))
+                    .and_then(|v| v.as_str())
+                    .and_then(primary_family);
+                let mut waived_label: Option<String> = None;
+                if !hits.is_empty() {
+                    if hit_fams.len() == hits.len()
+                        && hit_fams.iter().all(|f| tokens.fonts.iter().any(|t| t == f))
+                    {
+                        let mut uniq: Vec<String> = Vec::new();
+                        for f in hit_fams {
+                            if !uniq.contains(&f) {
+                                uniq.push(f);
+                            }
+                        }
+                        waived_label = Some(uniq.join(", "));
+                    }
+                } else if let Some(fam) = fallback_fam {
+                    if tokens.fonts.iter().any(|t| t == &fam) {
+                        waived_label = Some(fam);
+                    }
+                }
+                if let Some(label) = waived_label {
+                    waived_ids.insert(p.id.clone());
+                    waived_patterns.push(WaivedPattern {
+                        id: p.id.clone(),
+                        reason: format!("Monospace display font \"{}\" is explicitly declared in DESIGN.md typography", label),
+                        declared_token: label,
+                        original_weight: p.weight,
+                    });
                 }
             }
             "perma_dark_mode" => {
@@ -1388,19 +1475,26 @@ pub fn apply_design_system_waivers(
                 }
             }
             "uniform_radius_shadow" if !tokens.radii.is_empty() => {
-                let radii_list = tokens
-                    .radii
-                    .iter()
-                    .map(|r| format!("{}", r.round() as i64))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                waived_ids.insert(p.id.clone());
-                waived_patterns.push(WaivedPattern {
-                    id: p.id.clone(),
-                    reason: format!("Border-radius scale ({}px) is explicitly declared in DESIGN.md", radii_list),
-                    declared_token: radii_list,
-                    original_weight: p.weight,
-                });
+                let observed_radius = p
+                    .evidence
+                    .get("dominantRadius")
+                    .and_then(|v| v.as_f64())
+                    .filter(|r| r.is_finite());
+                if let Some(obs_r) = observed_radius {
+                    if let Some(&matched) = tokens.radii.iter().find(|&&r| (r - obs_r).abs() <= 2.0) {
+                        let matched_label = format!("{}px", matched.round() as i64);
+                        waived_ids.insert(p.id.clone());
+                        waived_patterns.push(WaivedPattern {
+                            id: p.id.clone(),
+                            reason: format!(
+                                "Observed border-radius ({}px) matches declared token ({}) in DESIGN.md",
+                                obs_r, matched_label
+                            ),
+                            declared_token: matched_label,
+                            original_weight: p.weight,
+                        });
+                    }
+                }
             }
             _ => {}
         }
@@ -1447,7 +1541,14 @@ fn to_hex_color(raw: &str) -> String {
 }
 
 pub fn generate_design_md(observed: &Value, name: Option<&str>, url: Option<&str>) -> String {
-    let sys_name = name.unwrap_or("Site Design System");
+    let sys_name = {
+        let s = crate::sanitize_scalar(name.unwrap_or("Site Design System"), 160);
+        if s.is_empty() {
+            "Site Design System".to_string()
+        } else {
+            s
+        }
+    };
 
     let mut fam_counts: HashMap<String, f64> = HashMap::new();
     let mut total_fonts = 0.0f64;
@@ -1466,24 +1567,31 @@ pub fn generate_design_md(observed: &Value, name: Option<&str>, url: Option<&str
         .collect();
     sorted_fonts.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
-    let h1_fam = observed
-        .get("headings")
-        .and_then(|v| v.as_array())
-        .and_then(|a| a.first())
-        .and_then(|h| h.get("fontFamily"))
-        .and_then(|v| v.as_str())
-        .and_then(primary_family)
-        .or_else(|| sorted_fonts.first().map(|(f, _)| f.clone()))
-        .unwrap_or_else(|| "system-ui".to_string());
-    let body_fam = sorted_fonts
-        .first()
-        .map(|(f, _)| f.clone())
-        .unwrap_or_else(|| h1_fam.clone());
+    let h1_fam = crate::sanitize_scalar(
+        &observed
+            .get("headings")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|h| h.get("fontFamily"))
+            .and_then(|v| v.as_str())
+            .and_then(primary_family)
+            .or_else(|| sorted_fonts.first().map(|(f, _)| f.clone()))
+            .unwrap_or_else(|| "system-ui".to_string()),
+        120,
+    );
+    let body_fam = crate::sanitize_scalar(
+        &sorted_fonts
+            .first()
+            .map(|(f, _)| f.clone())
+            .unwrap_or_else(|| h1_fam.clone()),
+        120,
+    );
 
     let surface_hex = observed
         .get("surface")
         .and_then(|v| v.as_str())
         .map(to_hex_color)
+        .map(|s| crate::sanitize_scalar(&s, 64))
         .unwrap_or_else(|| "#FFFFFF".to_string());
     let heading_hex = observed
         .get("headings")
@@ -1492,6 +1600,7 @@ pub fn generate_design_md(observed: &Value, name: Option<&str>, url: Option<&str
         .and_then(|h| h.get("color"))
         .and_then(|v| v.as_str())
         .map(to_hex_color)
+        .map(|s| crate::sanitize_scalar(&s, 64))
         .unwrap_or_else(|| "#181815".to_string());
     let primary_cta = observed
         .get("ctas")
@@ -1500,6 +1609,7 @@ pub fn generate_design_md(observed: &Value, name: Option<&str>, url: Option<&str
         .and_then(|c| c.get("bg"))
         .and_then(|v| v.as_str())
         .map(to_hex_color)
+        .map(|s| crate::sanitize_scalar(&s, 64))
         .unwrap_or_else(|| heading_hex.clone());
 
     // Choose WCAG >= 4.5:1 button text token so generated DESIGN.md passes lint_design_md
@@ -1552,25 +1662,35 @@ pub fn generate_design_md(observed: &Value, name: Option<&str>, url: Option<&str
         })
         .collect();
 
-    let url_note = url
-        .map(|u| format!("Extracted from live DOM tokens at `{}`.\n\n", u))
+    let safe_url = url
+        .map(|u| crate::sanitize_scalar(u, 2048))
+        .filter(|u| !u.is_empty());
+    let url_note = safe_url
+        .as_deref()
+        .map(|u| format!("Extracted from live DOM tokens at `{}`.\n\n", u.replace('`', "")))
         .unwrap_or_default();
+    let verify_arg = safe_url
+        .as_deref()
+        .map(crate::shell_quote_arg)
+        .unwrap_or_else(|| "<url>".to_string());
+
+    let yaml_quote = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string());
 
     format!(
-        "---\nname: \"{}\"\nspecVersion: \"{}\"\ncolors:\n  surface: \"{}\"\n  ink: \"{}\"\n  primary: \"{}\"{}\ntypography:\n  h1:\n    fontFamily: \"{}\"\n  body:\n    fontFamily: \"{}\"\nrounded:\n{}\ncomponents:\n  button-primary:\n    backgroundColor: \"{{colors.primary}}\"\n    textColor: {}\n---\n\n# {} — Design System (`DESIGN.md`)\n\n{}Verify anytime with `slop-detect scan {} --design-md ./DESIGN.md`.\n",
-        sys_name.replace('"', "\\\""),
-        DESIGN_MD_SPEC_VERSION,
-        surface_hex,
-        heading_hex,
-        primary_cta,
+        "---\nname: {}\nspecVersion: {}\ncolors:\n  surface: {}\n  ink: {}\n  primary: {}{}\ntypography:\n  h1:\n    fontFamily: {}\n  body:\n    fontFamily: {}\nrounded:\n{}\ncomponents:\n  button-primary:\n    backgroundColor: \"{{colors.primary}}\"\n    textColor: {}\n---\n\n# {} — Design System (`DESIGN.md`)\n\n{}Verify anytime with `slop-detect scan {} --design-md ./DESIGN.md`.\n",
+        yaml_quote(&sys_name),
+        yaml_quote(DESIGN_MD_SPEC_VERSION),
+        yaml_quote(&surface_hex),
+        yaml_quote(&heading_hex),
+        yaml_quote(&primary_cta),
         on_primary_line,
-        h1_fam,
-        body_fam,
+        yaml_quote(&h1_fam),
+        yaml_quote(&body_fam),
         radii_yaml.join("\n"),
         button_text_ref,
         sys_name,
         url_note,
-        url.unwrap_or("<url>")
+        verify_arg
     )
 }
 
@@ -1628,4 +1748,59 @@ pub fn extract_dtcg_tokens(observed: &Value, name: Option<&str>) -> Value {
         "typography": typo_group,
         "rounded": rounded_group
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaml_scalar_collision_does_not_panic() {
+        let md = "---\nname: Collision\ncolors: \"#FFFFFF\"\ncolors:\n  ink: \"#181815\"\n---\n";
+        let _ = parse_design_md(md);
+    }
+
+    #[test]
+    fn uniform_radius_waiver_requires_matching_dominant_radius() {
+        let md = "---\nname: Demo\nspecVersion: alpha\nrounded:\n  sm: 4px\n---\n";
+        let parsed = parse_design_md(md).unwrap();
+        let design_mismatch = score_patterns(&[PatternInput {
+            id: "uniform_radius_shadow".to_string(),
+            label: None,
+            weight: Some(5),
+            triggered: true,
+            status: None,
+            rule_status: None,
+            evidence: json!({ "triggered": true, "dominantRadius": 24 }),
+        }]);
+        let res_mismatch = apply_design_system_waivers(&design_mismatch, &parsed);
+        assert!(res_mismatch.waived_patterns.is_empty());
+
+        let design_match = score_patterns(&[PatternInput {
+            id: "uniform_radius_shadow".to_string(),
+            label: None,
+            weight: Some(5),
+            triggered: true,
+            status: None,
+            rule_status: None,
+            evidence: json!({ "triggered": true, "dominantRadius": 5 }),
+        }]);
+        let res_match = apply_design_system_waivers(&design_match, &parsed);
+        assert_eq!(res_match.waived_patterns.len(), 1);
+    }
+
+    #[test]
+    fn generate_design_md_sanitizes_and_quotes_untrusted_inputs() {
+        let obs = json!({
+            "surface": "#F4F5F2",
+            "headings": [{ "fontFamily": "Newsreader\nmalicious: true", "color": "#181815" }]
+        });
+        let md = generate_design_md(
+            &obs,
+            Some("Evil\n---\nInjected"),
+            Some("https://example.com/'; rm -rf / #"),
+        );
+        assert!(!md.contains("\nmalicious: true"));
+        assert!(md.contains("slop-detect scan 'https://example.com/'\\''"));
+    }
 }

@@ -156,15 +156,19 @@ test('peer percentile appears only once enough sites are scanned', async () => {
   expect(r.html).toMatch(/Cleaner than <strong>/);
 });
 
-test('the page links to this scan, the printable report, and a re-scan', async () => {
+test('the page links to the printable report and a re-scan; /r/:id is gated on verified opt-in (#384)', async () => {
   const kv = makeKv();
   const s = slim();
   await saveResult(kv, s);
   await recordScan(kv, s);
-  const { html } = await render(kv, 'ex.com');
-  expect(html).toMatch(/href="https:\/\/slop-detect\.com\/r\/sc0re001"/);
-  expect(html).toMatch(/href="https:\/\/slop-detect\.com\/report\/ex\.com"/);
-  expect(html).toMatch(/\/\?url=ex\.com/);
+  const withheldRes = await render(kv, 'ex.com');
+  expect(withheldRes.html).not.toMatch(/href="https:\/\/slop-detect\.com\/r\/sc0re001"/);
+  expect(withheldRes.html).toMatch(/href="https:\/\/slop-detect\.com\/report\/ex\.com"/);
+  expect(withheldRes.html).toMatch(/\/\?url=ex\.com/);
+
+  await putWatch(kv, { domain: 'ex.com', listed: true, verified: true, email: 'owner@ex.com' });
+  const verifiedRes = await render(kv, 'ex.com');
+  expect(verifiedRes.html).toMatch(/href="https:\/\/slop-detect\.com\/r\/sc0re001"/);
 });
 
 test('the densest sections render: 120px numeral, category bars, breakdown, axes', async () => {
@@ -253,7 +257,7 @@ function withFetch(impl, fn) {
   });
 }
 
-test('peer analytics renders rank-average overlay and neighbors when data is present', async () => {
+test('peer analytics omits radar when withheld and renders rank-average overlay + neighbors when verified (#384)', async () => {
   const kv = makeKv();
   const s = slim({ domain: 'ex.com' });
   await saveResult(kv, s);
@@ -269,6 +273,12 @@ test('peer analytics renders rank-average overlay and neighbors when data is pre
       throw new Error('unexpected fetch: ' + url);
     },
     async () => {
+      const withheld = await render(kv, 'ex.com');
+      expect(withheld.html).not.toMatch(/--- rank avg/);
+      expect(withheld.html).not.toMatch(/cleanliness radar/);
+      expect(withheld.html).toMatch(/SaaS &amp; dev tools neighbors/);
+
+      await putWatch(kv, { domain: 'ex.com', listed: true, verified: true, email: 'owner@ex.com' });
       const { html } = await render(kv, 'ex.com');
       expect(html).toMatch(/--- rank avg/);
       expect(html).toMatch(/stroke-dasharray="3 3"/);

@@ -150,7 +150,7 @@ test('link endpoint never reveals whether an email has watches (anti-enumeration
   };
   const kv = makeKv();
   await seedWatches(kv, [{ domain: 'a.com', email: 'known@x.io' }]);
-  const env = { RESULTS: kv, ...LIVE_ENV };
+  const env = { RESULTS: kv, RATE_LIMIT: makeKv(), ...LIVE_ENV };
   const deferred = [];
   const waitUntil = (task) => deferred.push(task);
 
@@ -328,17 +328,13 @@ test('link endpoint reads exactly one RESULTS index key per lookup [COST-2]', as
       return kv.get(k);
     },
   };
-  const env = { RESULTS: resultsKv, ...LIVE_ENV };
+  const env = { RESULTS: resultsKv, RATE_LIMIT: makeKv(), ...LIVE_ENV };
   globalThis.fetch = async () => new Response('{}', { status: 200 });
 
   await linkPost({ request: postReq({ email: 'cost2@x.io' }), env });
-  // T-31 contract change (surfaced, not silent): the send path adds ONE more
-  // point-read — the bounce-suppression gate (G-46, `sup:` key). T-35 adds
-  // one more: the funnel blob read for dashboard.link_sent. The COST-2
-  // intent (O(1) reads, no scans) holds: 1 index lookup + 1 suppression get
-  // + 1 funnel-blob get, each named and constant. Any N+1 regression still
-  // blows past 3 and fails here.
-  expect(resultsGets, 'lookup + suppression + funnel reads').toBe(3);
+  // O(1) point-reads (no KV list scans): 1 index lookup + 1 watch verify check
+  // + 1 bounce-suppression check + 1 funnel-blob read = 4.
+  expect(resultsGets, 'lookup + watch verify + suppression + funnel reads').toBe(4);
   expect(await getEmailDomains(kv, 'cost2@x.io')).toEqual(['a.com']);
 });
 
@@ -354,28 +350,42 @@ test('/dashboard without a cookie shows the login form, no domains', async () =>
   expect(html.includes('a.com'), 'no domains before auth').toBeFalsy();
 });
 
-test('a valid magic-link token mints a session cookie and redirects clean', async () => {
+test('GET /dashboard?token=... renders POST confirmation without burning; POST mints __Host-sd_session and redirects clean', async () => {
   const kv = makeKv();
   await seedWatches(kv, [{ domain: 'a.com', email: 'agency@x.io' }]);
   const t = await issueDashboardToken(kv, 'agency@x.io');
-  const res = await dashGet({
+  const getRes = await dashGet({
     request: getReq(`https://slop-detect.com/dashboard?token=${t}`),
+    env: { RESULTS: kv, SESSION_SECRET: SECRET },
+  });
+  expect(getRes.status).toBe(200);
+  expect(getRes.headers.get('Referrer-Policy')).toBe('no-referrer');
+  expect(await getRes.text()).toMatch(/Continue to your dashboard/i);
+
+  const res = await dashPost({
+    request: new Request(`https://slop-detect.com/dashboard?token=${t}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: kv, SESSION_SECRET: SECRET },
   });
   expect(res.status).toBe(302);
   expect(res.headers.get('Location')).toBe('https://slop-detect.com/dashboard');
   const setCookie = res.headers.get('Set-Cookie');
-  expect(setCookie).toMatch(/sd_session=/);
+  expect(setCookie).toMatch(/__Host-sd_session=/);
   // The minted cookie verifies back to the email.
-  const minted = setCookie.match(/sd_session=([^;]+)/)[1];
+  const minted = setCookie.match(/__Host-sd_session=([^;]+)/)[1];
   expect(await verifySession(minted, SECRET)).toBe('agency@x.io');
   // And the token burned.
   expect(await consumeDashboardToken(kv, t)).toBe(null);
 });
 
-test('a bad/expired token falls back to login with an expiry note', async () => {
-  const res = await dashGet({
-    request: getReq('https://slop-detect.com/dashboard?token=nope'),
+test('POST with a bad/expired token falls back to login with an expiry note', async () => {
+  const res = await dashPost({
+    request: new Request('https://slop-detect.com/dashboard?token=nope', {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: makeKv(), SESSION_SECRET: SECRET },
   });
   expect(await res.text()).toMatch(/expired or was already used/i);
@@ -406,13 +416,29 @@ test('a signed-in agency sees ONLY its own domains — never another owner’s',
   expect(html.includes('other@y.io'), 'another owner’s email must never render').toBeFalsy();
 });
 
-test('?logout=1 clears the cookie and returns to login', async () => {
-  const res = await dashGet({
-    request: getReq('https://slop-detect.com/dashboard?logout=1'),
-    env: { RESULTS: makeKv(), SESSION_SECRET: SECRET },
+test('POST ?logout=1 clears the cookie, revokes prior sessions, and returns to login (GET does not logout)', async () => {
+  const kv = makeKv();
+  const tok = await signSession('agency@x.io', SECRET, { now: Date.now() - 2000 });
+  const getRes = await dashGet({
+    request: getReq('https://slop-detect.com/dashboard?logout=1', `__Host-sd_session=${tok}`),
+    env: { RESULTS: kv, SESSION_SECRET: SECRET },
+  });
+  expect(getRes.headers.get('Set-Cookie')).toBeNull();
+
+  const res = await dashPost({
+    request: new Request('https://slop-detect.com/dashboard?logout=1', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://slop-detect.com',
+        Cookie: `__Host-sd_session=${tok}`,
+      },
+    }),
+    env: { RESULTS: kv, SESSION_SECRET: SECRET },
   });
   expect(res.headers.get('Set-Cookie')).toMatch(/Max-Age=0/);
   expect(await res.text()).toMatch(/Sign in to your dashboard/);
+  // Revocation prevents replaying the logged-out cookie (#382).
+  expect(await verifySession(tok, SECRET, { kv })).toBeNull();
 });
 
 test('prefetch GET /dashboard?token=... does not burn the single-use token; POST exchanges it', async () => {

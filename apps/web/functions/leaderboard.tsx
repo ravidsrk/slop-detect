@@ -130,19 +130,32 @@ async function loadData(request: { url: string }) {
   }
 }
 
-// Ten-bucket distribution over the scored sites' scores. Bucket i spans
-// [i*10, i*10+9]; the final bucket also absorbs 100.
-function distribution(sites: any[]) {
+// Ten-bucket distribution over the scored sites' scores. Prefer the precomputed
+// aggregate scoreDistribution (when per-site scores are stripped from public
+// leaderboard.json) and fall back to bucketing site.score for legacy fixtures.
+function distribution(sites: any[], precomputed?: number[]) {
+  if (Array.isArray(precomputed) && precomputed.length === BUCKETS) {
+    return precomputed.map((n) => Math.max(0, Number(n) || 0));
+  }
   const counts = new Array(BUCKETS).fill(0);
   for (const s of sites) {
+    if (typeof s.score !== 'number') continue;
     const i = Math.min(BUCKETS - 1, Math.floor(Math.max(0, Math.min(100, s.score)) / 10));
     counts[i] += 1;
   }
   return counts;
 }
 
-function Histogram({ sites, scored }: { sites: any[]; scored: number }) {
-  const counts = distribution(sites);
+function Histogram({
+  sites,
+  scored,
+  scoreDistribution,
+}: {
+  sites: any[];
+  scored: number;
+  scoreDistribution?: number[];
+}) {
+  const counts = distribution(sites, scoreDistribution);
   const max = Math.max(1, ...counts);
   return (
     <figure class="hb-fig">
@@ -323,10 +336,12 @@ function CategoryBoards({
   sites,
   origin,
   verifiedMap,
+  byCategory = {},
 }: {
   sites: any[];
   origin: string;
   verifiedMap: Map<string, any>;
+  byCategory?: Record<string, any>;
 }) {
   const groups: Record<string, any[]> = {};
   for (const s of sites) (groups[s.category || 'other'] ||= []).push(s);
@@ -359,12 +374,17 @@ function CategoryBoards({
       <div class="lb-boards stack-900" id="lbCategoryBoards">
         {keys.map((k) => {
           const rawRows = groups[k].slice();
+          const hasScores = rawRows.some((r) => typeof r.score === 'number');
           const catAvg =
-            Math.round(
-              (rawRows.reduce((sum, r) => sum + (Number(r.score) || 0), 0) /
-                Math.max(1, rawRows.length)) *
-                10
-            ) / 10;
+            typeof byCategory?.[k]?.avgScore === 'number'
+              ? byCategory[k].avgScore
+              : hasScores
+                ? Math.round(
+                    (rawRows.reduce((sum, r) => sum + (Number(r.score) || 0), 0) /
+                      Math.max(1, rawRows.length)) *
+                      10
+                  ) / 10
+                : null;
           const rows = rawRows.sort((a, b) =>
             String(a.domain || '').localeCompare(String(b.domain || ''))
           );
@@ -373,7 +393,8 @@ function CategoryBoards({
               <h3 class="lb-board-h">
                 {CATEGORY_NAMES[k] || k}{' '}
                 <small>
-                  · {rows.length} · avg {catAvg}/100 (uncalibrated beta)
+                  · {rows.length}
+                  {catAvg != null ? ` · avg ${catAvg}/100 (uncalibrated beta)` : ''}
                 </small>
               </h3>
               <ol>
@@ -555,7 +576,11 @@ export async function onRequestGet({ request, env }: { request: { url: string };
                   Where the corpus falls on the 0&ndash;100 scale. Most pages cluster where
                   default-template styles land.
                 </p>
-                <Histogram sites={sites} scored={scored} />
+                <Histogram
+                  sites={sites}
+                  scored={scored}
+                  scoreDistribution={data?.scoreDistribution}
+                />
               </section>
 
               <section class="lb-sec" aria-labelledby="lb-prev">
@@ -573,7 +598,12 @@ export async function onRequestGet({ request, env }: { request: { url: string };
                   Category averages and corpus domains. Individual third-party grades are shown only
                   for email-verified directory listings.
                 </p>
-                <CategoryBoards sites={sites} origin={origin} verifiedMap={verifiedMap} />
+                <CategoryBoards
+                  sites={sites}
+                  origin={origin}
+                  verifiedMap={verifiedMap}
+                  byCategory={data?.byCategory}
+                />
               </section>
 
               {builders.length > 0 ? (

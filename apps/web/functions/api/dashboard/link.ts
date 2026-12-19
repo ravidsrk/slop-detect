@@ -9,6 +9,7 @@
 import {
   isValidEmail,
   getEmailDomains,
+  getWatch,
   issueDashboardToken,
   emailHash,
   bumpFlowStats,
@@ -61,8 +62,9 @@ export async function dashLinkAllowed(kv, email) {
     return false;
   }
   if (!kv) {
-    // Missing RATE_LIMIT still honors the in-isolate ceiling above, matching ogRenderAllowed.
-    return true;
+    // Fail closed on missing RATE_LIMIT binding (matching watchVerifyAllowed, #382).
+    dashMemDecrement(email);
+    return false;
   }
   // Key on the hashed address, never the raw email, so a rate-limit counter is
   // not a place a plaintext address sits at rest.
@@ -116,30 +118,34 @@ export async function onRequestPost({ request, env, waitUntil }) {
   try {
     const domains = await getEmailDomains(env.RESULTS, email);
     if (domains.length) {
-      // Rate-limit + send are deferred so the response latency is IDENTICAL
-      // whether or not the address owns watches. Awaiting RATE_LIMIT.get/put or
-      // the email round-trip inline would leak existence via timing despite the
-      // generic body. `waitUntil` runs after the response is sent; we fall back
-      // to an inline await only when it's unavailable (e.g. unit tests).
       const send = async () => {
+        // Only send dashboard magic links to addresses with at least one verified
+        // watch so attackers cannot double-bomb an unverified address (#382).
+        // Checked inside waitUntil so response latency stays constant.
+        const watches = await Promise.all(
+          domains.slice(0, 50).map((d) => getWatch(env.RESULTS, d).catch(() => null))
+        );
+        const verifiedCount = watches.filter(
+          (w) =>
+            w &&
+            w.verified &&
+            String(w.email || '')
+              .trim()
+              .toLowerCase() === email
+        ).length;
+        if (verifiedCount === 0) return;
         if (!(await dashLinkAllowed(env.RATE_LIMIT, email))) return;
         const token = await issueDashboardToken(env.RESULTS, email);
         const loginUrl = `${new URL(request.url).origin}/dashboard?token=${token}`;
         // Transactional footer: postal + privacy, no unsubscribe line.
         if (!env.MAIL_POSTAL_ADDRESS) report(env, 'warn', 'mail_postal_missing', {});
-        const msg = buildDashboardLinkEmail(loginUrl, domains.length, {
+        const msg = buildDashboardLinkEmail(loginUrl, verifiedCount, {
           footer: mailFooter({ postal: env.MAIL_POSTAL_ADDRESS }),
         });
         const sent = await sendEmail(env, { to: email, subject: msg.subject, text: msg.text });
-        // Funnel event rides the existing deferred send (T-35): no new
-        // waitUntil shape, no timing change. Fires only for known emails
-        // that passed rate-limit + suppression — link_sent → session_minted
-        // is the magic-link completion funnel (deliverability signal).
         if (sent && sent.sent) await bumpFlowStats(env.RESULTS, 'dashboard', 'link_sent');
       };
       if (typeof waitUntil === 'function') {
-        // Microtask-defer so the async body does not start (and touch RATE_LIMIT)
-        // until after this handler returns the generic response.
         waitUntil(
           Promise.resolve()
             .then(send)

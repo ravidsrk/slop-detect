@@ -69,13 +69,58 @@ export {
   buildServerCard,
 };
 
-const CORS_HEADERS: Record<string, string> = {
+const GET_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers':
-    'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, X-Request-Id',
+    'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, X-Request-Id, Authorization, X-API-Key',
   'Access-Control-Expose-Headers': 'Mcp-Method, Mcp-Name, Mcp-Protocol-Version',
 };
+
+const MCP_ALLOWED_ORIGINS = new Set([
+  'https://slop-detect.com',
+  'https://www.slop-detect.com',
+  'https://slop-detector.pages.dev',
+  'https://slop-detector-8by.pages.dev',
+  'https://claude.ai',
+  'https://chatgpt.com',
+  'https://chat.openai.com',
+]);
+
+function isMcpOriginAllowed(origin: string, reqUrl: string, env: any): boolean {
+  if (!origin) return true;
+  if (MCP_ALLOWED_ORIGINS.has(origin)) return true;
+  if (origin === 'http://localhost:8788' || origin === 'http://localhost:3000') {
+    try {
+      const u = new URL(reqUrl);
+      return (
+        u.hostname === 'localhost' ||
+        u.hostname === '127.0.0.1' ||
+        env?.ALLOW_LOCALHOST_CORS === '1'
+      );
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function postCorsHeaders(origin: string, reqUrl: string, env: any): Record<string, string> {
+  const allow =
+    origin && isMcpOriginAllowed(origin, reqUrl, env) ? origin : 'https://slop-detect.com';
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers':
+      'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, X-Request-Id, Authorization, X-API-Key',
+    'Access-Control-Expose-Headers': 'Mcp-Method, Mcp-Name, Mcp-Protocol-Version',
+    Vary: 'Origin',
+  };
+}
+
+const CORS_HEADERS = GET_CORS_HEADERS;
+const MCP_MAX_BODY_BYTES = 256 * 1024;
+const MCP_MAX_DESIGN_MD_CHARS = 100_000;
 
 const DESIGN_MD_TEMPLATE = `---
 name: "Site Design System"
@@ -461,8 +506,8 @@ export function renderScorecardHtml(initialData?: Record<string, any>): string {
         });
       }
       window.addEventListener('message', function (ev) {
-        // Only accept tool-result notifications from the embedding MCP host frame.
-        if (window.parent && window.parent !== window && ev.source !== window.parent) return;
+        // Only accept tool-result notifications from the embedding MCP host frame (#389).
+        if (window.parent === window || ev.source !== window.parent) return;
         var msg = ev && ev.data;
         if (!msg || typeof msg !== 'object' || msg.jsonrpc === undefined && !msg.method && !msg.structuredContent) return;
         if (msg.method === 'ui/notifications/tool-result' && msg.params) {
@@ -535,7 +580,8 @@ const PROMPTS_LIST = MCP_PROMPTS.map((prompt) => ({ ...prompt, icons: MCP_ICONS 
 
 // ── Per-IP fail-closed rate limiter + kill switch + daily cap for /mcp ───────
 const mcpMemCounters = new Map<string, { count: number; resetAt: number }>();
-const MCP_SCAN_FALLBACK_CEILING = 6;
+const MCP_SCAN_FALLBACK_CEILING = 3;
+const MCP_CPU_TOOL_LIMIT_PER_MIN = 30;
 const MCP_MAX_BATCH_SIZE = 10;
 const MCP_MAX_NETWORK_TOOLS_PER_BATCH = 2;
 
@@ -594,26 +640,11 @@ async function checkMcpRateLimit(
 
   // Enforce global daily cap shared with /api/scan so /mcp cannot bypass account limits.
   const cap = parseInt(env?.SCAN_DAILY_CAP || '10000', 10);
-  if (env?.RATE_LIMIT && Number.isFinite(cap) && cap > 0) {
+  if (Number.isFinite(cap) && cap > 0) {
     const day = new Date().toISOString().slice(0, 10);
     const gkey = `rl:global:scan:${day}`;
     const units = bucket === 'aeo' ? 3 : 1;
-    let used = 0;
-    try {
-      used = parseInt((await env.RATE_LIMIT.get(gkey)) || '0', 10);
-    } catch {
-      return {
-        ok: false,
-        message: 'Scanning is temporarily unavailable while capacity limits are checked.',
-      };
-    }
-    if (used >= cap) {
-      return {
-        ok: false,
-        message:
-          'Daily hosted scan capacity has been reached. Retry tomorrow or run locally: npx -y -p slop-detect -p slop-detect-mcp slop-detect-mcp --local',
-      };
-    }
+    // Always enforce per-isolate daily ceiling even when RATE_LIMIT is unbound (#370).
     const memGlobal = mcpMemIncrement(gkey, 86_400_000, units);
     if (memGlobal > cap) {
       return {
@@ -622,10 +653,28 @@ async function checkMcpRateLimit(
           'Daily hosted scan capacity has been reached. Retry tomorrow or run locally: npx -y -p slop-detect -p slop-detect-mcp slop-detect-mcp --local',
       };
     }
-    try {
-      await env.RATE_LIMIT.put(gkey, String(used + units), { expirationTtl: 172_800 });
-    } catch {
-      /* best-effort */
+    if (env?.RATE_LIMIT) {
+      let used = 0;
+      try {
+        used = parseInt((await env.RATE_LIMIT.get(gkey)) || '0', 10);
+      } catch {
+        return {
+          ok: false,
+          message: 'Scanning is temporarily unavailable while capacity limits are checked.',
+        };
+      }
+      if (used >= cap) {
+        return {
+          ok: false,
+          message:
+            'Daily hosted scan capacity has been reached. Retry tomorrow or run locally: npx -y -p slop-detect -p slop-detect-mcp slop-detect-mcp --local',
+        };
+      }
+      try {
+        await env.RATE_LIMIT.put(gkey, String(used + units), { expirationTtl: 172_800 });
+      } catch {
+        /* best-effort */
+      }
     }
   }
 
@@ -700,11 +749,32 @@ async function admitUrl(ctx: ToolCtx, url: string, bucket: 'scan' | 'aeo', extra
 
 async function executeToolCall(name: string, args: Record<string, any>, ctx: ToolCtx) {
   if (name === 'lint_design_md') {
+    const ip = ctx.request.headers?.get?.('CF-Connecting-IP') || 'anon';
+    if (mcpMemIncrement(`rl:mcp:cpu:${ip}`, 60_000, 1) > MCP_CPU_TOOL_LIMIT_PER_MIN) {
+      return errorResult(RATE_LIMITED);
+    }
+    if (typeof args.design_md === 'string' && args.design_md.length > MCP_MAX_DESIGN_MD_CHARS) {
+      return errorResult(`design_md input too large (max ${MCP_MAX_DESIGN_MD_CHARS} characters).`);
+    }
     const report = lintDesignMd(args.design_md);
     return okResult(formatDesignMdLint(report), report);
   }
 
   if (name === 'diff_design_md') {
+    const ip = ctx.request.headers?.get?.('CF-Connecting-IP') || 'anon';
+    if (mcpMemIncrement(`rl:mcp:cpu:${ip}`, 60_000, 1) > MCP_CPU_TOOL_LIMIT_PER_MIN) {
+      return errorResult(RATE_LIMITED);
+    }
+    if (
+      (typeof args.base_design_md === 'string' &&
+        args.base_design_md.length > MCP_MAX_DESIGN_MD_CHARS) ||
+      (typeof args.head_design_md === 'string' &&
+        args.head_design_md.length > MCP_MAX_DESIGN_MD_CHARS)
+    ) {
+      return errorResult(
+        `base_design_md / head_design_md input too large (max ${MCP_MAX_DESIGN_MD_CHARS} characters).`
+      );
+    }
     const diff = diffDesignMd(args.base_design_md, args.head_design_md);
     return okResult(formatDesignMdDiff(diff), diff);
   }
@@ -1165,9 +1235,75 @@ export async function onRequestGet({ request }: { request: Request }) {
 }
 
 export async function onRequestPost(ctx: { request: Request; env?: any; waitUntil?: any }) {
+  const origin = ctx.request.headers?.get?.('Origin') || '';
+  const hasApiKey = Boolean(
+    ctx.request.headers?.get?.('X-API-Key') ||
+    (ctx.request.headers?.get?.('Authorization') || '').startsWith('Bearer ')
+  );
+  const cors = postCorsHeaders(origin, ctx.request.url, ctx.env);
+  if (origin && !hasApiKey && !isMcpOriginAllowed(origin, ctx.request.url, ctx.env)) {
+    return new Response(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32003, message: 'Forbidden browser origin on /mcp' },
+      }),
+      {
+        status: 403,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
+          ...cors,
+        },
+      }
+    );
+  }
+
   let payload: any;
   try {
-    payload = await ctx.request.json();
+    const cl = Number(ctx.request.headers?.get?.('content-length') || 0);
+    if (Number.isFinite(cl) && cl > MCP_MAX_BODY_BYTES) {
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: null,
+          error: {
+            code: -32600,
+            message: `Request body too large (max ${MCP_MAX_BODY_BYTES} bytes)`,
+          },
+        }),
+        {
+          status: 413,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
+            ...cors,
+          },
+        }
+      );
+    }
+    const rawText = await ctx.request.text();
+    if (rawText.length > MCP_MAX_BODY_BYTES) {
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: null,
+          error: {
+            code: -32600,
+            message: `Request body too large (max ${MCP_MAX_BODY_BYTES} bytes)`,
+          },
+        }),
+        {
+          status: 413,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
+            ...cors,
+          },
+        }
+      );
+    }
+    payload = JSON.parse(rawText);
   } catch {
     return new Response(
       JSON.stringify({
@@ -1180,7 +1316,7 @@ export async function onRequestPost(ctx: { request: Request; env?: any; waitUnti
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
           'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
-          ...CORS_HEADERS,
+          ...cors,
         },
       }
     );
@@ -1277,7 +1413,7 @@ export async function onRequestPost(ctx: { request: Request; env?: any; waitUnti
         'Content-Type': 'application/json; charset=utf-8',
         'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
         'Mcp-Method': 'batch',
-        ...CORS_HEADERS,
+        ...cors,
       },
     });
   }
@@ -1291,7 +1427,7 @@ export async function onRequestPost(ctx: { request: Request; env?: any; waitUnti
   const headers: Record<string, string> = {
     'Mcp-Protocol-Version': MCP_PROTOCOL_VERSION,
     'Mcp-Method': method,
-    ...CORS_HEADERS,
+    ...cors,
   };
   if (toolName) headers['Mcp-Name'] = toolName;
 

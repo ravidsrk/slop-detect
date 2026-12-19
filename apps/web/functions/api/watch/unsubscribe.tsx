@@ -13,7 +13,7 @@
 
 import { raw } from 'hono/html';
 import { getWatch, performUnsubscribe, deferFlowBump } from '../../_shared.js';
-import { verifyUnsubscribe } from '../../_session.js';
+import { verifyUnsubscribe, unsubscribeMatchesWatch } from '../../_session.js';
 import { BRAND_FONTS_HEAD, BRAND_CSS } from '../../_brand.js';
 import { Nav, Footer, SectionLedger, UI_CSS } from '../../_ui.js';
 
@@ -79,7 +79,11 @@ function page({
   );
   return new Response('<!doctype html>' + doc.toString(), {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    },
   });
 }
 
@@ -131,7 +135,7 @@ export async function onRequestGet({ request, env }) {
   const id = await verifyUnsubscribe(token, env.SESSION_SECRET);
   if (!id) return badLink();
   const watch = await getWatch(env.RESULTS, id.domain);
-  if (!watch || watch.email !== id.email)
+  if (!watch || !(await unsubscribeMatchesWatch(id, watch)))
     return page({
       title: 'Already off',
       heading: 'Alerts already off',
@@ -154,9 +158,8 @@ export async function onRequestGet({ request, env }) {
     body: (
       <div>
         <p class="confirm-body">
-          Stop monitoring emails for <strong>{id.domain}</strong> to <strong>{id.email}</strong>.
-          This also removes the domain from the public directory. Immediate, no take-backsies needed
-          — resubscribe any time.
+          Stop monitoring emails for <strong>{id.domain}</strong>. This also removes the domain from
+          the public directory. Immediate, no take-backsies needed — resubscribe any time.
         </p>
         <form method="post" action={`/api/watch/unsubscribe?token=${encodeURIComponent(token)}`}>
           <div class="confirm-actions">
@@ -174,7 +177,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.RESULTS || !env.SESSION_SECRET)
     return new Response(JSON.stringify({ error: 'storage offline' }), {
       status: 503,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Referrer-Policy': 'no-referrer' },
     });
   // The token travels in the URL (List-Unsubscribe header), not the body —
   // one-click clients POST an empty `List-Unsubscribe=One-Click` form.
@@ -185,10 +188,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const watch = await getWatch(env.RESULTS, id.domain);
   // Stale token (address changed since the mail was sent) must NOT stop the
   // new subscriber's alerts — refuse rather than guess.
-  if (watch && watch.email !== id.email) return badLink();
+  if (watch && !(await unsubscribeMatchesWatch(id, watch))) return badLink();
   // Funnel completeness (T-35 follow-up): one-click unsubs count as churn too,
   // gated on actual removal like the API path. Replays (no watch) emit nothing.
-  if (watch && (await performUnsubscribe(env.RESULTS, id.domain, id.email)))
+  if (watch && (await performUnsubscribe(env.RESULTS, id.domain, watch.email)))
     deferFlowBump(env, 'watch', 'unsubscribed', 1, waitUntil);
   // 200 either way: one-click clients just need the 2xx, humans get the page.
   return page({

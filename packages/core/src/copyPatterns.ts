@@ -6,6 +6,22 @@
 
 import { buildNormalizedTextView, extractOriginalSpan } from './text.js';
 
+// Tiny 2-slot cache to avoid 25+ redundant NFKC passes over 200K-char page text during scoreCopy (#380).
+const _normViewCache: Array<{ raw: string; view: ReturnType<typeof buildNormalizedTextView> }> = [];
+function getNormalizedTextView(rawText: string) {
+  for (let i = 0; i < _normViewCache.length; i++) {
+    if (_normViewCache[i].raw === rawText) return _normViewCache[i].view;
+  }
+  const view = buildNormalizedTextView(rawText);
+  _normViewCache.unshift({ raw: rawText, view });
+  if (_normViewCache.length > 2) _normViewCache.pop();
+  return view;
+}
+
+export function clearNormalizedTextViewCache() {
+  _normViewCache.length = 0;
+}
+
 function countMatches(text: string, re: RegExp): number {
   const m = text.match(re);
   return m ? m.length : 0;
@@ -27,7 +43,7 @@ function uniqueOriginalMatches(
   re: RegExp,
   max = 5
 ): { count: number; samples: string[] } {
-  const view = buildNormalizedTextView(rawText);
+  const view = getNormalizedTextView(rawText);
   const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
   let count = 0;
   const samples: string[] = [];
@@ -453,7 +469,7 @@ export const COPY_PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     match: ({ text, wordCount }: any) => {
-      const view = buildNormalizedTextView(text || '');
+      const view = getNormalizedTextView(text || '');
       const lower = view.normalized.toLowerCase();
       const hits: Array<{ word: string; count: number; era: string; sample?: string }> = [];
       let total = 0;
@@ -872,7 +888,7 @@ export const COPY_PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     match: ({ text, attributes, blocks, blockSpans }: any) => {
-      const view = buildNormalizedTextView(text || '');
+      const view = getNormalizedTextView(text || '');
       const attrString = Array.isArray(attributes)
         ? attributes.map((a: any) => `${a.attr}=${a.value}`).join('\n')
         : '';
@@ -963,7 +979,7 @@ export const COPY_PATTERNS = [
           if (tail) cleanText = cleanText ? `${cleanText}\n\n${tail}` : tail;
         }
       }
-      const view = buildNormalizedTextView(cleanText);
+      const view = getNormalizedTextView(cleanText);
 
       const errorPhrases = [
         /\bas an ai(?: language model| assistant)?\b/gi,

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "definitionsVersion": "2026.11",
-  "slopDetectVersion": "0.9.1",
+  "slopDetectVersion": "0.9.2",
   "counts": {
     "designPatterns": 45,
     "copyPatterns": 26,
