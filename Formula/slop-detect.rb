@@ -7,20 +7,20 @@ class SlopDetect < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/ravidsrk/slop-detect/releases/download/engine-v0.1.0/slop-detect-darwin-arm64"
-      sha256 "PLACEHOLDER_RUN_RELEASE_ENGINE_WORKFLOW"
+      sha256 "de3c4e3b107203335955aa0cc0f8d55b8200ae5dbbdf8fab493109940c13c88a"
     else
       url "https://github.com/ravidsrk/slop-detect/releases/download/engine-v0.1.0/slop-detect-darwin-x64"
-      sha256 "PLACEHOLDER_RUN_RELEASE_ENGINE_WORKFLOW"
+      sha256 "1b42be042e400ee185d97553ff3544891c35029e8d9453afef5cc6269e159934"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/ravidsrk/slop-detect/releases/download/engine-v0.1.0/slop-detect-linux-arm64"
-      sha256 "PLACEHOLDER_RUN_RELEASE_ENGINE_WORKFLOW"
+      sha256 "cbb29629ced0cca005dac13386ce5b6351be2d8208909f997582635824f4e0cb"
     else
       url "https://github.com/ravidsrk/slop-detect/releases/download/engine-v0.1.0/slop-detect-linux-x64"
-      sha256 "PLACEHOLDER_RUN_RELEASE_ENGINE_WORKFLOW"
+      sha256 "78cff47b0ad2e1e491ec01218dd40527103771691eee6c6564d5b87b0a5f1894"
     end
   end
 
