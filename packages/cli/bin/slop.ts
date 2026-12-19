@@ -7,8 +7,7 @@
 // Scores any URL against the AI-design-slop fingerprint and emits a
 // pretty terminal report or a machine-readable JSON blob.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import {
   scanUrl,
   scanRemote,
@@ -26,6 +25,7 @@ import {
   PRESETS,
   PATTERNS,
   DEFINITIONS_VERSION,
+  SLOP_DETECT_VERSION,
   GRADE_BANDS,
   runAeoChecks,
   buildFixPrompt,
@@ -44,6 +44,7 @@ import {
   resolveSlopConfigForUrl,
   evaluateSkillBenchmark,
   formatBenchTsv,
+  sanitizeUntrustedScalar,
 } from '@slop-detect/core';
 import {
   applyInitPlan,
@@ -66,6 +67,7 @@ import {
   pathExists,
   readCopyDir,
   readJsonFile,
+  safeWriteFile,
   siteCopyReport,
   siteSummaryDocument,
   startStaticTargetServer,
@@ -73,7 +75,8 @@ import {
   writeBaseline,
 } from '../src/offline.js';
 
-const CLI_VERSION = '0.9.1';
+const CLI_VERSION = SLOP_DETECT_VERSION;
+const cleanTerm = (v: unknown, maxLen = 300) => sanitizeUntrustedScalar(v, maxLen);
 
 // Flush buffered stdout/stderr pipes before exiting so large (>64KB) --json /
 // --sarif payloads are never truncated mid-byte when piped to jq or subprocesses.
@@ -144,6 +147,7 @@ const flags = {
   only: null as string[] | null,
   skip: null as string[] | null,
   noInlineIgnores: false,
+  allowInlineIgnores: false,
   configPath: null as string | null,
   extractTokensOut: null as string | null,
   refFile: null as string | null,
@@ -196,6 +200,10 @@ function parseSampleSize(raw: string | undefined, flag: string): number {
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
+  if (a === '--') {
+    urls.push(...args.slice(i + 1));
+    break;
+  }
   if (a === '--json' || a === '-j') flags.json = true;
   else if (a === '--sarif') flags.sarif = true;
   else if (a === '--fix-prompt' || a === '--fix') flags.fixPrompt = true;
@@ -217,6 +225,8 @@ for (let i = 0; i < args.length; i++) {
     flags.experimental = true;
   } else if (a === '--no-inline-ignores') {
     flags.noInlineIgnores = true;
+  } else if (a === '--allow-inline-ignores') {
+    flags.allowInlineIgnores = true;
   } else if (a === '--only' || a.startsWith('--only=')) {
     const val = a.startsWith('--only=') ? a.slice('--only='.length) : args[++i];
     if (!val || val.startsWith('--')) {
@@ -1036,21 +1046,23 @@ function renderPretty(result) {
   // Blocked / dead-page result has no tier and no patterns to render.
   if (result.blocked) {
     console.log();
-    console.log(`${C.bold}${result.url}${C.reset}`);
-    if (result.title) console.log(`${C.grey}${result.title}${C.reset}`);
+    console.log(`${C.bold}${cleanTerm(result.url)}${C.reset}`);
+    if (result.title) console.log(`${C.grey}${cleanTerm(result.title)}${C.reset}`);
     console.log();
-    console.log(`  ${C.yellow}⚠ Cannot score${C.reset}  ·  ${C.grey}${result.code}${C.reset}`);
-    console.log(`  ${result.error}`);
-    if (result.hint) console.log(`  ${C.grey}${result.hint}${C.reset}`);
+    console.log(
+      `  ${C.yellow}⚠ Cannot score${C.reset}  ·  ${C.grey}${cleanTerm(result.code)}${C.reset}`
+    );
+    console.log(`  ${cleanTerm(result.error)}`);
+    if (result.hint) console.log(`  ${C.grey}${cleanTerm(result.hint)}${C.reset}`);
     console.log();
     return;
   }
 
   const ts = tierStyle(result.tier);
   console.log();
-  console.log(`${C.bold}${result.url}${C.reset}`);
-  if (result.title) console.log(`${C.grey}${result.title}${C.reset}`);
-  if (result.h1) console.log(`${C.grey}H1: "${result.h1}"${C.reset}`);
+  console.log(`${C.bold}${cleanTerm(result.url)}${C.reset}`);
+  if (result.title) console.log(`${C.grey}${cleanTerm(result.title)}${C.reset}`);
+  if (result.h1) console.log(`${C.grey}H1: "${cleanTerm(result.h1)}"${C.reset}`);
   console.log();
 
   // Multi-axis: show the unified headline + per-axis breakdown.
@@ -1109,7 +1121,7 @@ function renderPretty(result) {
       if (flags.verbose) {
         const ev = { ...p.evidence };
         delete ev.triggered;
-        console.log(`      ${C.grey}${JSON.stringify(ev).slice(0, 200)}${C.reset}`);
+        console.log(`      ${C.grey}${cleanTerm(JSON.stringify(ev), 200)}${C.reset}`);
       }
     }
     console.log();
@@ -1143,7 +1155,7 @@ function renderPretty(result) {
     const reasons = new Map((result.waivedPatterns || []).map((w) => [w.id, w.reason]));
     for (const p of waivedRows) {
       console.log(
-        `  ${C.grey}·${C.reset} ${p.label}  ${C.grey}${reasons.get(p.id) || ''}${C.reset}`
+        `  ${C.grey}·${C.reset} ${cleanTerm(p.label)}  ${C.grey}${cleanTerm(reasons.get(p.id) || '')}${C.reset}`
       );
     }
     console.log();
@@ -1247,7 +1259,7 @@ function renderSystem(sys) {
     return;
   }
   const ts = systemTierStyle(sys.tier);
-  const name = sys.name ? ` ${C.grey}(${sys.name})${C.reset}` : '';
+  const name = sys.name ? ` ${C.grey}(${cleanTerm(sys.name, 120)})${C.reset}` : '';
   console.log(
     `  ${systemEmoji(sys.tier)} ${C.bold}system ${C.reset} ${ts}${sys.tier.padEnd(10)}${C.reset}` +
       `  score ${C.bold}${String(sys.score).padStart(3)}${C.reset}/100` +
@@ -1258,9 +1270,11 @@ function renderSystem(sys) {
   if (sys.drift.length) {
     console.log(`${C.bold}Drift:${C.reset}`);
     for (const d of sys.drift) {
-      console.log(`  ${C.red}✗${C.reset} ${d.message}  ${C.grey}(${d.id})${C.reset}`);
+      console.log(
+        `  ${C.red}✗${C.reset} ${cleanTerm(d.message)}  ${C.grey}(${cleanTerm(d.id, 80)})${C.reset}`
+      );
       if (flags.verbose && d.evidence) {
-        console.log(`      ${C.grey}${JSON.stringify(d.evidence).slice(0, 200)}${C.reset}`);
+        console.log(`      ${C.grey}${cleanTerm(JSON.stringify(d.evidence), 200)}${C.reset}`);
       }
     }
     console.log();
@@ -1424,6 +1438,8 @@ const machineOutput =
             only: flags.only || undefined,
             skip: flags.skip || undefined,
             noInlineIgnores: flags.noInlineIgnores || undefined,
+            allowInlineIgnores: flags.allowInlineIgnores || undefined,
+            blockExternalNetwork: staticServers.length > 0 ? true : undefined,
           };
           const designMdInput = flags.designMd || flags.refFile || urlCfg?.designMd || null;
           if (designMdInput && !flags.remote) {
@@ -1568,8 +1584,7 @@ const machineOutput =
       });
       const serialized = JSON.stringify(docs.length === 1 ? docs[0] : docs, null, 2);
       if (flags.extractTokensOut) {
-        mkdirSync(dirname(flags.extractTokensOut), { recursive: true });
-        writeFileSync(flags.extractTokensOut, `${serialized}\n`);
+        safeWriteFile(flags.extractTokensOut, `${serialized}\n`);
         if (!flags.json) console.error(`Wrote DTCG tokens to ${flags.extractTokensOut}.`);
       } else {
         console.log(serialized);

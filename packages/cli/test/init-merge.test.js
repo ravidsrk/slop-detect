@@ -1,4 +1,5 @@
 import { test, expect } from 'vitest';
+import { SLOP_DETECT_VERSION } from '@slop-detect/core';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,8 +77,10 @@ test('init merges each hook event and keeps existing commands', () => {
   expect(cursorAgain.hooks.stop).toHaveLength(2);
 });
 
-test('init hooks run from the published packages, with a timeout (#357, #359)', () => {
-  expect(HOOK_COMMAND).toBe('npx -y -p slop-detect -p slop-detect-mcp slop-detect-hook');
+test('init hooks run from the pinned published packages, with a timeout (#357, #359, #369)', () => {
+  expect(HOOK_COMMAND).toBe(
+    `npx -y -p slop-detect@${SLOP_DETECT_VERSION} -p slop-detect-mcp@${SLOP_DETECT_VERSION} slop-detect-hook`
+  );
   const planned = planInitFiles({ providers: ['claude'], hooks: true });
   const settings = JSON.parse(
     planned.find((f) => f.path === '.claude/settings.local.json').contents
@@ -89,7 +92,9 @@ test('init hooks run from the published packages, with a timeout (#357, #359)', 
   }
   const mcp = JSON.parse(planned.find((f) => f.path === '.mcp.json').contents);
   expect(mcp.mcpServers['slop-detect'].args).toEqual(MCP_SERVER_ARGS);
-  expect(MCP_SERVER_ARGS.join(' ')).toContain('-p slop-detect -p slop-detect-mcp');
+  expect(MCP_SERVER_ARGS.join(' ')).toContain(
+    `-p slop-detect@${SLOP_DETECT_VERSION} -p slop-detect-mcp@${SLOP_DETECT_VERSION}`
+  );
 });
 
 test('init writes .slop/local-url only when the URL is known', () => {

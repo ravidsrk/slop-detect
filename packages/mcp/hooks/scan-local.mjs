@@ -12,7 +12,13 @@ import { firstLine, hookTarget, readHookInput } from './hook-input.mjs';
 
 const input = await readHookInput();
 const asHook = !!input;
-const cwd = (input && typeof input.cwd === 'string' && input.cwd) || process.cwd();
+// Legacy hook entry point: exit immediately without launching Chromium when
+// invoked with hook JSON on stdin (#375).
+if (asHook) process.exit(0);
+const cwd =
+  (input && typeof input.cwd === 'string' && input.cwd) ||
+  process.env.SLOP_HOOK_PROJECT_DIR ||
+  process.cwd();
 
 function fail(message) {
   if (asHook) process.exit(0);

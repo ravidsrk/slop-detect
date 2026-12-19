@@ -2,7 +2,19 @@
   "mcpServers": {
     "slop-detect": {
       "command": "npx",
-      "args": ["-y", "-p", "slop-detect", "-p", "slop-detect-mcp", "slop-detect-mcp", "--local"]
+      "args": [
+        "-y",
+        "-p",
+        "slop-detect@0.9.2",
+        "-p",
+        "slop-detect-mcp@0.9.2",
+        "slop-detect-mcp",
+        "--local"
+      ],
+      "env": {
+        "npm_config_registry": "https://registry.npmjs.org",
+        "npm_config_ignore_scripts": "true"
+      }
     }
   }
 }
