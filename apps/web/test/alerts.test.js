@@ -191,13 +191,25 @@ test('issue/consume token is single-use', async () => {
   expect(await consumeWatchToken(kv, token), 'second use is rejected').toBe(null);
 });
 
-test('GET /api/watch/confirm flips the watch to verified', async () => {
+test('GET /api/watch/confirm renders POST confirmation form; POST flips the watch to verified', async () => {
   const kv = makeKv({
     'w:example.com': JSON.stringify({ domain: 'example.com', email: 'o@x.io', verified: false }),
   });
   const token = await issueWatchToken(kv, 'example.com', 'o@x.io');
-  const res = await confirmGet({
+  const getRes = await confirmGet({
     request: { url: `https://slop-detect.com/api/watch/confirm?token=${token}` },
+    env: { RESULTS: kv },
+  });
+  expect(getRes.status).toBe(200);
+  expect(getRes.headers.get('Referrer-Policy')).toBe('no-referrer');
+  expect(await getRes.text()).toMatch(/Confirm monitoring/i);
+  expect((await getWatch(kv, 'example.com')).verified).toBe(false);
+
+  const res = await confirmPost({
+    request: new Request(`https://slop-detect.com/api/watch/confirm?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: kv },
   });
   expect(res.status).toBe(200);
@@ -221,8 +233,11 @@ test('a token issued to a replaced unverified claim cannot verify the new email'
     'w:example.com',
     JSON.stringify({ domain: 'example.com', email: 'victim@x.io', verified: false, listed: true })
   );
-  const res = await confirmGet({
-    request: { url: `https://slop-detect.com/api/watch/confirm?token=${token}` },
+  const res = await confirmPost({
+    request: new Request(`https://slop-detect.com/api/watch/confirm?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: kv },
   });
   expect(res.status).toBe(410);
@@ -236,18 +251,24 @@ test('a legacy domain-only token no longer verifies a watch', async () => {
     'w:example.com': JSON.stringify({ domain: 'example.com', email: 'o@x.io', verified: false }),
     'wv:legacytoken': 'example.com',
   });
-  const res = await confirmGet({
-    request: { url: 'https://slop-detect.com/api/watch/confirm?token=legacytoken' },
+  const res = await confirmPost({
+    request: new Request('https://slop-detect.com/api/watch/confirm?token=legacytoken', {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: kv },
   });
   expect(res.status).toBe(410);
   expect((await getWatch(kv, 'example.com')).verified).toBe(false);
 });
 
-test('GET /api/watch/confirm rejects a bad/expired token with 410', async () => {
+test('POST /api/watch/confirm rejects a bad/expired token with 410', async () => {
   const kv = makeKv();
-  const res = await confirmGet({
-    request: { url: 'https://slop-detect.com/api/watch/confirm?token=nope' },
+  const res = await confirmPost({
+    request: new Request('https://slop-detect.com/api/watch/confirm?token=nope', {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env: { RESULTS: kv },
   });
   expect(res.status).toBe(410);

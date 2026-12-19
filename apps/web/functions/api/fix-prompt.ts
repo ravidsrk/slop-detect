@@ -11,14 +11,56 @@
 
 import { buildFixPrompt } from '@slop-detect/core';
 import { onRequestPost as scanHandler } from './scan.js';
+import { isScanDisabled } from '../_browser.js';
 import { deferFlowBump } from '../_shared.js';
+
+const MAX_FIX_PROMPT_BYTES = 512 * 1024; // 512 KB
+
+async function readJsonCapped(request) {
+  const clHeader = request.headers?.get?.('content-length');
+  if (clHeader !== null && clHeader !== undefined) {
+    const cl = Number(clHeader);
+    if (Number.isFinite(cl) && cl > MAX_FIX_PROMPT_BYTES) {
+      return { tooLarge: true };
+    }
+  }
+  if (!request.body || typeof request.body.getReader !== 'function') {
+    const parsed = await request.json();
+    return { body: parsed };
+  }
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > MAX_FIX_PROMPT_BYTES) {
+      try {
+        await reader.cancel();
+      } catch {}
+      return { tooLarge: true };
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  return { body: JSON.parse(new TextDecoder().decode(merged)) };
+}
 
 // CORS + rate-limit handled by functions/api/_middleware.js.
 // `scanImpl` is injectable for tests (same seam as _email's fetchImpl).
 export async function onRequestPost({ request, env, waitUntil, scanImpl = scanHandler }) {
   let body;
   try {
-    body = await request.json();
+    const res = await readJsonCapped(request);
+    if (res.tooLarge) return text('Request body too large (max 512KB)', 413);
+    body = res.body;
   } catch {
     return text('Invalid JSON body', 400);
   }
@@ -26,14 +68,18 @@ export async function onRequestPost({ request, env, waitUntil, scanImpl = scanHa
   let result = body?.result;
   const scannedMode = !result && !!body?.url;
 
-  // Guard against the body-peek bypass: if middleware admitted this request as
-  // cheap-only (oversized >64KB or chunked without Content-Length), refuse to
-  // drive an ungated browser scan in-process.
-  if (scannedMode && request.headers?.get?.('x-slop-fixprompt-mode') === 'cheap') {
+  // Fail closed against scan-gate bypasses (#370): if middleware marked the
+  // request anything other than 'scan' (e.g. 'cheap' on oversized/chunked body),
+  // refuse to drive an ungated browser scan. Also enforce SCAN_DISABLED directly.
+  const modeHeader = request.headers?.get?.('x-slop-fixprompt-mode');
+  if (scannedMode && modeHeader && modeHeader !== 'scan') {
     return text(
-      'URL-mode /api/fix-prompt requests must include Content-Length <= 64KB so scan limits can be enforced.',
+      'URL-mode /api/fix-prompt requests must include a body <= 64KB so scan limits can be enforced.',
       413
     );
+  }
+  if (scannedMode && isScanDisabled(env)) {
+    return text('Scanning is temporarily paused for maintenance.', 503);
   }
 
   // Mode 2: scan first. Forward axes/preset/designMd so a multi-axis fix prompt is

@@ -108,6 +108,8 @@ function isPrivateIPv6(host) {
   if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0x0001) return true;
   // 2002::/16 6to4 (embedded IPv4 in groups 1..2)
   if (g[0] === 0x2002) return isPrivateIPv4(groupsToIPv4(g[1], g[2]));
+  // 2001::/32 Teredo tunneling (#372)
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true;
   // 2001:db8::/32 documentation prefix
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
   return false;
@@ -135,6 +137,11 @@ export function validateScanUrl(raw) {
   // Only http/https reach the browser. (new URL accepts file:, data:, etc.)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { error: 'Only http(s) URLs can be scanned', status: 400 };
+  }
+
+  // Reject embedded URL credentials (userinfo) to prevent SSRF parser confusion & credential leaks (#372).
+  if (parsed.username || parsed.password) {
+    return { error: 'URLs with embedded credentials are not allowed', status: 400 };
   }
 
   // Strip any trailing dot(s): `localhost.`, `foo.internal.`, and
@@ -168,13 +175,69 @@ export function validateScanUrl(raw) {
     };
   }
 
-  return { url };
+  return { url: parsed.href };
 }
 
 // Boolean form of validateScanUrl for per-hop redirect checks (SSRF). True only
 // for a public, scannable http(s) URL.
 export function isAllowedUrl(raw) {
   return !validateScanUrl(raw).error;
+}
+
+// Multi-label public & shared-hosting suffixes that must NEVER be treated as a
+// registrable site root in isSameSiteRedirect (#372).
+const PUBLIC_MULTI_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'me.uk',
+  'net.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.nz',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'com.br',
+  'com.cn',
+  'com.hk',
+  'com.sg',
+  'com.tw',
+  'com.mx',
+  'com.tr',
+  'co.in',
+  'co.kr',
+  'co.za',
+  'co.il',
+  'com.ar',
+  'com.pl',
+  'com.es',
+  'pages.dev',
+  'workers.dev',
+  'github.io',
+  'gitlab.io',
+  'vercel.app',
+  'netlify.app',
+  'herokuapp.com',
+  'onrender.com',
+  'fly.dev',
+  'web.app',
+  'firebaseapp.com',
+  'appspot.com',
+  'azurewebsites.net',
+  'cloudfront.net',
+  'amazonaws.com',
+  's3.amazonaws.com',
+  'r2.dev',
+  'ngrok.io',
+  'trycloudflare.com',
+]);
+
+function isPublicSuffixHost(host) {
+  if (!host || !host.includes('.')) return true;
+  return PUBLIC_MULTI_SUFFIXES.has(host);
 }
 
 // Normalize a host for same-site comparison: lowercase, strip the trailing
@@ -197,16 +260,15 @@ function hostOf(urlOrHost) {
 
 // Same-site redirect check for browser navigation: the final host is the
 // requested host, its www/apex twin, or a subdomain of it (or vice-versa).
-// Ordinary apex→www and apex→app redirects are how the public web works and
-// must not be refused as "private/internal"; a hop to an unrelated registrable
-// domain is a different site than the caller asked to scan, so it still is.
-// This is NOT the SSRF check — callers must also require isAllowedUrl(final),
-// which is what blocks private/loopback/metadata destinations.
+// Rejects public/multi-tenant hosting suffixes as match roots so `evil.co.uk`
+// cannot match `co.uk` and `a.pages.dev` cannot match `b.pages.dev` (#372).
 export function isSameSiteRedirect(requested, final) {
   const a = normalizeSiteHost(hostOf(requested));
   const b = normalizeSiteHost(hostOf(final));
   if (!a || !b) return false;
-  return a === b || b.endsWith('.' + a) || a.endsWith('.' + b);
+  if (a === b) return true;
+  if (isPublicSuffixHost(a) || isPublicSuffixHost(b)) return false;
+  return b.endsWith('.' + a) || a.endsWith('.' + b);
 }
 
 // Worker-side fetch with manual redirect following and per-hop SSRF re-checks.
@@ -244,10 +306,20 @@ export async function fetchAllowedUrl(
           if (res.status >= 300 && res.status < 400) {
             const loc = res.headers.get('location');
             if (!loc) return res;
+            try {
+              await res.body?.cancel?.();
+            } catch {
+              /* ignore */
+            }
             current = new URL(loc, current).toString();
             continue;
           }
           if (res.status === 429 || res.status >= 500) {
+            try {
+              await res.body?.cancel?.();
+            } catch {
+              /* ignore */
+            }
             throw new Error(`fetchAllowedUrl retryable status ${res.status}`);
           }
           return res;

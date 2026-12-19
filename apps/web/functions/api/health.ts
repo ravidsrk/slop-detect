@@ -26,6 +26,11 @@ function json(data, status = 200) {
   });
 }
 
+// Debounce per-isolate ERROR_WEBHOOK alerts so unauthenticated GET /api/health
+// floods during a KV outage cannot spam webhooks (#389).
+const HEALTH_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
+const lastHealthAlertAt = new Map<string, number>();
+
 async function probeKv(name, binding, env, waitUntil) {
   if (!binding) return { ok: false, reason: 'binding missing' };
   const start = Date.now();
@@ -34,14 +39,19 @@ async function probeKv(name, binding, env, waitUntil) {
     await binding.get('health:ping');
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {
-    // Redacted on the wire (this endpoint is public); detail to the log.
-    report(
-      env,
-      'error',
-      'health_kv_probe_failed',
-      { kv: name, message: err && err.message ? err.message : String(err) },
-      waitUntil
-    );
+    const now = Date.now();
+    const prev = lastHealthAlertAt.get(name) || 0;
+    if (now - prev >= HEALTH_ALERT_COOLDOWN_MS) {
+      lastHealthAlertAt.set(name, now);
+      // Redacted on the wire (this endpoint is public); detail to the log.
+      report(
+        env,
+        'error',
+        'health_kv_probe_failed',
+        { kv: name, message: err && err.message ? err.message : String(err) },
+        waitUntil
+      );
+    }
     return { ok: false, reason: 'read failed' };
   }
 }

@@ -333,11 +333,13 @@ test('POST /api/watch { system:true } enables compliance monitoring; omit preser
   expect(j.systemMonitoring).toBe(false);
 });
 
-test('re-subscribing does not erase the system baseline; publicWatch exposes it sans email', async () => {
+test('re-subscribing does not erase the system baseline; verified publicWatch exposes it sans email', async () => {
   const kv = makeKv({
     'w:example.com': JSON.stringify({
       domain: 'example.com',
       email: 'o@x.io',
+      verified: true,
+      listed: true,
       system: true,
       baselineSystemScore: 95,
       baselineSystemTier: 'Aligned',

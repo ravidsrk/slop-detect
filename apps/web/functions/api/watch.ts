@@ -34,6 +34,7 @@ import {
 } from '../_shared.js';
 import { emailConfigured, sendEmail } from '../_email.js';
 import { buildVerificationEmail, mailFooter } from '../_alerts.js';
+import { sessionEmail } from '../_session.js';
 import { report } from '../_report.js';
 
 function json(data, status = 200) {
@@ -44,7 +45,8 @@ function json(data, status = 200) {
 }
 
 // GET /api/watch?domain=example.com — monitoring status + score history.
-// Public (no email is ever returned). Powers a future dashboard / sparkline.
+// Withholds score/grade/tier/history unless the owner has email-verified opt-in
+// or holds an authenticated session for this watch (#384).
 export async function onRequestGet({ request, env }) {
   const domain = normalizeDomain(new URL(request.url).searchParams.get('domain') || '');
   if (!domain) return json({ error: 'a valid ?domain= is required' }, 400);
@@ -53,8 +55,14 @@ export async function onRequestGet({ request, env }) {
   const watch = await getWatch(env.RESULTS, domain);
   if (!watch) return json({ domain, monitoring: false });
 
+  const authedEmail = env.SESSION_SECRET
+    ? await sessionEmail(request, env.SESSION_SECRET, env.RESULTS)
+    : null;
+  const isOwner = Boolean(
+    authedEmail && String(authedEmail).toLowerCase() === String(watch.email || '').toLowerCase()
+  );
   const history = await getHistory(env.RESULTS, domain);
-  return json(publicWatch(watch, history));
+  return json(publicWatch(watch, history, { includeScores: isOwner }));
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -75,18 +83,37 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
   const email = String(body.email).trim().toLowerCase();
 
+  const authedEmail = env.SESSION_SECRET
+    ? await sessionEmail(request, env.SESSION_SECRET, env.RESULTS)
+    : null;
+  const hasOwnerSession = (watchRecord: any) =>
+    Boolean(
+      authedEmail &&
+      watchRecord &&
+      String(authedEmail).toLowerCase() === String(watchRecord.email || '').toLowerCase()
+    );
+
   // ── Unsubscribe ────────────────────────────────────────────────────────────
-  // Require the email to match the subscriber so a third party can't stop
-  // someone else's monitoring. Removing the watch also delists the domain.
+  // Verified watches require an authenticated dashboard session (when
+  // SESSION_SECRET is configured) so knowing/guessing an email cannot
+  // unauthenticated-unsubscribe or silently enumerate subscribers (#382).
   if (body.unsubscribe) {
     const existing = await getWatch(env.RESULTS, domain);
     if (!existing) return json({ domain, monitoring: false, unsubscribed: false });
-    if (existing.email !== email) {
+    if (existing.verified && env.SESSION_SECRET) {
+      if (!hasOwnerSession(existing)) {
+        return json(
+          {
+            error:
+              'Sign in to /dashboard (or use the unsubscribe link in an alert email) to stop a verified monitor.',
+          },
+          403
+        );
+      }
+    } else if (existing.email !== email) {
       return json({ error: 'email does not match the subscriber for this domain' }, 403);
     }
-    // Gate the event on actual removal (greptile P2 on PR #183): a lost
-    // race returns false, and must not count as churn nor claim success.
-    const removed = await performUnsubscribe(env.RESULTS, domain, email);
+    const removed = await performUnsubscribe(env.RESULTS, domain, existing.email);
     if (removed) deferFlowBump(env, 'watch', 'unsubscribed', 1, waitUntil);
     return json({ domain, monitoring: false, unsubscribed: removed });
   }
@@ -94,15 +121,22 @@ export async function onRequestPost({ request, env, waitUntil }) {
   // ── Subscribe (idempotent) ───────────────────────────────────────────────────
   let existing = await getWatch(env.RESULTS, domain);
 
-  // Ownership guard: once a domain is claimed AND VERIFIED, only the same email
-  // may modify it (change the alert address, list/delist, re-baseline). Without
-  // this, any caller could take over an existing watch or list/delist someone
-  // else's domain. An UNVERIFIED claim is unproven — anyone could have typed
-  // any email against any domain — so it does not lock the domain: a different
-  // email simply replaces it as a fresh claim (which must itself verify before
-  // it can lock anything, receive alerts, or appear in the directory).
-  if (existing && existing.email !== email) {
-    if (existing.verified) {
+  // Ownership guard (#382): once a domain is claimed AND VERIFIED, mutations
+  // require an authenticated dashboard session (when SESSION_SECRET is
+  // configured), preventing both unauthenticated watch takeover/delisting and
+  // silent subscriber email enumeration via 403-vs-200 oracles.
+  if (existing && existing.verified) {
+    if (env.SESSION_SECRET) {
+      if (!hasOwnerSession(existing)) {
+        return json(
+          {
+            error:
+              'This domain has a verified monitor. Sign in at /dashboard to modify its settings.',
+          },
+          403
+        );
+      }
+    } else if (existing.email !== email) {
       return json(
         {
           error:
@@ -111,6 +145,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         403
       );
     }
+  } else if (existing && existing.email !== email) {
     existing = null;
   }
 
@@ -205,7 +240,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
   // strands a row. List from the best score we have; a never-scanned domain
   // lists as "pending", filled in on its next scan.
   await putWatch(env.RESULTS, watch);
-  await addToEmailIndex(env.RESULTS, email, domain);
+  // Only populate the email->domains index once the watch is verified (or when
+  // email verification is not configured / waitlist-only) so attackers cannot
+  // trigger both confirmation + dashboard magic-link spam to unverified victims (#382).
+  if (watch.verified || !emailConfigured(env)) {
+    await addToEmailIndex(env.RESULTS, email, domain);
+  }
   try {
     if (listed && watch.verified) {
       const seed = latest || {
@@ -262,7 +302,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const history = await getHistory(env.RESULTS, domain);
   return json(
     {
-      ...publicWatch(watch, history),
+      ...publicWatch(watch, history, { includeScores: hasOwnerSession(watch) }),
       monitoring: true,
       alreadyMonitored: !!existing,
       directoryUrl: listed && watch.verified ? `${origin}/directory` : null,

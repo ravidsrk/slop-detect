@@ -4,7 +4,7 @@
 // Rendering Chromium. Requires a BROWSER binding on the Pages project. Opt into
 // the copy-slop axis with { axes: ['design','copy'] } (or 'all').
 
-import { acquireBrowser, releaseBrowser } from '../_browser.js';
+import { acquireBrowser, isScanDisabled, isWarmReuseEnabled, releaseBrowser } from '../_browser.js';
 import {
   buildPageScript,
   detectBlocked,
@@ -75,12 +75,78 @@ function json(data, status = 200) {
   });
 }
 
+function safeLogUrl(raw: unknown): string {
+  try {
+    const u = new URL(String(raw || ''));
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return String(raw || '')
+      .split(/[?#]/)[0]
+      .slice(0, 200);
+  }
+}
+
+function secondsUntilUtcMidnight(): number {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.max(60, Math.ceil((next - now.getTime()) / 1000));
+}
+
+async function evaluateInIsolatedWorld(page: any, script: string): Promise<any> {
+  if (typeof page?.createCDPSession === 'function') {
+    let client: any;
+    try {
+      client = await page.createCDPSession();
+      const tree = await client.send('Page.getFrameTree');
+      const frameId = tree?.frameTree?.frame?.id;
+      if (frameId) {
+        const world = await client.send('Page.createIsolatedWorld', {
+          frameId,
+          worldName: 'slop-detect-isolated',
+          grantUniveralAccess: false,
+        });
+        if (world && typeof world.executionContextId === 'number') {
+          const evaluated = await client.send('Runtime.evaluate', {
+            expression: script,
+            contextId: world.executionContextId,
+            returnByValue: true,
+            awaitPromise: true,
+          });
+          if (!evaluated?.exceptionDetails && evaluated?.result && 'value' in evaluated.result) {
+            return evaluated.result.value;
+          }
+        }
+      }
+    } catch {
+      // Fall back to page.evaluate if CDP isolated world is unavailable
+    } finally {
+      try {
+        await client?.detach?.();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return page.evaluate(script);
+}
+
 export async function onRequestPost({ request, env, waitUntil }) {
   // Traceability (G-04): prefer the middleware-forwarded ID so the error body,
   // the report() log line, and the X-Request-Id response header all agree.
   // requestIdFor re-derives deterministically when the middleware is absent
   // (tests, other runtimes) — cf-ray, echoed x-request-id, else fresh UUID.
   const requestId = request.headers?.get?.('x-request-id') || requestIdFor(request);
+  // Defense-in-depth kill-switch check even if invoked directly without middleware (#370).
+  if (isScanDisabled(env)) {
+    return json(
+      {
+        error: 'scanning_paused',
+        message: 'Scanning is temporarily paused for maintenance. Try again shortly or self-host.',
+        requestId,
+      },
+      503
+    );
+  }
   // Declared early: deferOps reads it, and the BROWSER-missing bump below runs
   // before the body parse (TDZ would swallow that bump into the catch).
   let body;
@@ -155,9 +221,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
   // state), screenshots, the system axis, and explicit { refresh:true }
   // (the monitoring sweep sends it so daily re-scans are always live).
   const presetForCache = isPreset(body?.preset) ? body.preset : 'full';
+  const expFlag = body?.experimental ? '1' : '0';
+  const allowInline = Boolean(
+    body?.share === false && body?.allowInlineIgnores === true && !body?.noInlineIgnores
+  );
   const cacheKey =
     env.RESULTS && body.share !== false && !body.screenshot && !wantsSystem && body.refresh !== true
-      ? `scancache:v1:${DEFINITIONS_VERSION}:${url}|${presetForCache}|${normalizeAxes(body?.axes).join(',')}`
+      ? `scancache:v2:${DEFINITIONS_VERSION}:${url}|${presetForCache}|${normalizeAxes(body?.axes).join(',')}|exp=${expFlag}|ign=${allowInline ? '1' : '0'}`
       : null;
   if (cacheKey) {
     try {
@@ -181,14 +251,22 @@ export async function onRequestPost({ request, env, waitUntil }) {
     includeExperimental: Boolean(body?.experimental),
   });
 
+  const warmReuse = isWarmReuseEnabled(env);
   let browser;
+  let browserCtx;
   let page;
   let navMs;
   let patternsErrored = 0;
   const scanStart = Date.now();
   try {
-    ({ browser } = await acquireBrowser(env.BROWSER));
-    page = await browser.newPage();
+    ({ browser } = await acquireBrowser(env.BROWSER, { warmReuse }));
+    // Isolated BrowserContext per scan prevents cross-tenant cookie/storage/SW bleed (#372).
+    if (typeof browser.createBrowserContext === 'function') {
+      browserCtx = await browser.createBrowserContext();
+      page = await browserCtx.newPage();
+    } else {
+      page = await browser.newPage();
+    }
     await page.setViewport({ width: 1280, height: 800 });
     await page.setUserAgent(SCANNER_USER_AGENT);
 
@@ -317,7 +395,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     navMs = Date.now() - navStart;
 
     const browserVersion = await browser.version();
-    const data = await page.evaluate(pageScript);
+    const data = await evaluateInIsolatedWorld(page, pageScript);
 
     // Anti-bot challenge / dead-page detection — refuse to score these so we
     // don't silently return a fake "Clean 0".
@@ -355,7 +433,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const { patterns } = assembled;
     patternsErrored = assembled.patternsErrored;
     if (patternsErrored > 0) {
-      report(env, 'warn', 'pattern_errors', { url, navMs, patternsErrored, requestId }, waitUntil);
+      report(
+        env,
+        'warn',
+        'pattern_errors',
+        { url: safeLogUrl(url), navMs, patternsErrored, requestId },
+        waitUntil
+      );
     }
 
     // Optional scoring preset (full|strict|marketing|minimal). All patterns are
@@ -472,15 +556,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
       }
     }
 
-    if (
-      Array.isArray(data.inlineWaivers) &&
-      data.inlineWaivers.length > 0 &&
-      !body?.noInlineIgnores
-    ) {
+    // Hosted public scans NEVER honor untrusted inline HTML self-waivers (#379).
+    // Private scans (`share: false`) may explicitly opt in via `allowInlineIgnores: true`.
+    if (allowInline && Array.isArray(data.inlineWaivers) && data.inlineWaivers.length > 0) {
       Object.assign(
         result,
         applyConfigAndInlineWaivers(result, {
           inlineWaivers: data.inlineWaivers,
+          allowInlineIgnores: true,
           noInlineIgnores: false,
         })
       );
@@ -489,33 +572,39 @@ export async function onRequestPost({ request, env, waitUntil }) {
     // Persist a slim snapshot so the scan gets a shareable permalink (/r/:id),
     // a cached OG card (/og/:id.png), and feeds the per-domain badge.
     // Skip persistence when the caller opts out (e.g. CI dry-runs).
+    // Canonical domain pointers (d:<domain>, h:<domain>, w:<domain>, l:<domain>)
+    // ONLY update for default full-preset root-path scans so subpage/preset scans
+    // cannot poison a domain's canonical badge, directory row, or watch alerts (#379).
+    let isRootPath = true;
+    try {
+      const fp = new URL(finalNavUrl).pathname || '/';
+      isRootPath = fp === '/' || fp === '';
+    } catch {
+      isRootPath = false;
+    }
+    const isCanonicalDomainScan = preset === 'full' && !allowInline && isRootPath;
+
     if (env.RESULTS && body.share !== false) {
       try {
         const id = newId();
         const slim = slimResult(result, id);
-        await saveResult(env.RESULTS, slim);
+        await saveResult(env.RESULTS, slim, { updateDomainPointer: isCanonicalDomainScan });
         result.id = id;
         result.resultUrl = `${new URL(request.url).origin}/r/${id}`;
-        // Record every scan into the per-domain timeline + global score stats
-        // (not just monitored domains) so /score/<domain> can chart history and
-        // rank against peers. Best-effort: persistence must never break a scan.
-        await recordScan(env.RESULTS, slim);
-        // If this domain is being monitored, refresh baseline/regression on top.
-        // A same-site redirect (example.com → app.example.com) records the
-        // result under the FINAL host, but the watch lives under the REQUESTED
-        // domain (the sweep scans `https://<watch.domain>`), so update that
-        // watch too — finalUrl stays untouched in the result and slim.
-        const requestedDomain = domainOf(url);
-        let monitoring = null;
-        if (requestedDomain && requestedDomain !== slim.domain) {
-          monitoring = await recordScanForWatch(env.RESULTS, {
-            ...slim,
-            domain: requestedDomain,
-          });
+        if (isCanonicalDomainScan) {
+          await recordScan(env.RESULTS, slim);
+          const requestedDomain = domainOf(url);
+          let monitoring = null;
+          if (requestedDomain && requestedDomain !== slim.domain) {
+            monitoring = await recordScanForWatch(env.RESULTS, {
+              ...slim,
+              domain: requestedDomain,
+            });
+          }
+          const finalMonitoring = await recordScanForWatch(env.RESULTS, slim);
+          monitoring = monitoring || finalMonitoring;
+          if (monitoring) result.monitoring = monitoring;
         }
-        const finalMonitoring = await recordScanForWatch(env.RESULTS, slim);
-        monitoring = monitoring || finalMonitoring;
-        if (monitoring) result.monitoring = monitoring;
       } catch (e) {
         // Sharing/monitoring is best-effort; never fail a scan over it — but do
         // surface the KV error so a silent storage outage is visible.
@@ -524,7 +613,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
           'warn',
           'persist_failed',
           {
-            url,
+            url: safeLogUrl(url),
             navMs,
             patternsErrored,
             message: e && e.message ? e.message : String(e),
@@ -546,13 +635,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
     deferOps({ status: 200, tier: result.tier, navMs });
     return json(result);
   } catch (err) {
-    // Surface scan failures instead of swallowing them (no PII: url only).
+    // Surface scan failures instead of swallowing them (strip query/fragment PII, #389).
     report(
       env,
       'error',
       'scan_failed',
       {
-        url,
+        url: safeLogUrl(url),
         message: err && err.message ? err.message : String(err),
         navMs: navMs ?? Date.now() - scanStart,
         patternsErrored,
@@ -560,16 +649,24 @@ export async function onRequestPost({ request, env, waitUntil }) {
       },
       waitUntil
     );
-    // Null-safe: binding-level failures can reject with no error value, and
-    // reading .message off that threw a TypeError out of the handler (live:
-    // bare Cloudflare edge 502 instead of this JSON contract). Non-null
-    // rejections without .message (strings, plain objects) keep their
-    // stringified detail; only null/undefined fall back to generic.
     const message =
       err && err.message ? err.message : err == null ? 'Scan failed (browser error)' : String(err);
-    // Browser-capacity failures are transient overload, not a bad scan: say
-    // so with a retryable 503 instead of leaking a raw binding error as 502.
-    if (/session|browser.*(limit|capacity|busy)|too many|429|concurrent/i.test(message)) {
+    // Distinguish daily browser quota exhaustion, transient concurrency limits,
+    // and CDP session disconnects instead of lumping all errors into scanner_busy (#381).
+    if (/daily|quota|minutes.*(limit|exceeded)|limit.*exceeded/i.test(message)) {
+      deferOps({ status: 503 });
+      return json(
+        {
+          error:
+            'Daily hosted browser rendering quota has been reached. Retry after UTC midnight or run locally with `npx slop-detect <url>`.',
+          code: 'browser_quota_exhausted',
+          retryAfter: secondsUntilUtcMidnight(),
+          requestId,
+        },
+        503
+      );
+    }
+    if (/browser.*(limit|capacity|busy)|too many|429|concurrent/i.test(message)) {
       deferOps({ status: 503 });
       return json(
         {
@@ -581,17 +678,30 @@ export async function onRequestPost({ request, env, waitUntil }) {
         503
       );
     }
+    if (/session\s+closed|target\s+closed|protocol\s+error/i.test(message)) {
+      deferOps({ status: 502 });
+      return json(
+        {
+          error: 'The browser session disconnected during scanning. Please retry.',
+          code: 'browser_session_error',
+          requestId,
+        },
+        502
+      );
+    }
     deferOps({ status: 502 });
     return json({ error: message, requestId }, 502);
   } finally {
-    // Close the tab before releasing the session: releaseBrowser disconnects
-    // (keeps the session warm for reuse), so an unclosed page would leak into
-    // the next scan that reuses this session.
     try {
       await page?.close?.();
     } catch {
       /* already gone */
     }
-    await releaseBrowser(browser);
+    try {
+      await browserCtx?.close?.();
+    } catch {
+      /* already gone */
+    }
+    await releaseBrowser(browser, { warmReuse });
   }
 }

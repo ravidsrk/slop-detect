@@ -1,5 +1,5 @@
 // KV TTL guard (T-10 / G-14): data-layer KV writes carry the TTL from
-// docs/KV_TTL.md, and the two durable aggregate keys explicitly carry none.
+// docs/operations/KV_TTL.md, and the two durable aggregate keys explicitly carry none.
 // Route-level puts are pinned in their own suites: og:image in og-route.test.js,
 // dashlink counter in dashboard.test.js, middleware counters in middleware.test.js.
 // TTL-capturing mock below.

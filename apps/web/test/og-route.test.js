@@ -109,7 +109,7 @@ test('SCAN_DISABLED serves the static fallback without launching a browser', asy
   expect(rate.store.size).toBe(0);
 });
 
-test('SCAN_DISABLED serves the fallback even when og cache is populated', async () => {
+test('SCAN_DISABLED still serves an already-cached og PNG without launching a browser (#381)', async () => {
   const kv = makeKv({
     'r:abc123def456': JSON.stringify(slim),
     'og:abc123def456': mock.screenshotBytes,
@@ -117,8 +117,8 @@ test('SCAN_DISABLED serves the fallback even when og cache is populated', async 
   const res = await onRequestGet(
     ogCtx('abc123def456', { RESULTS: kv, BROWSER: {}, SCAN_DISABLED: '1' })
   );
-  expect(res.status).toBe(302);
-  expect(res.headers.get('Location')).toBe('https://slop-detect.com/og.png');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('Content-Type')).toBe('image/png');
   expect(mock.calls.launch).toBe(0);
   expect(mock.calls.connect).toBe(0);
   expect(mock.calls.sessions).toBe(0);

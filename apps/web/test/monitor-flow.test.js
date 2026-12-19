@@ -7,7 +7,10 @@
 
 import { test, expect, afterEach } from 'vitest';
 import { onRequestPost as watchPost } from '../functions/api/watch.ts';
-import { onRequestGet as confirmGet } from '../functions/api/watch/confirm.tsx';
+import {
+  onRequestGet as confirmGet,
+  onRequestPost as confirmPost,
+} from '../functions/api/watch/confirm.tsx';
 import { onRequestPost as sweepPost } from '../functions/api/cron/sweep.ts';
 import { recordScanForWatch, getWatch, putWatch } from '../functions/_shared.ts';
 
@@ -133,11 +136,14 @@ test('CF-04 chain: subscribe → confirm → regress → exactly-once alert → 
   expect(sent).toHaveLength(1);
   expect((await getWatch(results, 'flow.test')).verified).toBe(false);
 
-  // 2. Confirm the double-opt-in link: watch flips to verified.
+  // 2. Confirm the double-opt-in link via POST: watch flips to verified.
   const token = issuedToken(results);
   expect(token).toBeTruthy();
-  const conf = await confirmGet({
-    request: { url: `https://slop-detect.com/api/watch/confirm?token=${token}` },
+  const conf = await confirmPost({
+    request: new Request(`https://slop-detect.com/api/watch/confirm?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: 'https://slop-detect.com' },
+    }),
     env,
   });
   expect(conf.status).toBe(200);

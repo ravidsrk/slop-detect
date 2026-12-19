@@ -28,12 +28,12 @@ const slim = (over = {}) => ({
 });
 
 // ── the card is the new system, not the old dark gradient card ───────────────
-test('the card uses the new editorial faces (Newsreader serif + JetBrains Mono)', () => {
+test('the card uses the new editorial faces (Newsreader serif + JetBrains Mono) without blocking external font requests', () => {
   const html = cardHtml(slim());
   expect(html, 'serif display face').toMatch(/Newsreader/);
   expect(html, 'mono data face').toMatch(/JetBrains Mono/);
-  // and it requests them from Google Fonts via the shared brand <link>
-  expect(html).toMatch(/fonts\.googleapis\.com/);
+  // No external Google Fonts <link> so OG PNG rendering cannot stall on external fetches (#381).
+  expect(html).not.toMatch(/fonts\.googleapis\.com/);
 });
 
 test('NO gradient on the share surface (radial or linear) — flat paper only', () => {

@@ -1,19 +1,30 @@
 // Magic-link sessions for the agency dashboard (Roadmap v2 P2b).
 //
-// Indie-lean auth: no passwords, no accounts table. A watch already carries the
-// owner's email; the dashboard is simply "every watch belonging to this email."
-// Login = click a single-use emailed link → we set an HMAC-signed, HttpOnly
-// cookie. The only server-side state is the short-lived link token (KV); the
-// session itself is stateless (signed payload), so there is nothing to clean up.
-//
-// Web Crypto only (crypto.subtle) — identical behavior in Cloudflare Workers
-// and Node ≥20 tests. Requires env.SESSION_SECRET; absent ⇒ the dashboard is
-// configured-off (same safe-off pattern as email alerts).
+// Uses `__Host-sd_session` cookie prefix (Secure, Path=/, no Domain, HttpOnly,
+// SameSite=Lax) per docs/SECURITY.md, includes `iat` in the signed payload,
+// and supports KV-backed per-email revocation (`rev:<emailHash>`) on logout
+// and GDPR erasure (#382). Unsubscribe tokens bind to `emailHash(email)` rather
+// than plaintext email so no email address sits in query URLs (#389).
 
-const COOKIE_NAME = 'sd_session';
+const COOKIE_NAME = '__Host-sd_session';
+const LEGACY_COOKIE_NAME = 'sd_session';
 const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const REVOCATION_TTL_SEC = 31 * 24 * 60 * 60; // 31 days (> session TTL)
 
 const enc = new TextEncoder();
+
+async function sha256Hex(data: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', enc.encode(data));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function sessionEmailHash(email: string): Promise<string> {
+  return sha256Hex(
+    String(email || '')
+      .trim()
+      .toLowerCase()
+  );
+}
 
 async function hmacHex(data, secret) {
   const key = await crypto.subtle.importKey(
@@ -46,20 +57,34 @@ function b64urlDecode(s) {
   return decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/') + pad)));
 }
 
-// email → "payload.signature". Payload carries the email + absolute expiry.
+// email → "payload.signature". Payload carries email + issued-at (iat) + absolute expiry.
 export async function signSession(
   email,
   secret,
   { ttlMs = DEFAULT_TTL_MS, now = Date.now() } = {}
 ) {
   if (!email || !secret) return null;
-  const payload = b64urlEncode(JSON.stringify({ e: email, x: now + ttlMs }));
+  const payload = b64urlEncode(JSON.stringify({ e: email, i: now, x: now + ttlMs }));
   const sig = await hmacHex(payload, secret);
   return `${payload}.${sig}`;
 }
 
-// "payload.signature" → email, or null (bad shape / bad signature / expired).
-export async function verifySession(token, secret, { now = Date.now() } = {}) {
+export async function revokeSessionsForEmail(kv, email, now = Date.now()) {
+  if (!kv || !email) return;
+  try {
+    const h = await sessionEmailHash(email);
+    await kv.put(`rev:${h}`, String(now), { expirationTtl: REVOCATION_TTL_SEC });
+  } catch {
+    /* best-effort */
+  }
+}
+
+// "payload.signature" → email, or null (bad shape / bad signature / expired / revoked).
+export async function verifySession(
+  token,
+  secret,
+  { now = Date.now(), kv = null }: { now?: number; kv?: any } = {}
+) {
   if (!token || !secret) return null;
   const dot = token.lastIndexOf('.');
   if (dot <= 0) return null;
@@ -68,8 +93,20 @@ export async function verifySession(token, secret, { now = Date.now() } = {}) {
   const expected = await hmacHex(payload, secret);
   if (!safeEqual(sig, expected)) return null;
   try {
-    const { e, x } = JSON.parse(b64urlDecode(payload));
+    const { e, i, x } = JSON.parse(b64urlDecode(payload));
     if (typeof e !== 'string' || typeof x !== 'number' || now >= x) return null;
+    if (kv && typeof kv.get === 'function') {
+      try {
+        const revRaw = await kv.get(`rev:${await sessionEmailHash(e)}`);
+        if (revRaw) {
+          const revokedBefore = Number(revRaw);
+          const issuedAt = typeof i === 'number' ? i : 0;
+          if (Number.isFinite(revokedBefore) && issuedAt <= revokedBefore) return null;
+        }
+      } catch {
+        /* ignore transient revocation read error */
+      }
+    }
     return e;
   } catch {
     return null;
@@ -77,22 +114,19 @@ export async function verifySession(token, secret, { now = Date.now() } = {}) {
 }
 
 // ── One-click unsubscribe tokens (RFC 8058) ──────────────────────────────────
-// Stateless like sessions: "payload.signature", signed with SESSION_SECRET but
-// domain-separated ('unsub-v1' prefix in the signed input) so a session cookie
-// can never verify as an unsubscribe token and vice versa. No expiry — the
-// token dies with the watch (unsubscribing twice is a harmless no-op), which
-// is exactly the RFC's "the URL must keep working" expectation. A token binds
-// ONE (domain, email) pair, so a leaked URL can't stop anyone else's alerts.
+// Binds ONE (domain, emailHash) pair so no plaintext email sits in query URLs (#389).
+// Verifier remains backward-compatible with legacy `{ d, e }` tokens already in mail.
 const UNSUB_PREFIX = 'unsub-v1';
 
 export async function signUnsubscribe(domain, email, secret) {
   if (!domain || !email || !secret) return null;
-  const payload = b64urlEncode(JSON.stringify({ d: domain, e: email }));
+  const eh = await sessionEmailHash(email);
+  const payload = b64urlEncode(JSON.stringify({ d: domain, eh }));
   const sig = await hmacHex(`${UNSUB_PREFIX}.${payload}`, secret);
   return `${payload}.${sig}`;
 }
 
-// "payload.signature" → { domain, email }, or null (bad shape / bad signature).
+// "payload.signature" → { domain, emailHash?, email? }, or null.
 export async function verifyUnsubscribe(token, secret) {
   if (!token || !secret) return null;
   const dot = token.lastIndexOf('.');
@@ -102,12 +136,28 @@ export async function verifyUnsubscribe(token, secret) {
   const expected = await hmacHex(`${UNSUB_PREFIX}.${payload}`, secret);
   if (!safeEqual(sig, expected)) return null;
   try {
-    const { d, e } = JSON.parse(b64urlDecode(payload));
-    if (typeof d !== 'string' || typeof e !== 'string' || !d || !e) return null;
-    return { domain: d, email: e };
+    const parsed = JSON.parse(b64urlDecode(payload));
+    const d = parsed?.d;
+    if (typeof d !== 'string' || !d) return null;
+    if (typeof parsed.eh === 'string' && parsed.eh) {
+      return { domain: d, emailHash: parsed.eh };
+    }
+    if (typeof parsed.e === 'string' && parsed.e) {
+      return { domain: d, email: parsed.e, emailHash: await sessionEmailHash(parsed.e) };
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+export async function unsubscribeMatchesWatch(id, watch) {
+  if (!id || !watch || !watch.email) return false;
+  if (id.email) return String(watch.email).toLowerCase() === String(id.email).toLowerCase();
+  if (id.emailHash) {
+    return safeEqual(await sessionEmailHash(watch.email), id.emailHash);
+  }
+  return false;
 }
 
 export function unsubscribeUrl(origin, token) {
@@ -127,13 +177,15 @@ export function readSessionToken(request) {
       ? request.headers.get('Cookie') || ''
       : '';
   const m = header.match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`));
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const legacy = header.match(new RegExp(`(?:^|;\\s*)${LEGACY_COOKIE_NAME}=([^;]+)`));
+  return legacy ? legacy[1] : null;
 }
 
 // Convenience: request → logged-in email (or null).
-export async function sessionEmail(request, secret) {
+export async function sessionEmail(request, secret, kv = null) {
   const token = readSessionToken(request);
-  return token ? verifySession(token, secret) : null;
+  return token ? verifySession(token, secret, { kv }) : null;
 }
 
 // CSRF backstop for the cookie-authed /api/me/* routes (T-32). The middleware

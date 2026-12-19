@@ -333,7 +333,7 @@
   };
 
   function isScored(site) {
-    return !!site && site.scored !== false && typeof site.score === 'number';
+    return !!site && site.scored === true;
   }
 
   // A per-category vector only when the record carries its real triggered list;

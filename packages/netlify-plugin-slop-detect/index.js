@@ -25,7 +25,14 @@ export function evaluateNetlifyGate(result, inputs = {}) {
   const rawCap = inputs.failUnderScore;
   if (rawCap !== undefined && rawCap !== null && String(rawCap).trim() !== '') {
     const cap = Number(rawCap);
-    if (!Number.isNaN(cap) && effectiveScore > cap) {
+    if (!Number.isFinite(cap) || cap < 0 || cap > 100) {
+      return {
+        passed: false,
+        couldNotRun: true,
+        reason: `Invalid failUnderScore "${rawCap}" — expected a finite number between 0 and 100.`,
+      };
+    }
+    if (effectiveScore > cap) {
       return {
         passed: false,
         couldNotRun: false,
@@ -37,6 +44,14 @@ export function evaluateNetlifyGate(result, inputs = {}) {
   const failOn = String(inputs.failOn ?? 'heavy')
     .trim()
     .toLowerCase();
+  const VALID_FAIL_ON = new Set(['heavy', 'mild', 'drift', 'none']);
+  if (!VALID_FAIL_ON.has(failOn)) {
+    return {
+      passed: false,
+      couldNotRun: true,
+      reason: `Invalid failOn "${inputs.failOn}" — expected one of: heavy, mild, drift, none.`,
+    };
+  }
   if (failOn === 'drift') {
     if (!result.system?.declared) {
       return {
@@ -82,8 +97,23 @@ export function evaluateNetlifyGate(result, inputs = {}) {
   };
 }
 
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+}
+
 async function defaultScan(targetUrl, inputs = {}) {
   const apiBase = String(inputs.apiBase || 'https://slop-detect.com').replace(/\/+$/, '');
+  let parsedBase;
+  try {
+    parsedBase = new URL(apiBase);
+  } catch {
+    return { error: `Invalid apiBase URL: ${apiBase}` };
+  }
+  const apiKey = inputs.apiKey || process.env.SLOP_API_KEY || '';
+  if (apiKey && parsedBase.protocol !== 'https:' && !isLoopbackHost(parsedBase.hostname)) {
+    return { error: 'Refusing to send SLOP_API_KEY over non-HTTPS apiBase.' };
+  }
   const axes = Array.isArray(inputs.axes)
     ? inputs.axes
     : String(inputs.axes || 'design,copy')
@@ -100,12 +130,12 @@ async function defaultScan(targetUrl, inputs = {}) {
     payload.designMd = inputs.designMd === 'auto' ? true : inputs.designMd;
   }
   const headers = { 'content-type': 'application/json', accept: 'application/json' };
-  const apiKey = inputs.apiKey || process.env.SLOP_API_KEY || '';
   if (apiKey) headers['x-api-key'] = apiKey;
   const res = await fetch(`${apiBase}/api/scan`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
+    redirect: apiKey ? 'error' : 'follow',
     signal: AbortSignal.timeout(45000),
   });
   const data = await res.json().catch(() => ({}));
@@ -120,11 +150,18 @@ export async function onPostBuild({ inputs = {}, constants = {}, utils = {}, sca
     inputs.url ||
     process.env.DEPLOY_PRIME_URL ||
     process.env.DEPLOY_URL ||
-    constants.PUBLISH_DIR ||
+    (scanImpl ? constants.PUBLISH_DIR : '') ||
     '';
 
   if (!targetUrl) {
-    const msg = 'No target URL or PUBLISH_DIR available. Scan could not run.';
+    const msg =
+      'No http(s) target URL available (set inputs.url or run on a deploy with DEPLOY_PRIME_URL/DEPLOY_URL). Scan could not run.';
+    utils?.build?.failBuild?.(msg);
+    return { passed: false, reason: msg };
+  }
+
+  if (!scanImpl && !/^https?:\/\//i.test(String(targetUrl))) {
+    const msg = `Remote scan requires an http(s):// target URL (got "${targetUrl}").`;
     utils?.build?.failBuild?.(msg);
     return { passed: false, reason: msg };
   }

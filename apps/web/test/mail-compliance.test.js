@@ -13,6 +13,7 @@ import {
 import {
   signUnsubscribe,
   verifyUnsubscribe,
+  unsubscribeMatchesWatch,
   unsubscribeUrl,
   signSession,
 } from '../functions/_session.ts';
@@ -115,10 +116,16 @@ test('transactional builders accept the footer without duplicating the privacy l
 
 // ── One-click tokens ─────────────────────────────────────────────────────────
 
-test('sign/verify roundtrip binds exactly one domain+email pair', async () => {
+test('sign/verify roundtrip binds domain+emailHash without leaking plaintext email in token', async () => {
   const token = await signUnsubscribe(DOMAIN, EMAIL, SECRET);
   expect(token).toBeTruthy();
-  expect(await verifyUnsubscribe(token, SECRET)).toEqual({ domain: DOMAIN, email: EMAIL });
+  const decodedPayload = Buffer.from(token.split('.')[0], 'base64url').toString('utf8');
+  expect(decodedPayload).not.toContain(EMAIL);
+  const verified = await verifyUnsubscribe(token, SECRET);
+  expect(verified?.domain).toBe(DOMAIN);
+  expect(verified?.emailHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(await unsubscribeMatchesWatch(verified, { email: EMAIL })).toBe(true);
+  expect(await unsubscribeMatchesWatch(verified, { email: 'other@acme.example.com' })).toBe(false);
   expect(unsubscribeUrl('https://slop-detect.com', token)).toContain(
     '/api/watch/unsubscribe?token='
   );

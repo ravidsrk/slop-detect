@@ -580,7 +580,7 @@ test('oversized declared bodies skip the pre-admission peek (rejection still cou
   expect(blob.routes.scan.byStatus).toEqual({ 403: 1 });
 });
 
-test('chunked bodies with unknown length skip the pre-admission peek', async () => {
+test('chunked bodies are safely peeked under the 64 KB cap (#370)', async () => {
   const opsKv = makeOpsKv();
   let cloned = false;
   const req = {
@@ -604,7 +604,7 @@ test('chunked bodies with unknown length skip the pre-admission peek', async () 
   };
   const res = await onRequest(makeContext(req, { RESULTS: opsKv }));
   expect(res.status).toBe(403);
-  expect(cloned).toBe(false);
+  expect(cloned).toBe(true);
   await flush();
   expect(JSON.parse(opsKv.store.get(todayOpsKey())).routes.scan.req).toBe(1);
 });
@@ -627,7 +627,7 @@ test('share:false scan REJECTIONS are not bumped (peek drives the opt-out)', asy
   expect(opsKv.store.size).toBe(0);
 });
 
-test('unknown /api/* 404s are still counted under the bounded `other` bucket', async () => {
+test('unknown /api/* 404s return JSON 404 without writing KV ops counters (#389)', async () => {
   const opsKv = makeOpsKv();
   for (const path of ['/api/graphql', '/api/.env']) {
     const req = makeRequest({ method: 'GET', path });
@@ -635,8 +635,13 @@ test('unknown /api/* 404s are still counted under the bounded `other` bucket', a
     expect(res.status, path).toBe(404);
     await flush();
   }
-  const blob = JSON.parse(opsKv.store.get(todayOpsKey()));
-  expect(blob.routes.other.req).toBe(2);
-  expect(blob.routes.other.byStatus).toEqual({ 404: 2 });
-  expect(Object.keys(blob.routes)).toEqual(['other']);
+  expect(opsKv.store.size).toBe(0);
+});
+
+test('api/_middleware admits /api/opt-in, /api/llms.txt, and /api/patterns.md (#383)', async () => {
+  for (const path of ['/api/opt-in?domains=stripe.com', '/api/llms.txt', '/api/patterns.md']) {
+    const req = makeRequest({ method: 'GET', path });
+    const res = await onRequest(makeContext(req, { RESULTS: makeOpsKv() }));
+    expect(res.status, path).toBe(200);
+  }
 });
