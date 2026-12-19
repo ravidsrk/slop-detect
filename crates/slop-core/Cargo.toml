@@ -12,4 +12,3 @@ description = "Pure, zero-I/O deterministic scoring engine for slop-detect (Desi
 serde = { workspace = true }
 serde_json = { workspace = true }
 regex = { workspace = true }
-thiserror = { workspace = true }

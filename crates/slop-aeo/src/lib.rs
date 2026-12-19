@@ -8,11 +8,13 @@ use slop_core::aeo::{
 use slop_core::{AEO_SCANNER_USER_AGENT, DEFINITIONS_VERSION, SCAN_SCHEMA_VERSION};
 use std::collections::HashMap;
 use std::io::Read;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use url::Url;
 
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 5;
 
 #[derive(Debug, Error)]
 pub enum AeoError {
@@ -20,6 +22,128 @@ pub enum AeoError {
     InvalidUrl(#[from] url::ParseError),
     #[error("unsupported scheme '{0}' (AEO checks require http:// or https://)")]
     UnsupportedScheme(String),
+    #[error("disallowed target URL: {0}")]
+    BlockedUrl(String),
+}
+
+fn is_disallowed_ipv4(ip: Ipv4Addr, allow_loopback: bool) -> bool {
+    if ip.is_loopback() {
+        return !allow_loopback;
+    }
+    let o = ip.octets();
+    ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || o[0] == 0
+        // CGNAT 100.64.0.0/10
+        || (o[0] == 100 && (o[1] & 0b1100_0000) == 64)
+        // Benchmarking 198.18.0.0/15
+        || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
+        // Reserved 240.0.0.0/4
+        || o[0] >= 240
+}
+
+fn is_disallowed_ipv6(ip: Ipv6Addr, allow_loopback: bool) -> bool {
+    if ip.is_loopback() {
+        return !allow_loopback;
+    }
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_disallowed_ipv4(v4, allow_loopback);
+    }
+    let seg = ip.segments();
+    ip.is_unspecified()
+        || ip.is_multicast()
+        // ULA fc00::/7
+        || (seg[0] & 0xfe00) == 0xfc00
+        // Link-local fe80::/10
+        || (seg[0] & 0xffc0) == 0xfe80
+        // Site-local fec0::/10
+        || (seg[0] & 0xffc0) == 0xfec0
+        // Teredo 2001:0000::/32
+        || (seg[0] == 0x2001 && seg[1] == 0x0000)
+        // NAT64 well-known prefix 64:ff9b::/96
+        || (seg[0] == 0x0064 && seg[1] == 0xff9b)
+}
+
+fn is_disallowed_ip(ip: IpAddr, allow_loopback: bool) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_disallowed_ipv4(v4, allow_loopback),
+        IpAddr::V6(v6) => is_disallowed_ipv6(v6, allow_loopback),
+    }
+}
+
+pub fn validate_aeo_url(parsed: &Url, allow_loopback: bool) -> Result<(), AeoError> {
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(AeoError::UnsupportedScheme(parsed.scheme().to_string()));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(AeoError::BlockedUrl(
+            "URLs with embedded credentials are not allowed".to_string(),
+        ));
+    }
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| AeoError::BlockedUrl("missing hostname".to_string()))?;
+    let norm = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if norm.is_empty() {
+        return Err(AeoError::BlockedUrl("empty hostname".to_string()));
+    }
+    if matches!(
+        norm.as_str(),
+        "metadata.google.internal" | "metadata.goog" | "metadata"
+    ) || norm.ends_with(".local")
+        || norm.ends_with(".internal")
+        || norm.ends_with(".arpa")
+        || (norm.ends_with(".localhost") && !allow_loopback)
+    {
+        return Err(AeoError::BlockedUrl(format!(
+            "private or internal host '{}' is not allowed",
+            norm
+        )));
+    }
+    if norm == "localhost" {
+        if allow_loopback {
+            return Ok(());
+        }
+        return Err(AeoError::BlockedUrl(
+            "loopback host 'localhost' is not allowed".to_string(),
+        ));
+    }
+    if let Ok(ip) = norm.parse::<IpAddr>() {
+        if is_disallowed_ip(ip, allow_loopback) {
+            return Err(AeoError::BlockedUrl(format!(
+                "private, loopback, or reserved IP '{}' is not allowed",
+                ip
+            )));
+        }
+        return Ok(());
+    }
+    if !norm.contains('.') {
+        return Err(AeoError::BlockedUrl(format!(
+            "single-label host '{}' is not allowed",
+            norm
+        )));
+    }
+    let port = parsed.port_or_known_default().unwrap_or(80);
+    if let Ok(addrs) = (norm.as_str(), port).to_socket_addrs() {
+        for addr in addrs {
+            if is_disallowed_ip(addr.ip(), allow_loopback) {
+                return Err(AeoError::BlockedUrl(format!(
+                    "host '{}' resolved to disallowed IP {}",
+                    norm,
+                    addr.ip()
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,22 +181,94 @@ struct HttpReply {
     error: Option<String>,
 }
 
-fn fetch_capped(agent: &ureq::Agent, target: &str, accept: &str) -> HttpReply {
-    let req = agent
-        .get(target)
-        .set("User-Agent", AEO_SCANNER_USER_AGENT)
-        .set("Accept", accept);
+fn fetch_capped(
+    agent: &ureq::Agent,
+    target: &str,
+    accept: &str,
+    allow_loopback: bool,
+) -> HttpReply {
+    let mut current = match Url::parse(target) {
+        Ok(u) => u,
+        Err(e) => {
+            return HttpReply {
+                status: 0,
+                content_type: String::new(),
+                headers: HashMap::new(),
+                body: String::new(),
+                error: Some(format!("invalid URL: {}", e)),
+            };
+        }
+    };
 
-    match req.call() {
-        Ok(resp) => read_reply(resp),
-        Err(ureq::Error::Status(_code, resp)) => read_reply(resp),
-        Err(e) => HttpReply {
-            status: 0,
-            content_type: String::new(),
-            headers: HashMap::new(),
-            body: String::new(),
-            error: Some(e.to_string()),
-        },
+    for hop in 0..=MAX_REDIRECTS {
+        if let Err(e) = validate_aeo_url(&current, allow_loopback) {
+            return HttpReply {
+                status: 0,
+                content_type: String::new(),
+                headers: HashMap::new(),
+                body: String::new(),
+                error: Some(e.to_string()),
+            };
+        }
+
+        let req = agent
+            .get(current.as_str())
+            .set("User-Agent", AEO_SCANNER_USER_AGENT)
+            .set("Accept", accept);
+
+        let reply = match req.call() {
+            Ok(resp) => read_reply(resp),
+            Err(ureq::Error::Status(_code, resp)) => read_reply(resp),
+            Err(e) => {
+                return HttpReply {
+                    status: 0,
+                    content_type: String::new(),
+                    headers: HashMap::new(),
+                    body: String::new(),
+                    error: Some(e.to_string()),
+                };
+            }
+        };
+
+        if matches!(reply.status, 301 | 302 | 303 | 307 | 308) {
+            if hop == MAX_REDIRECTS {
+                return HttpReply {
+                    status: reply.status,
+                    content_type: reply.content_type,
+                    headers: reply.headers,
+                    body: String::new(),
+                    error: Some("too many redirects".to_string()),
+                };
+            }
+            let Some(loc) = reply.headers.get("location") else {
+                return reply;
+            };
+            match current.join(loc.trim()) {
+                Ok(next) => {
+                    current = next;
+                    continue;
+                }
+                Err(e) => {
+                    return HttpReply {
+                        status: reply.status,
+                        content_type: reply.content_type,
+                        headers: reply.headers,
+                        body: String::new(),
+                        error: Some(format!("invalid redirect target: {}", e)),
+                    };
+                }
+            }
+        }
+
+        return reply;
+    }
+
+    HttpReply {
+        status: 0,
+        content_type: String::new(),
+        headers: HashMap::new(),
+        body: String::new(),
+        error: Some("redirect loop".to_string()),
     }
 }
 
@@ -117,37 +313,52 @@ fn to_markdown_url(parsed: &Url) -> String {
 pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoError> {
     let started = Instant::now();
     let parsed = Url::parse(raw_url)?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(AeoError::UnsupportedScheme(parsed.scheme().to_string()));
-    }
+    let allow_loopback = std::env::var("SLOP_AEO_ALLOW_LOOPBACK").as_deref() == Ok("1");
+    validate_aeo_url(&parsed, allow_loopback)?;
 
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(timeout_secs.min(10)))
         .timeout_read(Duration::from_secs(timeout_secs))
-        .redirects(5)
+        .redirects(0)
         .build();
 
     let html_reply = fetch_capped(
         &agent,
         parsed.as_str(),
         "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        allow_loopback,
     );
 
     let mut robots_url = parsed.clone();
     robots_url.set_path("/robots.txt");
     robots_url.set_query(None);
     robots_url.set_fragment(None);
-    let robots_reply = fetch_capped(&agent, robots_url.as_str(), "text/plain,*/*");
+    let robots_reply = fetch_capped(&agent, robots_url.as_str(), "text/plain,*/*", allow_loopback);
 
     let mut llms_url = parsed.clone();
     llms_url.set_path("/llms.txt");
     llms_url.set_query(None);
     llms_url.set_fragment(None);
-    let llms_reply = fetch_capped(&agent, llms_url.as_str(), "text/markdown,text/plain,*/*");
+    let llms_reply = fetch_capped(
+        &agent,
+        llms_url.as_str(),
+        "text/markdown,text/plain,*/*",
+        allow_loopback,
+    );
 
-    let md_negotiated = fetch_capped(&agent, parsed.as_str(), "text/markdown,text/plain;q=0.9");
+    let md_negotiated = fetch_capped(
+        &agent,
+        parsed.as_str(),
+        "text/markdown,text/plain;q=0.9",
+        allow_loopback,
+    );
     let md_route_url = to_markdown_url(&parsed);
-    let md_route = fetch_capped(&agent, &md_route_url, "text/markdown,text/plain,*/*");
+    let md_route = fetch_capped(
+        &agent,
+        &md_route_url,
+        "text/markdown,text/plain,*/*",
+        allow_loopback,
+    );
 
     let reachable = html_reply.error.is_none() && (200..300).contains(&html_reply.status);
     let lower_body = html_reply.body.to_ascii_lowercase();
@@ -156,9 +367,13 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
         || lower_body.contains("just a moment...")
         || lower_body.contains("attention required! | cloudflare");
 
+    let path_and_query = match parsed.query() {
+        Some(q) => format!("{}?{}", parsed.path(), q),
+        None => parsed.path().to_string(),
+    };
     let robots = evaluate_robots_txt(
         &robots_reply.body,
-        parsed.path(),
+        &path_and_query,
         robots_reply.status,
         &robots_reply.content_type,
         robots_reply.error.is_some(),
@@ -256,9 +471,21 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
     push(
         "html.indexable",
         12,
-        if !preview.global_noindex { "pass" } else { "fail" },
-        if !preview.global_noindex { 12.0 } else { 0.0 },
-        if !preview.global_noindex {
+        if !reachable {
+            "na"
+        } else if !preview.global_noindex {
+            "pass"
+        } else {
+            "fail"
+        },
+        if reachable && !preview.global_noindex {
+            12.0
+        } else {
+            0.0
+        },
+        if !reachable {
+            "HTML not reachable — skipped".to_string()
+        } else if !preview.global_noindex {
             "No global noindex directive".to_string()
         } else {
             "Page emits global noindex/none directive".to_string()
@@ -267,26 +494,48 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
     push(
         "ai.previewControls",
         8,
-        &preview.status,
-        preview.earned_weight,
-        format!(
-            "google={} bing={} apple={}",
-            preview.google_status, preview.bing_status, preview.apple_status
-        ),
+        if !reachable { "na" } else { &preview.status },
+        if reachable { preview.earned_weight } else { 0.0 },
+        if !reachable {
+            "HTML not reachable — skipped".to_string()
+        } else {
+            format!(
+                "google={} bing={} apple={}",
+                preview.google_status, preview.bing_status, preview.apple_status
+            )
+        },
     );
     push(
         "html.serverTextCoverage",
         15,
-        if has_server_text { "pass" } else { "fail" },
+        if !reachable {
+            "na"
+        } else if has_server_text {
+            "pass"
+        } else {
+            "fail"
+        },
         if has_server_text { 15.0 } else { 0.0 },
-        format!("{} visible words in server-rendered HTML", server_word_count),
+        if !reachable {
+            "HTML not reachable — skipped".to_string()
+        } else {
+            format!("{} visible words in server-rendered HTML", server_word_count)
+        },
     );
     push(
         "md.twin",
         6,
-        if has_md_twin { "pass" } else { "fail" },
-        if has_md_twin { 6.0 } else { 0.0 },
-        if has_md_negotiated {
+        if !reachable {
+            "na"
+        } else if has_md_twin {
+            "pass"
+        } else {
+            "fail"
+        },
+        if reachable && has_md_twin { 6.0 } else { 0.0 },
+        if !reachable {
+            "HTML not reachable — skipped".to_string()
+        } else if has_md_negotiated {
             "Valid Markdown twin served via Accept: text/markdown".to_string()
         } else if has_md_route {
             format!("Valid Markdown twin served at {}", md_route_url)
@@ -297,36 +546,69 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
     push(
         "html.linkAlternate",
         3,
-        if has_link_alternate { "pass" } else { "fail" },
-        if has_link_alternate { 3.0 } else { 0.0 },
-        if has_link_alternate {
+        if !reachable {
+            "na"
+        } else if has_link_alternate {
+            "pass"
+        } else {
+            "fail"
+        },
+        if reachable && has_link_alternate {
+            3.0
+        } else {
+            0.0
+        },
+        if !reachable {
+            "HTML not reachable — skipped".to_string()
+        } else if has_link_alternate {
             "HTML/headers advertise rel=alternate text/markdown".to_string()
         } else {
             "No rel=alternate text/markdown link advertised".to_string()
         },
     );
-    push(
-        "site.llmsTxt",
-        2,
-        if llms.valid { "pass" } else { "fail" },
-        if llms.valid { 2.0 } else { 0.0 },
-        if llms.valid {
-            format!("Valid /llms.txt ({} links)", llms.link_count)
-        } else {
-            "Missing or invalid /llms.txt".to_string()
-        },
-    );
-    push(
-        "html.vary",
-        4,
-        if vary_ok { "pass" } else { "fail" },
-        if vary_ok { 4.0 } else { 0.0 },
-        if vary_ok {
-            "Vary: Accept header satisfied".to_string()
-        } else {
-            "Content-negotiated response missing Vary: Accept".to_string()
-        },
-    );
+    let llms_is_missing_or_html = llms_reply.error.is_some()
+        || matches!(llms_reply.status, 404 | 410)
+        || ((200..300).contains(&llms_reply.status)
+            && (llms_reply
+                .content_type
+                .to_ascii_lowercase()
+                .contains("text/html")
+                || llms_reply
+                    .body
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("<!doctype html")
+                || llms_reply
+                    .body
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("<html")));
+    let (llms_status, llms_earned, llms_msg) = if llms.valid {
+        ("pass", 2.0, format!("Valid /llms.txt ({} links)", llms.link_count))
+    } else if llms_is_missing_or_html {
+        ("na", 0.0, "no /llms.txt at site root (optional)".to_string())
+    } else {
+        ("fail", 0.0, "Invalid /llms.txt".to_string())
+    };
+    push("site.llmsTxt", 2, llms_status, llms_earned, llms_msg);
+    let (vary_status, vary_earned, vary_msg) = if !reachable {
+        ("na", 0.0, "HTML not reachable — skipped".to_string())
+    } else if !has_md_negotiated {
+        (
+            "na",
+            0.0,
+            "Site does not negotiate markdown — Vary: Accept not applicable".to_string(),
+        )
+    } else if vary_ok {
+        ("pass", 4.0, "Vary: Accept header satisfied".to_string())
+    } else {
+        (
+            "fail",
+            0.0,
+            "Content-negotiated response missing Vary: Accept".to_string(),
+        )
+    };
+    push("html.vary", 4, vary_status, vary_earned, vary_msg);
     push(
         "ai.manipulation",
         0,
@@ -358,7 +640,12 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
     agent_card_url.set_path("/.well-known/agent.json");
     agent_card_url.set_query(None);
     agent_card_url.set_fragment(None);
-    let agent_card_reply = fetch_capped(&agent, agent_card_url.as_str(), "application/json,*/*");
+    let agent_card_reply = fetch_capped(
+        &agent,
+        agent_card_url.as_str(),
+        "application/json,*/*",
+        allow_loopback,
+    );
     let has_agent_card = agent_card_reply.error.is_none()
         && (200..300).contains(&agent_card_reply.status)
         && agent_card_reply.body.trim_start().starts_with('{');
@@ -447,12 +734,34 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
         },
     );
 
-    let applicable: f64 = checks.iter().map(|c| c.weight as f64).sum();
-    let earned: f64 = checks.iter().map(|c| c.earned).sum();
-    let score = if applicable > 0.0 {
+    // Dynamic denominator (FIX-18): exclude 'na', 'unknown', 'info', 'review', and weight-0 checks.
+    // Cap unreachable/5xx pages in the Restricted band (<= 25) so permissive /robots.txt
+    // never promotes a dead target to Partially Eligible.
+    let applicable: f64 = checks
+        .iter()
+        .filter(|c| {
+            c.weight > 0
+                && !matches!(c.status.as_str(), "na" | "unknown" | "info" | "review")
+        })
+        .map(|c| c.weight as f64)
+        .sum();
+    let earned: f64 = checks
+        .iter()
+        .filter(|c| {
+            c.weight > 0
+                && !matches!(c.status.as_str(), "na" | "unknown" | "info" | "review")
+        })
+        .map(|c| c.earned)
+        .sum();
+    let raw_score = if applicable > 0.0 {
         ((earned / applicable) * 100.0).round().clamp(0.0, 100.0) as u32
     } else {
         0
+    };
+    let score = if reachable {
+        raw_score
+    } else {
+        raw_score.min(25)
     };
     let tier = if score >= 80 {
         "Eligible"
@@ -477,4 +786,33 @@ pub fn run_aeo_audit(raw_url: &str, timeout_secs: u64) -> Result<AeoReport, AeoE
         llms,
         server_word_count,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssrf_validator_rejects_private_metadata_and_teredo() {
+        for bad in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://127.0.0.1:8080/",
+            "http://[::1]/",
+            "http://10.0.0.1/",
+            "http://100.64.0.1/",
+            "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
+            "http://[::ffff:169.254.169.254]/",
+            "http://user:pass@example.com/",
+            "http://metadata.google.internal/",
+            "http://intranet/",
+        ] {
+            let u = Url::parse(bad).unwrap();
+            assert!(
+                validate_aeo_url(&u, false).is_err(),
+                "expected SSRF rejection for {bad}"
+            );
+        }
+        let local = Url::parse("http://127.0.0.1:3000/").unwrap();
+        assert!(validate_aeo_url(&local, true).is_ok());
+    }
 }

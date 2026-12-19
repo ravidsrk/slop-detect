@@ -17,7 +17,10 @@ use slop_core::design_md::{
     diff_design_md, extract_dtcg_tokens, generate_design_md, lint_design_md,
 };
 use slop_core::fixes::{build_avoid_list, build_fix_prompt};
-use slop_core::{DEFINITIONS_VERSION, ENGINE_VERSION};
+use slop_core::{
+    escape_github_data, escape_github_property, sanitize_scalar, DEFINITIONS_VERSION,
+    ENGINE_VERSION,
+};
 use slop_hook::run_hook_stdio;
 use slop_mcp::serve_stdio;
 use slop_static::{check_path, StaticCheckOptions};
@@ -264,7 +267,12 @@ fn run_check(
                 let level = if d.severity == "error" { "error" } else { "warning" };
                 println!(
                     "::{} file={},line={},col={},title={}::{}",
-                    level, d.file, d.line, d.col, d.rule_id, d.message
+                    level,
+                    escape_github_property(&d.file),
+                    d.line,
+                    d.col,
+                    escape_github_property(&d.rule_id),
+                    escape_github_data(&d.message)
                 );
             }
         }
@@ -330,7 +338,16 @@ fn run_scan(
     format: OutputFormat,
     fail_on: &str,
 ) -> i32 {
-    let design_md_text = design_md.and_then(|p| fs::read_to_string(p).ok());
+    let design_md_text = match design_md {
+        Some(p) => match fs::read_to_string(&p) {
+            Ok(txt) => Some(txt),
+            Err(e) => {
+                eprintln!("Failed to read DESIGN.md at {}: {}", p.display(), e);
+                return 2;
+            }
+        },
+        None => None,
+    };
     let opts = BrowserScanOptions {
         chrome_path,
         include_copy: copy,
@@ -402,12 +419,31 @@ fn run_scan(
                         .unwrap()
                     );
                 }
-                OutputFormat::Github | OutputFormat::Human => {
+                OutputFormat::Github => {
+                    let safe_url = escape_github_property(&res.url);
+                    for p in res.design.patterns.iter().filter(|p| p.triggered) {
+                        let level = if p.status == "fail" { "error" } else { "notice" };
+                        println!(
+                            "::{} title={}::{} — {} (weight {}, +{})",
+                            level,
+                            escape_github_property(&p.id),
+                            escape_github_data(&safe_url),
+                            escape_github_data(&p.label),
+                            p.weight,
+                            p.score_delta
+                        );
+                    }
+                }
+                OutputFormat::Human => {
                     println!(
                         "slop-detect scan (native CDP, {} ms): {} — {}/100 ({}, {})",
-                        res.elapsed_ms, res.url, res.score, res.tier, res.grade
+                        res.elapsed_ms,
+                        sanitize_scalar(&res.url, 300),
+                        res.score,
+                        res.tier,
+                        res.grade
                     );
-                    println!("  verdict: {}", res.verdict);
+                    println!("  verdict: {}", sanitize_scalar(&res.verdict, 300));
                     for p in res.design.patterns.iter().filter(|p| p.triggered) {
                         println!(
                             "  - [{}] {} (w={}, +{})",

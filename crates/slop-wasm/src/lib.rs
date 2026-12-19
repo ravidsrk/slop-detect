@@ -164,9 +164,12 @@ pub fn dispatch_json(op: &str, payload: &str) -> String {
 
 // ── Minimal C/WASM linear-memory ABI (zero wasm-bindgen dependency required!) ──
 
+const MAX_WASM_PAYLOAD_BYTES: usize = 2 * 1024 * 1024;
+const MAX_WASM_OP_BYTES: usize = 128;
+
 #[no_mangle]
 pub extern "C" fn slop_alloc(len: usize) -> *mut u8 {
-    if len == 0 {
+    if len == 0 || len > MAX_WASM_PAYLOAD_BYTES {
         return std::ptr::null_mut();
     }
     let Ok(layout) = std::alloc::Layout::from_size_align(len, 1) else {
@@ -181,7 +184,7 @@ pub extern "C" fn slop_alloc(len: usize) -> *mut u8 {
 /// `ptr` must be null or a pointer returned by [`slop_alloc`] with the exact same `len`.
 #[no_mangle]
 pub unsafe extern "C" fn slop_dealloc(ptr: *mut u8, len: usize) {
-    if !ptr.is_null() && len > 0 {
+    if !ptr.is_null() && len > 0 && len <= MAX_WASM_PAYLOAD_BYTES {
         if let Ok(layout) = std::alloc::Layout::from_size_align(len, 1) {
             std::alloc::dealloc(ptr, layout);
         }
@@ -190,6 +193,7 @@ pub unsafe extern "C" fn slop_dealloc(ptr: *mut u8, len: usize) {
 
 /// Call any core op from a WASM host.
 /// Returns a packed u64: high 32 bits = result ptr, low 32 bits = result len.
+/// Returns 0 on allocation failure.
 ///
 /// # Safety
 /// `op_ptr`/`op_len` and `payload_ptr`/`payload_len` must point to valid readable
@@ -201,22 +205,30 @@ pub unsafe extern "C" fn slop_call(
     payload_ptr: *const u8,
     payload_len: usize,
 ) -> u64 {
-    let op = if op_ptr.is_null() || op_len == 0 {
-        ""
+    let out = if op_len > MAX_WASM_OP_BYTES || payload_len > MAX_WASM_PAYLOAD_BYTES {
+        r#"{"error":"payload_too_large"}"#.as_bytes().to_vec()
     } else {
-        std::str::from_utf8(std::slice::from_raw_parts(op_ptr, op_len)).unwrap_or("")
+        let op = if op_ptr.is_null() || op_len == 0 {
+            ""
+        } else {
+            std::str::from_utf8(std::slice::from_raw_parts(op_ptr, op_len)).unwrap_or("")
+        };
+        let payload = if payload_ptr.is_null() || payload_len == 0 {
+            ""
+        } else {
+            std::str::from_utf8(std::slice::from_raw_parts(payload_ptr, payload_len)).unwrap_or("")
+        };
+        dispatch_json(op, payload).into_bytes()
     };
-    let payload = if payload_ptr.is_null() || payload_len == 0 {
-        ""
-    } else {
-        std::str::from_utf8(std::slice::from_raw_parts(payload_ptr, payload_len)).unwrap_or("")
-    };
-    let out = dispatch_json(op, payload).into_bytes();
     let out_len = out.len();
-    let out_ptr = slop_alloc(out_len);
-    if !out_ptr.is_null() && out_len > 0 {
-        std::ptr::copy_nonoverlapping(out.as_ptr(), out_ptr, out_len);
+    if out_len == 0 || out_len > MAX_WASM_PAYLOAD_BYTES {
+        return 0;
     }
+    let out_ptr = slop_alloc(out_len);
+    if out_ptr.is_null() {
+        return 0;
+    }
+    std::ptr::copy_nonoverlapping(out.as_ptr(), out_ptr, out_len);
     ((out_ptr as u32 as u64) << 32) | (out_len as u32 as u64)
 }
 

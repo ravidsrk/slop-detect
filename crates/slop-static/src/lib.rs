@@ -115,6 +115,8 @@ fn is_waived_line(prev_line: Option<&str>, cur_line: &str, rule_id: &str) -> boo
         || prev_line.is_some_and(|prev| directive_matches(prev, "slop-disable-next-line", rule_id))
 }
 
+const MAX_STATIC_FILE_BYTES: u64 = 512 * 1024;
+
 fn find_project_design_md(start: &Path) -> Option<PathBuf> {
     let dir = if start.is_file() {
         start.parent().unwrap_or(start)
@@ -126,13 +128,30 @@ fn find_project_design_md(start: &Path) -> Option<PathBuf> {
         let Some(d) = cur else { break };
         for name in ["DESIGN.md", "tokens.json"] {
             let candidate = d.join(name);
-            if candidate.is_file() {
-                return Some(candidate);
+            if let Ok(meta) = fs::symlink_metadata(&candidate) {
+                if !meta.file_type().is_symlink() && meta.file_type().is_file() {
+                    return Some(candidate);
+                }
             }
+        }
+        // Stop upward traversal at the git repository boundary.
+        if d.join(".git").exists() {
+            break;
         }
         cur = d.parent();
     }
     None
+}
+
+fn read_bounded_regular_file(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink()
+        || !meta.file_type().is_file()
+        || meta.len() > MAX_STATIC_FILE_BYTES
+    {
+        return None;
+    }
+    fs::read_to_string(path).ok()
 }
 
 pub fn check_file(
@@ -141,13 +160,9 @@ pub fn check_file(
     check_colors: bool,
 ) -> Vec<StaticDiagnostic> {
     let mut diags = Vec::new();
-    let Ok(content) = fs::read_to_string(path) else {
+    let Some(content) = read_bounded_regular_file(path) else {
         return diags;
     };
-    // Skip very large generated files (> 512 KB)
-    if content.len() > 512 * 1024 {
-        return diags;
-    }
 
     let file_str = path.to_string_lossy().to_string();
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -248,6 +263,40 @@ pub fn check_file(
         }
     }
 
+    // 2b. File-level check for multi-line leaked markdown when not already flagged on a single line.
+    if !matches!(ext.as_str(), "md" | "mdx")
+        && !diags.iter().any(|d| d.rule_id == "copy.leaked_markdown")
+    {
+        for finding in detect_paste_artifacts(&content, &[] as &[CopyLink]) {
+            if finding.triggered && finding.id == "leaked_markdown" {
+                let sample = finding.samples.first().cloned();
+                let line_num = sample
+                    .as_deref()
+                    .and_then(|s| content.find(s))
+                    .map(|byte_idx| content[..byte_idx].lines().count().max(1))
+                    .unwrap_or(1);
+                let prev = if line_num >= 2 {
+                    lines.get(line_num - 2).copied()
+                } else {
+                    None
+                };
+                let cur = lines.get(line_num - 1).copied().unwrap_or("");
+                if !is_waived_line(prev, cur, &finding.id) {
+                    diags.push(StaticDiagnostic {
+                        file: file_str.clone(),
+                        line: line_num,
+                        col: 1,
+                        rule_id: "copy.leaked_markdown".to_string(),
+                        axis: "copy".to_string(),
+                        severity: "warning".to_string(),
+                        message: finding.label,
+                        snippet: sample,
+                    });
+                }
+            }
+        }
+    }
+
     diags
 }
 
@@ -261,7 +310,7 @@ pub fn check_path(target: &Path, opts: &StaticCheckOptions) -> StaticCheckReport
 
     let palette_tokens = design_md_path
         .as_ref()
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| read_bounded_regular_file(p))
         .and_then(|txt| parse_design_md(&txt))
         .map(|parsed| flatten_design_tokens(&parsed));
 
