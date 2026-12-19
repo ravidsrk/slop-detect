@@ -370,7 +370,7 @@ export function buildPageScript(opts: BuildPageScriptOptions = {}): string {
       inHero: visHelpers.inHero
     };
 
-    const signals = {};
+    const signals = Object.create(null);
     ${patternCalls}
 
     // #208: Normalize real per-pattern DOM locations (never fabricate arbitrary visible[0..4] selectors).
@@ -398,10 +398,10 @@ export function buildPageScript(opts: BuildPageScriptOptions = {}): string {
       sig.locations = locs.slice(0, 5);
     }
 
-    const craftSignals = {};
+    const craftSignals = Object.create(null);
     ${craftCalls}
 
-    const experimentalSignals = {};
+    const experimentalSignals = Object.create(null);
     ${experimentalCalls}
 
     const extractInlineWaivers = ${extractInlineWaivers.toString()};

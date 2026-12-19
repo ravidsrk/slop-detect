@@ -16,7 +16,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     }
   } catch (e) {
     _ctx = null;
-  }
+  };
   const NAMED_COLORS = {
     black: [0, 0, 0, 1],
     white: [255, 255, 255, 1],
@@ -194,7 +194,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (!STRICT_NUM_RE.test(raw)) return null;
       const n2 = parseFloat(raw);
       return Number.isNaN(n2) ? null : clamp01(n2 / 100);
-    }
+    };
     if (!STRICT_NUM_RE.test(t)) return null;
     const n = parseFloat(t);
     return Number.isNaN(n) ? null : clamp01(n);
@@ -208,7 +208,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (!STRICT_NUM_RE.test(raw)) return null;
       const n2 = parseFloat(raw);
       return Number.isNaN(n2) ? null : n2 / 100 * pctScale;
-    }
+    };
     if (!STRICT_NUM_RE.test(t)) return null;
     const n = parseFloat(t);
     return Number.isNaN(n) ? null : n;
@@ -221,7 +221,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       mainPart = body.slice(0, slashIdx).trim();
       alphaPart = body.slice(slashIdx + 1).trim();
       if (!alphaPart || findTopLevelChar(alphaPart, "/") !== -1) return null;
-    }
+    };
     const hasComma = findTopLevelChar(mainPart, ",") !== -1;
     let tokens;
     if (hasComma) {
@@ -232,7 +232,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       }
     } else {
       tokens = mainPart.trim().split(/\\s+/).filter(Boolean);
-    }
+    };
     return { channels: tokens, alpha: alphaPart };
   }
   function findTopLevelChar(s, ch) {
@@ -242,7 +242,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (c === "(") depth++;
       else if (c === ")") depth = Math.max(0, depth - 1);
       else if (c === ch && depth === 0) return i;
-    }
+    };
     return -1;
   }
   function splitTopLevel(s, sep) {
@@ -257,7 +257,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         out.push(s.slice(start, i));
         start = i + 1;
       }
-    }
+    };
     out.push(s.slice(start));
     return out;
   }
@@ -278,7 +278,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (w + bl >= 1) {
       const grey = w / (w + bl);
       return [grey, grey, grey];
-    }
+    };
     const [r, g, b] = hslToRgb01(h, 1, 0.5);
     const f = 1 - w - bl;
     return [r * f + w, g * f + w, b * f + w];
@@ -309,24 +309,24 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     const lb = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
     return [lr, lg, lb];
   }
-  function parseColorRaw2(str) {
-    if (!str) return null;
+  function parseColorRaw2(str, depth = 0) {
+    if (!str || depth > 8) return null;
     if (typeof str === "object" && typeof str.r === "number") {
       if (str.oklab && str.oklch) return str;
       return buildFromSrgb(str.r, str.g, str.b, str.a ?? 1);
-    }
+    };
     const s = String(str).trim();
-    if (!s || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
+    if (!s || s.length > 1024 || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
       return null;
-    }
+    };
     const lower = s.toLowerCase();
     if (lower === "transparent") {
       return { r: 0, g: 0, b: 0, a: 0, oklab: { L: 0, a: 0, b: 0 }, oklch: { L: 0, C: 0, h: 0 } };
-    }
+    };
     if (NAMED_COLORS[lower]) {
       const [r, g, b, a] = NAMED_COLORS[lower];
       return buildFromSrgb(r, g, b, a);
-    }
+    };
     const hex = s.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
     if (hex) {
       const h = hex[1];
@@ -336,26 +336,26 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const b2 = parseInt(h[2] + h[2], 16);
         const a2 = h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1;
         return buildFromSrgb(r2, g2, b2, a2);
-      }
+      };
       const r = parseInt(h.slice(0, 2), 16);
       const g = parseInt(h.slice(2, 4), 16);
       const b = parseInt(h.slice(4, 6), 16);
       const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
       return buildFromSrgb(r, g, b, a);
-    }
+    };
     const fnMatch = s.match(/^([a-zA-Z][a-zA-Z0-9-]*)\\(([\\s\\S]*)\\)$/);
     if (fnMatch) {
       const fn = fnMatch[1].toLowerCase();
       const body = fnMatch[2].trim();
-      let depth = 0;
+      let parenDepth = 0;
       for (let i = 0; i < body.length; i++) {
-        if (body[i] === "(") depth++;
+        if (body[i] === "(") parenDepth++;
         else if (body[i] === ")") {
-          depth--;
-          if (depth < 0) return null;
+          parenDepth--;
+          if (parenDepth < 0) return null;
         }
-      }
-      if (depth !== 0) return null;
+      };
+      if (parenDepth !== 0) return null;
       if (fn === "rgb" || fn === "rgba") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -365,7 +365,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const a = parseAlpha(parsed.alpha);
         if (r === null || g === null || b === null || a === null) return null;
         return buildFromSrgb(r, g, b, a);
-      }
+      };
       if (fn === "hsl" || fn === "hsla") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -376,7 +376,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (h === null || sRaw === null || lRaw === null || a === null) return null;
         const [r01, g01, b01] = hslToRgb01(h, clamp01(sRaw / 100), clamp01(lRaw / 100));
         return buildFromSrgb(r01 * 255, g01 * 255, b01 * 255, a);
-      }
+      };
       if (fn === "hwb") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -388,7 +388,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (h === null || wRaw === null || blRaw === null || a === null) return null;
         const [r01, g01, b01] = hwbToRgb01(h, Math.max(0, wRaw / 100), Math.max(0, blRaw / 100));
         return buildFromSrgb(r01 * 255, g01 * 255, b01 * 255, a);
-      }
+      };
       if (fn === "oklab") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -399,7 +399,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const alpha = parseAlpha(parsed.alpha);
         if (L === null || aCh === null || bCh === null || alpha === null) return null;
         return buildFromOklab(clamp01(L), aCh, bCh, alpha);
-      }
+      };
       if (fn === "oklch") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -413,7 +413,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const clampedC = Math.max(0, C);
         const lab = oklchToOklab(clampedL, clampedC, h);
         return buildFromOklab(lab.L, lab.a, lab.b, alpha, { L: clampedL, C: clampedC, h });
-      }
+      };
       if (fn === "lab") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -426,7 +426,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const [lr, lg, lb] = cieLabToLinearSrgb(Math.max(0, L), aCh, bCh);
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "lch") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -442,7 +442,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const [lr, lg, lb] = cieLabToLinearSrgb(Math.max(0, L), aCh, bCh);
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "color") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -506,10 +506,10 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           [lr, lg, lb] = xyzD50ToLinearSrgb(c1, c2, c3);
         } else {
           return null;
-        }
+        };
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "color-mix") {
         const parts = splitTopLevel(body, ",").map((p) => p.trim());
         if (parts.length !== 3) return null;
@@ -521,19 +521,19 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const parseMixItem = (itemStr) => {
           const pctMatch = itemStr.match(/^(.*?)\\s+([+-]?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s*$/);
           if (pctMatch) {
-            const col2 = parseColorRaw2(pctMatch[1].trim());
+            const col2 = parseColorRaw2(pctMatch[1].trim(), depth + 1);
             const pct = parseFloat(pctMatch[2]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
-          }
+          };
           const leadPct = itemStr.match(/^\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s+(.*)$/);
           if (leadPct) {
-            const col2 = parseColorRaw2(leadPct[2].trim());
+            const col2 = parseColorRaw2(leadPct[2].trim(), depth + 1);
             const pct = parseFloat(leadPct[1]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
-          }
-          const col = parseColorRaw2(itemStr.trim());
+          };
+          const col = parseColorRaw2(itemStr.trim(), depth + 1);
           if (!col) return null;
           return { col, pct: null };
         };
@@ -549,7 +549,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           p1 = 1 - p2;
         } else if (p2 === null) {
           p2 = 1 - p1;
-        }
+        };
         const sumP = p1 + p2;
         if (sumP <= 0) return null;
         const alphaMultiplier = sumP < 1 ? sumP : 1;
@@ -575,20 +575,20 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const h = ((h1 + w2 * dh) % 360 + 360) % 360;
           const lab = oklchToOklab(L2, C, h);
           return buildFromOklab(lab.L, lab.a, lab.b, outAlpha, { L: L2, C, h });
-        }
+        };
         if (mixSpace === "srgb") {
           const r = w1 * c1.r + w2 * c2.r;
           const g = w1 * c1.g + w2 * c2.g;
           const b2 = w1 * c1.b + w2 * c2.b;
           return buildFromSrgb(r, g, b2, outAlpha);
-        }
+        };
         const L = w1 * c1.oklab.L + w2 * c2.oklab.L;
         const a = w1 * c1.oklab.a + w2 * c2.oklab.a;
         const b = w1 * c1.oklab.b + w2 * c2.oklab.b;
         return buildFromOklab(L, a, b, outAlpha);
-      }
+      };
       return null;
-    }
+    };
     if (_ctx && /^[a-zA-Z]+$/.test(s)) {
       try {
         _ctx.clearRect(0, 0, 1, 1);
@@ -602,7 +602,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       } catch (e) {
         return null;
       }
-    }
+    };
     return null;
   }
   function parseColor2(str) {
@@ -644,7 +644,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           i += m[0].length;
           continue;
         }
-      }
+      };
       const idMatch = s.slice(i).match(/^([a-zA-Z][a-zA-Z0-9-]*)\\(/);
       if (idMatch) {
         const fnName = idMatch[1];
@@ -660,27 +660,27 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               break;
             }
           }
-        }
+        };
         if (endIdx !== -1 && fnNames.test(fnName)) {
           results.push(s.slice(i, endIdx + 1));
           i = endIdx + 1;
           continue;
-        }
+        };
         i = openIdx + 1;
         continue;
-      }
+      };
       const wordMatch = s.slice(i).match(/^([a-zA-Z]+)(?![a-zA-Z0-9(-])/);
       if (wordMatch) {
         const w = wordMatch[1].toLowerCase();
         const prevCh = i > 0 ? s[i - 1] : " ";
         if (!/[a-zA-Z0-9_-]/.test(prevCh) && (w === "transparent" || Object.prototype.hasOwnProperty.call(NAMED_COLORS, w))) {
           results.push(wordMatch[1]);
-        }
+        };
         i += wordMatch[1].length;
         continue;
-      }
+      };
       i++;
-    }
+    };
     return results;
   }
   function extractGradientStops2(bgImage) {
@@ -694,7 +694,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       } else {
         stops.push({ raw, color: col.a > 0 ? col : null, unknown: false });
       }
-    }
+    };
     const varRe = /\\bvar\\(/gi;
     let vm;
     while ((vm = varRe.exec(bgImage)) !== null) {
@@ -710,10 +710,10 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             break;
           }
         }
-      }
+      };
       const cand = end !== -1 ? bgImage.slice(start, end + 1) : bgImage.slice(start);
       stops.push({ raw: cand, color: null, unknown: true });
-    }
+    };
     return stops;
   }
   function rgbToHsl2(c) {
@@ -735,9 +735,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         case b:
           h = (r - g) / d + 4;
           break;
-      }
+      };
       h /= 6;
-    }
+    };
     return { h: h * 360, s, l, a: c.a };
   }
   function isPurple2(c) {
@@ -806,31 +806,31 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (bg && bg.a >= 0.99) {
         base = bg;
         break;
-      }
+      };
       if (bg && bg.a > 0) {
         layers.push(bg);
-      }
+      };
       const img = cs.backgroundImage || "";
       if (img && img !== "none" && /gradient|url\\(/.test(img)) {
         if (/url\\(/i.test(img)) {
           base = { ...buildFromSrgb(255, 255, 255, 1), _approx: true, _image: true };
           break;
-        }
+        };
         const stops = extractGradientStops2(img);
         const solidStop = stops.find((st) => !st.unknown && st.color && st.color.a >= 0.5);
         if (solidStop) {
           if (solidStop.color.a >= 0.99) {
             base = solidStop.color;
             break;
-          }
+          };
           layers.push(solidStop.color);
         } else {
           base = { ...buildFromSrgb(255, 255, 255, 1), _approx: true };
           break;
         }
-      }
+      };
       node = node.parentElement;
-    }
+    };
     let out = base || buildFromSrgb(255, 255, 255, 1);
     const metaApprox = out._approx;
     const metaImage = out._image;
@@ -841,7 +841,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       const g = fg.g * a + out.g * (1 - a);
       const b = fg.b * a + out.b * (1 - a);
       out = buildFromSrgb(r, g, b, 1);
-    }
+    };
     if (metaApprox) out._approx = true;
     if (metaImage) out._image = true;
     return out;
@@ -883,7 +883,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     const all = root.querySelectorAll("*");
     for (let i = 0; i < all.length && out.length < max; i++) {
       if (isVisible(all[i])) out.push(all[i]);
-    }
+    };
     return out;
   }
   function inViewport(el) {
@@ -940,7 +940,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     }
   } catch {
     return "";
-  }
+  };
   const systemFallbacks = /* @__PURE__ */ new Set([
     "system-ui",
     "-apple-system",
@@ -976,7 +976,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     );
     if (loadedMatch) return candidate;
     if (systemFallbacks.has(candidate)) return candidate;
-  }
+  };
   return "";
 }
     const SLOP_FONT_PREFIXES = ["inter","geist","space grotesk","space-grotesk","instrument serif","instrument-serif","general sans","general-sans","satoshi","plus jakarta sans","plus-jakarta","plus jakarta","manrope","dm sans","dm-sans","cal sans","cal-sans","switzer","clash display","clash-display"];
@@ -1061,7 +1061,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       inHero: visHelpers.inHero
     };
 
-    const signals = {};
+    const signals = Object.create(null);
 
     try {
       signals["slop_fonts"] = ((ctx) => {
@@ -1103,6 +1103,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       const isInterOrGeist = (r) => matchesPrefix(r, ["inter", "geist"]);
       let slopCount = 0, primaryCount = 0, secondaryCount = 0, interOrGeistCount = 0, total = 0, accentSerifWords = 0;
       const seen = /* @__PURE__ */ new Set();
+      const slopFamiliesSet = /* @__PURE__ */ new Set();
       const locs = [];
       for (const el of visible) {
         if (!el.textContent || !el.textContent.trim()) continue;
@@ -1117,29 +1118,33 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         );
         if (slop) {
           slopCount++;
+          if (resolved && slopFamiliesSet.size < 10) slopFamiliesSet.add(resolved);
           if (typeof addLoc === "function") addLoc(locs, el);
           if (isPrimary(fam)) primaryCount++;
           else if (isSecondary(fam)) secondaryCount++;
           if (isInterOrGeist(resolved)) {
             interOrGeistCount++;
           }
-        }
+        };
         if (isAccentSerif2(fam) && /italic|oblique/.test(cs.fontStyle)) {
           accentSerifWords++;
         }
-      }
+      };
       const heroRawFam = h1 ? getComputedStyle(h1).fontFamily : "";
       const heroResolved = resolveFam(heroRawFam);
       const heroIsSlop = Boolean(
         heroResolved && (typeof resolveRenderedFont2 === "function" ? isSlopFont2(heroResolved) : isSlopFont2(heroRawFam))
       );
+      if (heroIsSlop && heroResolved && slopFamiliesSet.size < 10) {
+        slopFamiliesSet.add(heroResolved);
+      };
       if (heroIsSlop && h1 && typeof addLoc === "function") {
         const h1Locs = [];
         addLoc(h1Locs, h1);
         if (h1Locs[0]) {
           locs.unshift(h1Locs[0]);
         }
-      }
+      };
       const heroIsPrimary = isPrimary(heroRawFam);
       const heroIsSecondary = isSecondary(heroRawFam);
       const heroIsInterOrGeist = isInterOrGeist(heroResolved);
@@ -1155,6 +1160,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         heroIsSlop,
         heroFam: heroRawFam,
         resolvedHeroFam: heroResolved,
+        slopFamilies: Array.from(slopFamiliesSet),
         secondaryOnly,
         interOrGeistOnly,
         interLifecycleStatus: "decaying",
@@ -1213,7 +1219,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           matchCount++;
           if (typeof addLoc === "function") addLoc(locs, el);
         }
-      }
+      };
       const heroRawFam = h1 ? getComputedStyle(h1).fontFamily : "";
       const heroResolved = resolveFam(heroRawFam);
       const heroMatches = matchesNew(heroRawFam);
@@ -1254,9 +1260,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               gradPurp = true;
               break;
             }
-          }
+          };
           if (gradPurp) purp = true;
-        }
+        };
         if (!purp) continue;
         purpleEls++;
         const cls = (el.className || "") + "";
@@ -1269,7 +1275,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (typeof addLoc === "function") addLoc(locs, el);
           if (samples.length < 2) samples.push({ tag: el.tagName, bg: cs.backgroundColor });
         }
-      }
+      };
       return { purpleEls, filledCtas, samples, locations: locs, triggered: filledCtas >= 1 };
     })(ctx);
     } catch (e) {
@@ -1290,7 +1296,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (typeof addLoc === "function") addLoc(locs, el);
           if (el === h1) heroHasGradient = true;
         }
-      }
+      };
       if (h1 && !heroHasGradient) {
         const cs = getComputedStyle(h1);
         const clip2 = cs.webkitBackgroundClip || cs.backgroundClip;
@@ -1298,7 +1304,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           heroHasGradient = true;
           if (typeof addLoc === "function") addLoc(locs, h1);
         }
-      }
+      };
       return { count, heroHasGradient, locations: locs, triggered: count > 0 || heroHasGradient };
     })(ctx);
     } catch (e) {
@@ -1334,7 +1340,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               }
             }
           }
-        }
+        };
         if (!hasOpaqueStop) continue;
         n++;
         if (/conic-gradient/i.test(bgImg)) conic++;
@@ -1346,7 +1352,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (samples.length < 3) {
           samples.push({ tag: el.tagName, areaRatio: +(area / vpArea).toFixed(3) });
         }
-      }
+      };
       const gradientAreaRatio = Math.min(1, +(totalArea / vpArea).toFixed(3));
       const sections = sectionSet.size;
       const triggered = gradientAreaRatio >= 0.15 && sections >= 2;
@@ -1397,7 +1403,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
                 return false;
               }
             }
-          }
+          };
           return true;
         };
         const otherMax = Math.max(widths.left, widths.right, widths.bottom);
@@ -1409,7 +1415,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             sides.push(topStripe ? "top" : "left");
           }
         }
-      }
+      };
       return { stripeCards, sides, triggered: stripeCards >= 2 };
     })(ctx);
     } catch (e) {
@@ -1450,7 +1456,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
                 return false;
               }
             }
-          }
+          };
           return true;
         };
         const topStripe2px = widths.top >= 2 && widths.top < 3 && Math.max(widths.left, widths.right, widths.bottom) < widths.top - 1 && colorDiffers(colors.top, ["left", "right", "bottom"]);
@@ -1462,7 +1468,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             sides.push(topStripe2px ? "top-2px" : leftStripe2px ? "left-2px" : "bottom");
           }
         }
-      }
+      };
       return { stripeCards, sides, triggered: stripeCards >= 2 };
     })(ctx);
     } catch (e) {
@@ -1481,7 +1487,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (bg && bg.a > 0 && bg.a < 0.8) {
           glassCount++;
         }
-      }
+      };
       return { glassCount, triggered: glassCount >= 2 };
     })(ctx);
     } catch (e) {
@@ -1504,7 +1510,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             out.push(raw.slice(start, i).trim());
             start = i + 1;
           }
-        }
+        };
         const tail = raw.slice(start).trim();
         if (tail) out.push(tail);
         return out;
@@ -1517,7 +1523,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (ch === "(") depth++;
           else if (ch === ")") depth = Math.max(0, depth - 1);
           else if (depth === 0) stripped += ch;
-        }
+        };
         const lengths = stripped.match(/(?:^|\\s)([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:px)?)(?=\\s|$)/gi) || [];
         if (lengths.length < 3) return 0;
         const blur = parseFloat(lengths[2]);
@@ -1537,20 +1543,20 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             if (isPurple2(col)) {
               matched = true;
               break;
-            }
+            };
             const max = Math.max(col.r, col.g, col.b), min = Math.min(col.r, col.g, col.b);
             if ((max - min > 60 || col.oklch && col.oklch.C >= 0.1) && col.a > 0.2) {
               matched = true;
               break;
             }
-          }
+          };
           if (matched) break;
-        }
+        };
         if (matched) {
           glowCount++;
           if (typeof addLoc === "function") addLoc(locs, el);
         }
-      }
+      };
       return { glowCount, locations: locs, triggered: glowCount >= 1 };
     })(ctx);
     } catch (e) {
@@ -1567,7 +1573,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (!centered && h1.parentElement) {
         const pcs = getComputedStyle(h1.parentElement);
         if (pcs.textAlign === "center") centered = true;
-      }
+      };
       if (!centered) {
         try {
           const parent = h1.parentElement || document.body;
@@ -1578,7 +1584,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             if (acs.zoom !== void 0 && acs.zoom !== "" && String(acs.zoom) !== "1")
               scaled = true;
             if (scaled) break;
-          }
+          };
           if (scaled)
             return {
               triggered: false,
@@ -1602,7 +1608,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             centered = true;
         } catch {
         }
-      }
+      };
       const big = fontSize >= 28;
       const slopFont = isSlopFont2(cs.fontFamily);
       const triggered = centered && big && slopFont;
@@ -1634,7 +1640,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (pillKeywords.test(txt) || /✨|🚀|⚡/.test(txt)) {
           return { triggered: true, text: txt.slice(0, 60), radius };
         }
-      }
+      };
       return { triggered: false };
     })(ctx);
     } catch (e) {
@@ -1669,56 +1675,62 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           nodeIds: [],
           triggered: false
         };
-      }
+      };
       const datePat = /^(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s+\\d{4}|\\d{4}[-/.]\\d{1,2}(?:[-/.]\\d{1,2})?|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?(?:\\s+\\d{4})?|q[1-4]\\s+\\d{4})$/i;
+      const eyebrowCandidates = [];
+      for (const el of visible) {
+        if (/^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName)) continue;
+        if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
+          continue;
+        if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
+        const txt = (el.textContent || "").trim();
+        if (!txt || txt.length < 2 || txt.length > 50) continue;
+        if (datePat.test(txt)) continue;
+        const words = txt.split(/\\s+/).filter(Boolean);
+        if (words.length === 0 || words.length > 6) continue;
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        const tracked = fs > 0 && ls / fs >= 0.06;
+        const transformCaps = cs.textTransform === "uppercase";
+        const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
+        if (!tracked && !transformCaps && !sourceCaps) continue;
+        const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
+        eyebrowCandidates.push({ el, r: el.getBoundingClientRect(), txt, mode });
+        if (eyebrowCandidates.length >= 400) break;
+      };
       const samples = [];
       const nodeIds = [];
       let matchedHeadings = 0;
-      for (const h of targetHeadings) {
+      const cappedHeadings = targetHeadings.slice(0, 80);
+      for (const h of cappedHeadings) {
         const hr = h.getBoundingClientRect();
         let foundForHeading = false;
-        for (const el of visible) {
-          if (el === h || /^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName))
-            continue;
-          if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
-            continue;
-          if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
-          const r = el.getBoundingClientRect();
+        for (const cand of eyebrowCandidates) {
+          if (cand.el === h) continue;
+          const r = cand.r;
           if (r.bottom > hr.top + 8 || r.bottom < hr.top - 48) continue;
           if (Math.abs(r.left - hr.left) > 300 && Math.abs(r.left + r.width / 2 - (hr.left + hr.width / 2)) > 200) {
             continue;
-          }
-          const txt = (el.textContent || "").trim();
-          if (!txt || txt.length < 2 || txt.length > 50) continue;
-          if (datePat.test(txt)) continue;
-          const words = txt.split(/\\s+/).filter(Boolean);
-          if (words.length === 0 || words.length > 6) continue;
-          const cs = getComputedStyle(el);
-          const fs = parseFloat(cs.fontSize) || 16;
-          if (fs > 14) continue;
-          const ls = parseFloat(cs.letterSpacing) || 0;
-          const tracked = fs > 0 && ls / fs >= 0.06;
-          const transformCaps = cs.textTransform === "uppercase";
-          const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
-          if (!tracked && !transformCaps && !sourceCaps) continue;
+          };
           foundForHeading = true;
-          const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
-          if (samples.length < 5) samples.push({ text: txt.slice(0, 35), mode });
-          const tag = el.tagName ? el.tagName.toLowerCase() : "div";
-          const nid = el.id ? "#" + el.id : \`\${tag}:\${Math.round(r.top || 0)}:\${txt.slice(0, 20)}\`;
+          if (samples.length < 5) samples.push({ text: cand.txt.slice(0, 35), mode: cand.mode });
+          const tag = cand.el.tagName ? cand.el.tagName.toLowerCase() : "div";
+          const nid = cand.el.id ? "#" + cand.el.id : \`\${tag}:\${Math.round(r.top || 0)}:\${cand.txt.slice(0, 20)}\`;
           if (!nodeIds.includes(nid)) nodeIds.push(nid);
           break;
-        }
+        };
         if (foundForHeading) matchedHeadings++;
-      }
-      const ratio = +(matchedHeadings / targetHeadings.length).toFixed(3);
+      };
+      const ratio = +(matchedHeadings / cappedHeadings.length).toFixed(3);
       return {
         eyebrowCount: matchedHeadings,
-        headingCount: targetHeadings.length,
+        headingCount: cappedHeadings.length,
         ratio,
         samples,
         nodeIds,
-        triggered: targetHeadings.length >= 1 && ratio >= 0.6
+        triggered: cappedHeadings.length >= 1 && ratio >= 0.6
       };
     })(ctx);
     } catch (e) {
@@ -1740,19 +1752,19 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           }
         } catch {
         }
-      }
+      };
       try {
         const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
         if (el) cand.push(parseColor2(getComputedStyle(el).backgroundColor));
       } catch {
-      }
+      };
       let bodyBg = null;
       for (const c of cand) {
         if (c && c.a >= 0.5) {
           bodyBg = c;
           break;
         }
-      }
+      };
       const dark = isDark2(bodyBg);
       if (!dark) return { triggered: false, bodyDark: false };
       const ps = document.querySelectorAll("p, li, span");
@@ -1765,7 +1777,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         total++;
         if (isMidGrey2(parseColor2(cs.color))) greys++;
         if (total >= 200) break;
-      }
+      };
       const ratio = total ? greys / total : 0;
       const triggered = dark && total >= 5 && ratio >= 0.3;
       const surface = bodyBg ? \`rgb(\${Math.round(bodyBg.r)}, \${Math.round(bodyBg.g)}, \${Math.round(bodyBg.b)})\` : null;
@@ -1810,10 +1822,10 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             }
           } catch {
           }
-        }
+        };
         if (!byParent.has(parent)) byParent.set(parent, []);
         byParent.get(parent).push({ el, width: r.width });
-      }
+      };
       let maxGroup = 0;
       for (const siblings of byParent.values()) {
         const byWidth = /* @__PURE__ */ new Map();
@@ -1821,9 +1833,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const key = Math.round(s.width / 20);
           if (!byWidth.has(key)) byWidth.set(key, []);
           byWidth.get(key).push(s.el);
-        }
+        };
         for (const arr of byWidth.values()) if (arr.length > maxGroup) maxGroup = arr.length;
-      }
+      };
       return { maxGroupSize: maxGroup, boxedTiles, triggered: maxGroup >= 3 };
     })(ctx);
     } catch (e) {
@@ -1860,11 +1872,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           }
         } else {
           addToGroup("__root__", n, nid);
-        }
+        };
         if (/^(?:step|sec(?:tion)?|part|phase|0[.:])/i.test(txt)) {
           addToGroup("__prefixed__", n, nid);
         }
-      }
+      };
       let bestRun = 0;
       let bestNodeIds = [];
       for (const { numbers: set, count, nodeIds } of parents.values()) {
@@ -1876,7 +1888,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             bestNodeIds = nodeIds;
           }
         }
-      }
+      };
       return { bestRun, nodeIds: bestNodeIds, triggered: bestRun >= 3 };
     })(ctx);
     } catch (e) {
@@ -1895,16 +1907,17 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const txt = (el.textContent || "").trim();
         if (txt.length > 12 || !statPat.test(txt)) continue;
         candidates.push({ el, top: el.getBoundingClientRect().top, txt });
-      }
+      };
       candidates.sort((a, b) => a.top - b.top);
       let bestCluster = 0;
+      let right = 0;
       for (let i = 0; i < candidates.length; i++) {
-        let n = 1;
-        for (let j = i + 1; j < candidates.length; j++) {
-          if (Math.abs(candidates[j].top - candidates[i].top) < 80) n++;
-        }
+        while (right < candidates.length && candidates[right].top - candidates[i].top < 80) {
+          right++;
+        };
+        const n = right - i;
         if (n > bestCluster) bestCluster = n;
-      }
+      };
       return { clusterSize: bestCluster, triggered: bestCluster >= 3 };
     })(ctx);
     } catch (e) {
@@ -1921,7 +1934,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const absTop = r.top + window.scrollY;
         if (absTop < pageHeight * 0.4) continue;
         count++;
-      }
+      };
       let textFaq = false;
       const h = document.querySelectorAll("h1,h2,h3");
       for (const el of h) {
@@ -1930,7 +1943,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           textFaq = true;
           break;
         }
-      }
+      };
       return {
         detailsCount: count,
         hasFaqHeading: textFaq,
@@ -1962,7 +1975,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (!hasGradient && !hasSolidColor) continue;
         if (!hasGradient && typeof el.closest === "function" && el.closest("nav, header, footer")) {
           continue;
-        }
+        };
         const txt = (el.textContent || "").trim();
         if (txt.length < 1 || txt.length > 3) continue;
         if (!/^[A-Za-z]{1,3}$/.test(txt)) continue;
@@ -1970,7 +1983,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         count++;
         if (typeof addLoc === "function") addLoc(locs, el);
         if (samples.length < 3) samples.push({ initials: txt, size: Math.round(r.width) });
-      }
+      };
       return { count, samples, locations: locs, triggered: count >= 2 };
     })(ctx);
     } catch (e) {
@@ -2002,14 +2015,14 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const spanVal = mSpan ? parseInt(mSpan[1], 10) : mLine ? Math.max(1, Math.abs(parseInt(mLine[2], 10) - parseInt(mLine[1], 10))) : 1;
           spans.add(spanVal);
           if (parseFloat(kcs.borderRadius) >= 12) rounded++;
-        }
+        };
         if (sized < 4) continue;
         const score = { children: sized, spanVariety: spans.size, rounded };
         if (rounded >= 4 && spans.size >= 2 && sized > best.children) {
           best = score;
           bestEl = el;
         }
-      }
+      };
       const locs = [];
       if (bestEl && typeof addLoc === "function") addLoc(locs, bestEl);
       return {
@@ -2048,7 +2061,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           blobs++;
         } else continue;
         if (samples.length < 3) samples.push({ blur: Math.round(blur), radius: cs.borderRadius });
-      }
+      };
       return { blobs, samples, triggered: blobs >= 2 };
     })(ctx);
     } catch (e) {
@@ -2068,13 +2081,13 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           emojiHits++;
           if (samples.length < 3) samples.push(txt.slice(0, 30));
           continue;
-        }
+        };
         const attrs = (el.getAttribute && (el.getAttribute("class") || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.getAttribute("data-icon") || "") || "").toLowerCase();
         if (/sparkle|sparkles|magic-wand|wand-sparkles/.test(attrs)) {
           const near = (el.closest('button, a, label, [role="button"]') || el).textContent || "";
           svgHits += magicWord.test(near) ? 1 : 0.5;
         }
-      }
+      };
       const total = emojiHits + svgHits;
       return {
         emojiHits,
@@ -2115,7 +2128,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           } catch {
           }
         }
-      }
+      };
       const cream = isCream(surface);
       const hex = surface ? "#" + [surface.r, surface.g, surface.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("") : null;
       return { surface: hex, triggered: cream };
@@ -2166,9 +2179,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               apcaLc
             });
           }
-        }
+        };
         if (checked >= 400) break;
-      }
+      };
       const ratioFail = checked ? fails / checked : 0;
       const triggered = checked >= 4 && fails >= 4 && ratioFail >= 0.25;
       return {
@@ -2204,7 +2217,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             samples.push({ text: txt.slice(0, 30), em: +em.toFixed(3), px: +ls.toFixed(1) });
           }
         }
-      }
+      };
       return { count, samples, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -2258,7 +2271,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const cs = getComputedStyle(a);
           if (cs.transform !== "none" || cs.perspective !== "none") return true;
           a = a.parentElement;
-        }
+        };
         return false;
       }
       const cards = [];
@@ -2267,35 +2280,32 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (isCardLike(el)) cards.push(el);
         } catch {
         }
-      }
+      };
       const cardSet = new Set(cards);
-      let nested = 0;
-      const samples = [];
+      const hasCardAncestorSet = /* @__PURE__ */ new Set();
+      const cardsWithCardChild = /* @__PURE__ */ new Set();
       for (const el of cards) {
-        let anc = el.parentElement, hasCardAncestor = false;
+        let anc = el.parentElement;
         let guard = 0;
         while (anc && guard++ < 30) {
           if (cardSet.has(anc)) {
-            hasCardAncestor = true;
-            break;
-          }
+            hasCardAncestorSet.add(el);
+            cardsWithCardChild.add(anc);
+          };
           anc = anc.parentElement;
         }
-        if (!hasCardAncestor) continue;
-        let containsCard = false;
-        for (const other of cards) {
-          if (other !== el && el.contains(other)) {
-            containsCard = true;
-            break;
-          }
-        }
-        if (containsCard) continue;
+      };
+      let nested = 0;
+      const samples = [];
+      for (const el of cards) {
+        if (!hasCardAncestorSet.has(el)) continue;
+        if (cardsWithCardChild.has(el)) continue;
         if (inTransformedFrame(el)) continue;
         nested++;
         if (samples.length < 3) {
           samples.push((el.getAttribute("class") || el.tagName.toLowerCase()).slice(0, 40));
         }
-      }
+      };
       return { nested, samples, triggered: nested >= 3 };
     })(ctx);
     } catch (e) {
@@ -2313,7 +2323,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (txt.length < 2) continue;
         const fs = Math.round(parseFloat(getComputedStyle(el).fontSize));
         if (fs >= 8 && fs < 200) sizes.add(fs);
-      }
+      };
       const arr = [...sizes];
       if (arr.length < 3) return { distinct: arr.length, triggered: false };
       const ratio = Math.max(...arr) / Math.min(...arr);
@@ -2335,21 +2345,21 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       const title = (document.title || "").trim();
       if (title === "Create Next App") {
         hits.push('title="Create Next App"');
-      }
+      };
       const descEl = document.querySelector('meta[name="description" i]');
       const desc = descEl ? (descEl.getAttribute("content") || "").trim() : "";
       if (desc === "Lovable Generated Project" || desc === "Generated by create next app") {
         hits.push(\`meta[name=description]="\${desc}"\`);
-      }
+      };
       const ogImgEl = document.querySelector('meta[property="og:image" i]');
       const ogImg = ogImgEl ? (ogImgEl.getAttribute("content") || "").trim() : "";
       if (ogImg === "https://lovable.dev/opengraph-image-p98pqg.png") {
         hits.push('og:image="https://lovable.dev/opengraph-image-p98pqg.png"');
-      }
+      };
       const bodyTxt = document.body ? document.body.textContent || "" : "";
       if (bodyTxt.includes("To get started, edit the page.tsx file")) {
         hits.push('text="To get started, edit the page.tsx file"');
-      }
+      };
       return {
         hits,
         triggered: hits.length > 0
@@ -2383,7 +2393,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const clip2 = cCs.webkitBackgroundClip || cCs.backgroundClip;
         if (clip2 === "text" && /gradient\\(/i.test(cCs.backgroundImage || "")) {
           differedBy.push("gradientClip");
-        }
+        };
         const cColor = parseColor2(cCs.color);
         if (cColor && h1Color) {
           const de = typeof deltaEOklab2 === "function" ? deltaEOklab2(cColor, h1Color) : 0;
@@ -2391,7 +2401,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (de > 0.05 && !isPlainLink) {
             differedBy.push("color");
           }
-        }
+        };
         if (differedBy.length > 0) {
           return {
             h1Text: h1Text.slice(0, 80),
@@ -2400,7 +2410,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             triggered: true
           };
         }
-      }
+      };
       return { triggered: false };
     })(ctx);
     } catch (e) {
@@ -2428,7 +2438,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const cs = getComputedStyle(el);
         if (txt.length <= 90 && el.children.length <= 2 && !(typeof el.closest === "function" && el.closest("footer")) && /\\S\\s+[·•]\\s+\\S/.test(txt)) {
           middleDotMeta++;
-        }
+        };
         const cls = String(el.className || "");
         const isCta = /^(A|BUTTON)$/.test(tag) || /btn|button|cta/i.test(cls);
         if (isCta && txt.length <= 45) {
@@ -2443,35 +2453,41 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             const rad = parseFloat(cs.borderRadius) || 0;
             if (rad >= r.height / 2) pillCtas++;
           }
-        }
+        };
         const fs = parseFloat(cs.fontSize) || 16;
         const fam = (cs.fontFamily || "").toLowerCase();
         if (fs <= 13 && txt.length <= 60 && /monospace|mono|jetbrains|fira code|consolas|menlo|courier/.test(fam)) {
           smallMonoLabels++;
-        }
+        };
         if (txt.length <= 80 && /\\b[A-Z]{2,}\\s+[—–-]\\s+\\S/.test(txt)) {
           wordEmdashFragment++;
-        }
+        };
         if ((/^(NAV|H1|H2|H3)$/.test(tag) || /eyebrow|breadcrumb/i.test(cls) || /breadcrumb/i.test(el.getAttribute?.("aria-label") || "")) && /\\s\\/\\/\\s/.test(txt) && !/https?:\\/\\//i.test(txt)) {
           doubleSlashChrome++;
         }
-      }
-      for (const h of headings) {
+      };
+      const chromeEyebrows = [];
+      for (const el of visible) {
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        if (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06) {
+          chromeEyebrows.push({ el, bottom: el.getBoundingClientRect().bottom });
+          if (chromeEyebrows.length >= 400) break;
+        }
+      };
+      const cappedChromeHeadings = headings.slice(0, 80);
+      for (const h of cappedChromeHeadings) {
         const hr = h.getBoundingClientRect();
-        for (const el of visible) {
-          if (el === h) continue;
-          const r = el.getBoundingClientRect();
-          if (r.bottom <= hr.top + 8 && r.bottom >= hr.top - 48) {
-            const cs = getComputedStyle(el);
-            const fs = parseFloat(cs.fontSize) || 16;
-            const ls = parseFloat(cs.letterSpacing) || 0;
-            if (fs <= 14 && (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06)) {
-              trackedEyebrows++;
-              break;
-            }
+        for (const cand of chromeEyebrows) {
+          if (cand.el === h) continue;
+          if (cand.bottom <= hr.top + 8 && cand.bottom >= hr.top - 48) {
+            trackedEyebrows++;
+            break;
           }
         }
-      }
+      };
       const subSignals = {
         middle_dot_meta: middleDotMeta >= 2,
         arrow_ctas: totalCtas >= 2 && arrowCtas / totalCtas >= 0.6,
@@ -2525,7 +2541,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             shadowCounts.set(shadow, (shadowCounts.get(shadow) || 0) + 1);
           }
         }
-      }
+      };
       let dominantRadius = 0;
       let dominantCount = 0;
       let dominantSizeClasses = 0;
@@ -2535,11 +2551,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           dominantCount = info.count;
           dominantSizeClasses = info.sizeClasses.size;
         }
-      }
+      };
       let maxShadowCount = 0;
       for (const c of shadowCounts.values()) {
         if (c > maxShadowCount) maxShadowCount = c;
-      }
+      };
       const radiusShare = totalComponents > 0 ? +(dominantCount / totalComponents).toFixed(3) : 0;
       const shadowShare = totalShadowed > 0 ? +(maxShadowCount / totalShadowed).toFixed(3) : 0;
       const triggered = totalComponents >= 8 && dominantRadius >= 12 && radiusShare >= 0.8 && dominantSizeClasses >= 3 && totalShadowed >= 3 && shadowShare >= 0.7;
@@ -2583,20 +2599,20 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               hasTerracottaOrBrass = true;
             }
           }
-        }
+        };
         if (/^(BUTTON|A)$/.test(el.tagName) || /card|btn/i.test(String(el.className || ""))) {
           const rad = parseFloat(cs.borderRadius) || 0;
           if (rad > maxButtonCardRadius) maxButtonCardRadius = rad;
-        }
+        };
         if (parseFloat(cs.borderTopWidth) === 1 || parseFloat(cs.borderBottomWidth) === 1) {
           hairlineRules++;
-        }
+        };
         const fs = parseFloat(cs.fontSize) || 16;
         const ls = parseFloat(cs.letterSpacing) || 0;
         if (fs <= 14 && cs.textTransform === "uppercase" && ls > 0.5) {
           trackedLabels++;
         }
-      }
+      };
       const creamBranch = Boolean(nearCream && hasSerifH1 && hasTerracottaOrBrass);
       const broadsheetBranch = Boolean(
         hasSerifH1 && maxButtonCardRadius === 0 && hairlineRules >= 6 && trackedLabels >= 3
@@ -2630,7 +2646,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         document.querySelectorAll(
           "main > section, body > section, main > div, body > header, body > footer"
         )
-      );
+      ).slice(0, 100);
       const roles = [];
       rawSections.forEach((sec, idx) => {
         const txt = (sec.textContent || "").toLowerCase();
@@ -2659,7 +2675,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const cost = roles[i - 1] === canonical[j - 1] ? 0 : 1;
           dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
         }
-      }
+      };
       const editDistance = dp[m][n];
       const normalizedDistance = +(editDistance / Math.max(m, n, 1)).toFixed(3);
       return {
@@ -2680,12 +2696,12 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       const title = (document.title || "").toLowerCase();
       if (/\\bstatus\\b/.test(title)) {
         return { exempt: "status-title", count: 0, triggered: false };
-      }
+      };
       if (document.querySelector(
         'script[src*="statuspage.io"], script[src*="instatus"], script[src*="betteruptime"]'
       )) {
         return { exempt: "status-provider", count: 0, triggered: false };
-      }
+      };
       const badgeWords = /\\b(live|active|online|new|beta|verified|now)\\b/i;
       let count = 0;
       const samples = [];
@@ -2703,7 +2719,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           count++;
           if (samples.length < 3) samples.push(txt.slice(0, 30));
         }
-      }
+      };
       return { count, samples, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -2718,7 +2734,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       );
       if (hasCodeInHero) {
         return { exempt: "code-in-hero", triggered: false };
-      }
+      };
       const monoRe = /\\b(monospace|ui-monospace|jetbrains\\s*mono|fira\\s*code|geist\\s*mono|ibm\\s*plex\\s*mono|space\\s*mono|source\\s*code\\s*pro|sf\\s*mono|menlo|consolas|courier)\\b/i;
       const hits = [];
       for (const el of visible) {
@@ -2734,7 +2750,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             fontSize: Math.round(fs)
           });
         }
-      }
+      };
       return { hits, triggered: hits.length > 0 };
     })(ctx);
     } catch (e) {
@@ -2763,7 +2779,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (!lch || lch.C < 0.04) continue;
         chipCount++;
         hues.push(lch.h);
-      }
+      };
       const distinctHues = [];
       for (const h of hues) {
         const farEnough = distinctHues.every((dh) => {
@@ -2772,7 +2788,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           return angularDist > 30;
         });
         if (farEnough) distinctHues.push(Math.round(h));
-      }
+      };
       return {
         chipCount,
         distinctHueCount: distinctHues.length,
@@ -2807,7 +2823,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               circles++;
             }
           }
-        }
+        };
         if (circles >= 3) {
           const container = el.parentElement;
           if (container && container.querySelector('pre, code, [class*="mono"]')) {
@@ -2815,7 +2831,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             if (typeof addLoc === "function") addLoc(locs, el);
           }
         }
-      }
+      };
       return { count, locations: locs, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -2842,7 +2858,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             placeholderLogos++;
             rowPlaceholders++;
             genericItems++;
-          }
+          };
           const img = k.querySelector?.("img");
           if (img) {
             const src = img.getAttribute("src") || "";
@@ -2850,7 +2866,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           } else if (!inNavChrome && k.querySelector?.("svg") && txt.length >= 2 && txt.length <= 20) {
             genericItems++;
           }
-        }
+        };
         const uniqueSrcs = new Set(srcs);
         const hasDupImgs = srcs.length >= 4 && uniqueSrcs.size < srcs.length;
         const hasGenericLogoRow = !inNavChrome && genericItems >= 4;
@@ -2860,7 +2876,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const r = el.getBoundingClientRect();
           nodeIds.push(\`logobar:\${Math.round(r.top || 0)}\`);
         }
-      }
+      };
       return {
         placeholderLogos,
         duplicateLogoRows,
@@ -2892,7 +2908,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             if (typeof addLoc === "function") addLoc(locs, el);
           }
         }
-      }
+      };
       return { tickers, locations: locs, triggered: tickers >= 1 };
     })(ctx);
     } catch (e) {
@@ -2929,7 +2945,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const sec = el.closest("section, article, main > div") || el.parentElement;
           if (sec) sections.add(sec);
         }
-      }
+      };
       return {
         count,
         sectionCount: sections.size,
@@ -2949,7 +2965,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       for (const el of Array.from(all)) {
         const st = el.getAttribute("style") || "";
         if (varRe.test(st)) hits++;
-      }
+      };
       if (hits === 0) {
         try {
           for (const sheet of Array.from(document.styleSheets)) {
@@ -2958,7 +2974,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               rules = sheet.cssRules;
             } catch {
               continue;
-            }
+            };
             if (!rules) continue;
             for (const rule of Array.from(rules)) {
               if (varRe.test(String(rule.cssText || ""))) {
@@ -2969,7 +2985,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           }
         } catch {
         }
-      }
+      };
       return { hits, triggered: hits >= 1 };
     })(ctx);
     } catch (e) {
@@ -2990,7 +3006,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (!/transform|box-shadow|all/i.test(prop)) continue;
         const key = \`\${prop}|\${dur}|\${cs.transitionTimingFunction || ""}\`;
         tuples.set(key, (tuples.get(key) || 0) + 1);
-      }
+      };
       let maxCount = 0;
       let dominantTuple = "";
       for (const [k, c] of tuples.entries()) {
@@ -2998,7 +3014,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           maxCount = c;
           dominantTuple = k;
         }
-      }
+      };
       return {
         maxCount,
         dominantTuple,
@@ -3023,7 +3039,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           referenceMedians: { gridAdherence: 0.62, distinctTypeSizes: 8, maxRadiusPx: 50 },
           triggered: false
         };
-      }
+      };
       const sigCounts = /* @__PURE__ */ new Map();
       const paddings = [];
       for (const sec of sections) {
@@ -3035,13 +3051,13 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         sigCounts.set(sig, (sigCounts.get(sig) || 0) + 1);
         const pt = parseFloat(cs.paddingTop) || 0;
         if (pt > 0) paddings.push(pt);
-      }
+      };
       let maxSignatureCount = 0;
       let repeatedSections = 0;
       for (const c of sigCounts.values()) {
         if (c > maxSignatureCount) maxSignatureCount = c;
         if (c >= 3) repeatedSections += c;
-      }
+      };
       let paddingCV = 0;
       if (paddings.length >= 2) {
         const mean = paddings.reduce((s, v) => s + v, 0) / paddings.length;
@@ -3051,7 +3067,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           );
           paddingCV = +(sd / mean).toFixed(3);
         }
-      }
+      };
       const repeatedShare = +(repeatedSections / sections.length).toFixed(3);
       return {
         sectionCount: sections.length,
@@ -3091,7 +3107,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (!fvn.includes("tabular-nums") && !ffs.includes("tnum")) {
           missingTabularNums++;
         }
-      }
+      };
       const tables = document.querySelectorAll("table");
       for (const tbl of Array.from(tables)) {
         const firstRow = tbl.querySelector("tbody tr, tr");
@@ -3108,7 +3124,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             missingTabularNums++;
           }
         }
-      }
+      };
       return {
         missingColorSchemeDark,
         missingTabularNums,
@@ -3146,7 +3162,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       sig.locations = locs.slice(0, 5);
     }
 
-    const craftSignals = {};
+    const craftSignals = Object.create(null);
 
     try {
       craftSignals["gray_on_color"] = ((ctx) => {
@@ -3174,7 +3190,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (samples.length < 3) {
           samples.push({ text: direct.slice(0, 40), fgSpread, bgSpread });
         }
-      }
+      };
       return { count, samples, triggered: count >= 3 };
     })(ctx);
     } catch (e) {
@@ -3203,7 +3219,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             samples.push({ text: txt.slice(0, 40), em: Math.round(em * 1e3) / 1e3 });
           }
         }
-      }
+      };
       return { count, samples, triggered: count >= 2 };
     })(ctx);
     } catch (e) {
@@ -3256,7 +3272,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           reason: "mobile reflow was not measured at a phone width",
           viewportWidth: vw
         };
-      }
+      };
       const sw = document.documentElement ? document.documentElement.scrollWidth : vw;
       const bodyBg = parseColor2(getComputedStyle(document.body).backgroundColor) || {
         r: 255,
@@ -3275,9 +3291,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (cs.scrollSnapType && cs.scrollSnapType !== "none") return true;
           if (/marquee/i.test(cur.className || "") || /marquee/i.test(cs.animationName || "")) {
             return true;
-          }
+          };
           cur = cur.parentElement;
-        }
+        };
         return false;
       };
       for (const el of visible) {
@@ -3300,10 +3316,10 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const dg = Math.abs(bg.g - bodyBg.g);
           const db = Math.abs(bg.b - bodyBg.b);
           if (Math.max(dr, dg, db) <= 3) continue;
-        }
+        };
         if (rect.right > vw + 8) {
           viewportProtrusions.push((directText || el.tagName).slice(0, 40));
-        }
+        };
         const p = el.parentElement;
         if (p) {
           const pcs = getComputedStyle(p);
@@ -3313,11 +3329,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
               elementProtrusions.push((directText || el.tagName).slice(0, 40));
             }
           }
-        }
+        };
         if (directText.length > 0 && textBoxes.length < 80) {
           textBoxes.push({ el, rect, parent: el.parentElement, text: directText });
         }
-      }
+      };
       for (let i = 0; i < textBoxes.length; i++) {
         for (let j = i + 1; j < textBoxes.length; j++) {
           const a = textBoxes[i];
@@ -3335,7 +3351,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             collisions.push(\`\${a.text.slice(0, 20)} \\xD7 \${b.text.slice(0, 20)}\`);
           }
         }
-      }
+      };
       const pageOverflowPx = Math.max(0, Math.round(sw - vw));
       const pageOverflow = pageOverflowPx > 8 && viewportProtrusions.length > 0;
       const subtypes = [];
@@ -3363,7 +3379,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       const focusables = visible.filter((el) => {
         if (!/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !el.hasAttribute("tabindex")) {
           return false;
-        }
+        };
         if (el.tagName === "A" && !el.hasAttribute("href")) return false;
         if (el.disabled || el.getAttribute("tabindex") === "-1") return false;
         const r = el.getBoundingClientRect();
@@ -3371,7 +3387,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       }).slice(0, 15);
       if (focusables.length === 0) {
         return { triggered: false, probedCount: 0, missingFirst5: 0, missingRatio: 0 };
-      }
+      };
       const suppressingSelectors = [];
       const pseudoFocusRingSelectors = [];
       try {
@@ -3381,21 +3397,21 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             rules = sheet.cssRules;
           } catch {
             continue;
-          }
+          };
           if (!rules) continue;
           for (const rule of Array.from(rules)) {
             const sel = String(rule.selectorText || "");
             const cssText = String(rule.cssText || "");
             if (/:focus(?:-visible)?::(?:after|before)/i.test(sel) && /outline|box-shadow|border/i.test(cssText)) {
               pseudoFocusRingSelectors.push(sel);
-            }
+            };
             if (/:focus/.test(sel) && /outline\\s*:\\s*(?:none|0(?:px)?)\\b/i.test(cssText) && !/box-shadow|border-color|ring/i.test(cssText)) {
               suppressingSelectors.push(sel);
             }
           }
         }
       } catch {
-      }
+      };
       const matchesPseudoFocusSelector = (el, sel) => {
         const chunks = String(sel).split(",");
         for (const chunk of chunks) {
@@ -3405,7 +3421,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             if (typeof el.matches === "function" && el.matches(base)) return true;
           } catch {
           }
-        }
+        };
         return false;
       };
       let missingFirst5 = 0;
@@ -3421,7 +3437,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             }
           } catch {
           }
-        }
+        };
         const inlineOutlineNone = el.style && (el.style.outline === "none" || el.style.outline === "0" || el.style.outlineWidth === "0px");
         const inlineHasReplacement = Boolean(
           el.style && (el.style.boxShadow && el.style.boxShadow !== "none" || el.style.borderColor)
@@ -3440,7 +3456,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             focusedCs = getComputedStyle(el);
           } catch {
             focusedCs = null;
-          }
+          };
           try {
             if (previous && previous !== el && typeof previous.focus === "function") {
               previous.focus();
@@ -3449,7 +3465,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             }
           } catch {
           }
-        }
+        };
         const focusedHasRing = Boolean(
           focusedCs && (focusedCs.boxShadow && focusedCs.boxShadow !== "none" || focusedCs.outlineStyle && focusedCs.outlineStyle !== "none" && parseFloat(focusedCs.outlineWidth || "0") > 0)
         );
@@ -3485,16 +3501,16 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           'details:not([open]), [hidden], [aria-hidden="true"], [role="tabpanel"][hidden], [role="status"], [role="alert"], [role="tooltip"], [role="dialog"], [aria-live], .toast, script, style, noscript, template'
         )) {
           continue;
-        }
+        };
         const tabpanel = el.closest('[role="tabpanel"]');
         if (tabpanel && tabpanel.id) {
           const tab = document.querySelector(\`[aria-controls="\${CSS.escape(tabpanel.id)}"]\`);
           if (tab && tab.getAttribute("aria-selected") === "false") continue;
-        }
+        };
         let direct = "";
         for (const n of Array.from(el.childNodes)) {
           if (n.nodeType === 3) direct += n.nodeValue;
-        }
+        };
         const words = direct.trim().split(/\\s+/).filter(Boolean);
         if (words.length < 3) continue;
         const cs = getComputedStyle(el);
@@ -3508,7 +3524,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (op <= 0.01 || cs.visibility === "hidden") {
           stuck.push(direct.trim().slice(0, 60));
         }
-      }
+      };
       return {
         count: stuck.length,
         samples: stuck.slice(0, 5),
@@ -3535,7 +3551,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const href = el.getAttribute("href") || "";
         if (/^(?:mailto:|tel:|javascript:)/i.test(href) && !/^javascript:\\s*(?:void\\(0\\)|;)?$/i.test(href)) {
           return false;
-        }
+        };
         if (el.hasAttribute("download")) return false;
         return true;
       }).slice(0, 12);
@@ -3548,7 +3564,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           heroCtaDead: false,
           placeholderHrefs: 0
         };
-      }
+      };
       let deadCount = 0;
       let heroCtaDead = false;
       let placeholderHrefs = 0;
@@ -3564,7 +3580,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           if (inHero(el)) heroCtaDead = true;
           samples.push((el.textContent || "").trim().slice(0, 40));
         }
-      }
+      };
       const deadRatio = Math.round(deadCount / candidates.length * 100) / 100;
       const triggered = heroCtaDead || deadRatio >= 0.3;
       return {
@@ -3597,7 +3613,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (cs.animationName && cs.animationName !== "none" && cs.animationPlayState !== "paused" && (cs.animationIterationCount === "infinite" || dur > 500)) {
           activeInfinite++;
         }
-      }
+      };
       return {
         reducedMotionQueried: reducedMatches,
         activeInfinite,
@@ -3654,13 +3670,13 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         if (labelledBy) {
           const parts = labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent?.trim() || "").filter(Boolean);
           if (parts.length > 0) return parts.join(" ").toLowerCase();
-        }
+        };
         const describedBy = (el.getAttribute("aria-describedby") || "").trim();
         const baseText = (el.textContent || "").trim().toLowerCase();
         if (describedBy) {
           const desc = describedBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent?.trim() || "").filter(Boolean).join(" ").toLowerCase();
           if (desc) return \`\${baseText} \${desc}\`.trim();
-        }
+        };
         return baseText;
       };
       for (const el of visible) {
@@ -3671,9 +3687,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           const src = (el.getAttribute("src") || "").split("?")[0].split("/").pop() || "";
           if (placeholderAltNames.has(lowerAlt) || src && lowerAlt === src.toLowerCase() || /\\.(?:png|jpe?g|webp|gif|svg|avif)$/i.test(alt)) {
             badAlts.push(alt.slice(0, 40));
-          }
+          };
           continue;
-        }
+        };
         if (el.tagName === "A" || el.tagName === "BUTTON" || el.getAttribute("role") === "button") {
           const accName = getAccName(el);
           if (genericLabels.has(accName)) {
@@ -3681,7 +3697,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             genericHits.push({ name: accName, target });
           }
         }
-      }
+      };
       const distinctTargets = new Set(genericHits.map((h) => h.target)).size;
       const triggered = genericHits.length >= 3 && distinctTargets >= 2 || badAlts.length > 0;
       return {
@@ -3701,7 +3717,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         const probe = ctx.formProbe;
         if (probe.formPresent === false) {
           return { triggered: false, status: "na", requestsMade: 0 };
-        }
+        };
         const wasProbed = Boolean(probe.submittedEmpty || probe.submittedInvalid || probe.probed);
         if (!wasProbed) {
           return {
@@ -3710,7 +3726,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
             reason: "form_not_probed",
             requestsMade: 0
           };
-        }
+        };
         const hasInvalidPseudo = Boolean(probe.hasInvalidPseudo || probe.nativeInvalid);
         const hasAriaInvalid = Boolean(probe.hasAriaInvalid || probe.hasInvalidAria);
         const hasVisibleErrorText2 = Boolean(
@@ -3729,7 +3745,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           requestBlocked: Boolean(probe.requestBlocked),
           requestsMade: 0
         };
-      }
+      };
       const form = document.querySelector("form");
       if (!form) return { triggered: false, status: "na", requestsMade: 0 };
       const inputs = Array.from(
@@ -3751,7 +3767,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       if (wasProbedAttr && hasVisibleErrorText) {
         return {
           formPresent: true,
@@ -3761,7 +3777,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       if (!wasProbedAttr) {
         return {
           formPresent: true,
@@ -3770,7 +3786,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       return {
         formPresent: true,
         hasInvalidPseudo: false,
@@ -3784,7 +3800,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       craftSignals["form_no_failure_feedback"] = { triggered: false, error: e.message };
     }
 
-    const experimentalSignals = {};
+    const experimentalSignals = Object.create(null);
 
 
     const extractInlineWaivers = function extractInlineWaivers() {
@@ -3821,7 +3837,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         add(trimmed, explicitReason, sel);
       }
     }
-  }
+  };
   try {
     const walker = document.createTreeWalker(
       document,
@@ -3841,7 +3857,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       }
     }
   } catch {
-  }
+  };
   return out;
 };
     let inlineWaivers = [];
@@ -3856,7 +3872,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (typeof doc.querySelectorAll === "function") {
       const list = doc.querySelectorAll(sel);
       return list && list.length > 0 ? list[0] : null;
-    }
+    };
     return null;
   };
   const qa = (sel) => {
@@ -3876,7 +3892,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
   if (/^Framer\\b/i.test(gen)) framerMarkers.push(\`meta[name=generator]="\${gen}"\`);
   if (q("[data-framer-appear-id], [data-framer-name], [data-framer-component-type]")) {
     framerMarkers.push("data-framer-* attributes");
-  }
+  };
   if (framerMarkers.length > 0) {
     findings.push({
       builder: "framer",
@@ -3884,12 +3900,12 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Made with Framer",
       markers: framerMarkers
     });
-  }
+  };
   const webflowMarkers = [];
   if (/^Webflow$/i.test(gen)) webflowMarkers.push('meta[name=generator]="Webflow"');
   if (doc.documentElement && typeof doc.documentElement.hasAttribute === "function" && doc.documentElement.hasAttribute("data-wf-site")) {
     webflowMarkers.push("html[data-wf-site]");
-  }
+  };
   if (webflowMarkers.length > 0) {
     findings.push({
       builder: "webflow",
@@ -3897,33 +3913,33 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Made with Webflow",
       markers: webflowMarkers
     });
-  }
+  };
   const lovableMarkers = [];
   if (/^Lovable$/i.test(author)) lovableMarkers.push('meta[name=author]="Lovable"');
   if (/^@(?:Lovable|lovable_dev)$/i.test(twitterSite)) {
     lovableMarkers.push(\`meta[name="twitter:site"]="\${twitterSite}"\`);
-  }
+  };
   if (q('img[src*="/lovable-uploads/"], [style*="/lovable-uploads/"]')) {
     lovableMarkers.push("/lovable-uploads/");
-  }
+  };
   if (q('script[src*="cdn.gpteng.co/gptengineer.js"]')) {
     lovableMarkers.push("cdn.gpteng.co/gptengineer.js");
-  }
+  };
   if (typeof doc.getElementById === "function" && doc.getElementById("lovable-badge") || q("#lovable-badge")) {
     lovableMarkers.push("#lovable-badge");
-  }
+  };
   if (q('[src*="gpt-engineer-file-uploads"], [href*="gpt-engineer-file-uploads"]')) {
     lovableMarkers.push("gpt-engineer-file-uploads");
-  }
+  };
   if (typeof window !== "undefined" && window.LOV_SELECTOR_SCRIPT_VERSION) {
     lovableMarkers.push("window.LOV_SELECTOR_SCRIPT_VERSION");
-  }
+  };
   try {
     if (typeof doc.cookie === "string" && /\\blovable-preview-mode=/.test(doc.cookie)) {
       lovableMarkers.push("cookie:lovable-preview-mode");
     }
   } catch {
-  }
+  };
   if (lovableMarkers.length > 0) {
     findings.push({
       builder: "lovable",
@@ -3931,11 +3947,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Made with Lovable",
       markers: lovableMarkers
     });
-  }
+  };
   const v0Markers = [];
   if (/^v0(?:\\.app|\\.dev)?\\b/i.test(gen)) {
     v0Markers.push(\`meta[name=generator]="\${gen}"\`);
-  }
+  };
   if (v0Markers.length > 0) {
     findings.push({
       builder: "v0",
@@ -3943,7 +3959,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Made with v0",
       markers: v0Markers
     });
-  }
+  };
   const base44Markers = [];
   if (/^Base44$/i.test(appTitle))
     base44Markers.push('meta[name="apple-mobile-web-app-title"]="Base44"');
@@ -3955,14 +3971,14 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Made with Base44",
       markers: base44Markers
     });
-  }
+  };
   const kitMarkers = [];
   const slotEls = qa(
     '[data-slot="card-header"], [data-slot="card-action"], [data-slot="card-content"], [data-slot="card-footer"], [data-slot="dialog-content"], [data-slot="button"]'
   );
   if (slotEls.length >= 2) {
     kitMarkers.push(\`shadcn-v4-data-slot(\${slotEls.length})\`);
-  }
+  };
   if (doc.documentElement && typeof getComputedStyle === "function") {
     try {
       const rootCs = getComputedStyle(doc.documentElement);
@@ -3981,13 +3997,13 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           presentVars++;
           if (re.test(val)) matchedVars++;
         }
-      }
+      };
       if (presentVars >= 4 && matchedVars / presentVars >= 0.8) {
         kitMarkers.push(\`shadcn-default-vars(\${matchedVars}/\${presentVars})\`);
       }
     } catch {
     }
-  }
+  };
   const magicSigs = [
     "animate-marquee",
     "magic-card",
@@ -4001,7 +4017,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
   const matchedSigs = magicSigs.filter((sig) => q(\`[class*="\${sig}"]\`));
   if (matchedSigs.length >= 2) {
     kitMarkers.push(\`magic-aceternity(\${matchedSigs.join(",")})\`);
-  }
+  };
   if (kitMarkers.length > 0) {
     findings.push({
       builder: "shadcn-default-kit",
@@ -4009,7 +4025,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       label: "Uses default component kit (shadcn / Magic UI / Aceternity)",
       markers: kitMarkers
     });
-  }
+  };
   return findings;
 };
     let madeWith = null;
@@ -4033,7 +4049,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       attributes: [],
       testimonials: []
     };
-  }
+  };
   var SKIP_TAGS = /^(NAV|FOOTER|HEADER|SCRIPT|STYLE|NOSCRIPT|SVG|CODE|PRE|KBD|SAMP|TEXTAREA|TEMPLATE|SELECT|OPTION)$/i;
   var BLOCK_TAGS = /^(P|H1|H2|H3|H4|H5|H6|LI|DT|DD|BLOCKQUOTE|FIGCAPTION)$/i;
   var PROSE_TAGS = /^(P|LI|BLOCKQUOTE|DD)$/i;
@@ -4047,38 +4063,38 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (cur.tagName !== "SUMMARY") {
         var parentDetails = cur.parentElement && cur.parentElement.closest ? cur.parentElement.closest("details:not([open])") : null;
         if (parentDetails) return true;
-      }
+      };
       var idCls = ((cur.id || "") + " " + (cur.className || "")).toLowerCase();
       if (/\\b(?:cookie-banner|cookie-consent|consent-banner|gdpr-banner)\\b/.test(idCls))
         return true;
       var cs = getComputedStyle(cur);
       if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || parseFloat(cs.opacity || "1") <= 0.01) {
         return true;
-      }
+      };
       cur = cur.parentElement;
-    }
+    };
     return false;
   }
   function extractCleanNodeText(node, ownOnly) {
     if (!node) return "";
     if (node.nodeType === 3) {
       return (node.nodeValue || "").replace(/\\u00AD/g, "");
-    }
+    };
     if (node.nodeType !== 1) return "";
     if (SKIP_TAGS.test(node.tagName)) return "";
     if (node.hasAttribute("hidden") || node.getAttribute("aria-hidden") === "true") {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return "";
-    }
+    };
     if (node.tagName === "DETAILS" && !node.hasAttribute("open")) {
       var sum = node.querySelector("summary");
       return sum ? extractCleanNodeText(sum) : "";
-    }
+    };
     var cs = getComputedStyle(node);
     if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || parseFloat(cs.opacity || "1") <= 0.01) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return "";
-    }
+    };
     var out = "";
     var kids = node.childNodes;
     for (var i = 0; i < kids.length; i++) {
@@ -4086,12 +4102,12 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (ownOnly && kid && kid.nodeType === 1 && CANDIDATE.test(kid.tagName)) {
         if (out && !/\\s$/.test(out)) out += " ";
         continue;
-      }
+      };
       if (kid && kid.nodeType === 1 && (kid.tagName === "BR" || BLOCK_TAGS.test(kid.tagName))) {
         if (out && !/\\s$/.test(out)) out += " ";
-      }
+      };
       out += extractCleanNodeText(kid, ownOnly);
-    }
+    };
     return out;
   }
   var vh = window.innerHeight || 900;
@@ -4116,7 +4132,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       var cls = typeof cur.className === "string" ? cur.className : "";
       if (cls && CHAT_DEMO_TOKEN_RE.test(cls)) return true;
       cur = cur.parentElement;
-    }
+    };
     return false;
   }
   function contextFlags(el) {
@@ -4134,7 +4150,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (textParts.length) {
       joinedLen += 2;
       start = joinedLen;
-    }
+    };
     textParts.push(rawTxt);
     joinedLen += rawTxt.length;
     return { start, end: joinedLen };
@@ -4155,7 +4171,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         inQuote: flags.inQuote,
         inChatDemo: flags.inChatDemo
       });
-    }
+    };
     if (blocks.length < BLOCK_LIMIT) {
       var stored = rawTxt.slice(0, BLOCK_TEXT_LIMIT);
       blocks.push({
@@ -4170,16 +4186,16 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         start: span.start,
         end: span.end
       });
-    }
+    };
     if (/^(h1|h2|h3|h4|li|dt)$/.test(tag) && headings.length < 200) {
       headings.push(rawTxt.slice(0, 200));
-    }
+    };
     if (tag === "p" && paragraphs.length < 200) {
       paragraphs.push(rawTxt.slice(0, 400));
-    }
+    };
     if (PROSE_TAGS.test(tag) && wc >= 8 && !flags.inChatDemo) {
       proseWordCount += wc;
-    }
+    };
     return wc;
   }
   function walkNestedCandidates(node) {
@@ -4187,11 +4203,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (isElementHidden(node) || SKIP_TAGS.test(node.tagName)) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return;
-    }
+    };
     if (CANDIDATE.test(node.tagName)) {
       walk(node);
       return;
-    }
+    };
     var kids = node.childNodes;
     for (var i = 0; i < kids.length; i++) {
       if (kids[i] && kids[i].nodeType === 1) walkNestedCandidates(kids[i]);
@@ -4202,7 +4218,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (isElementHidden(node)) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return 0;
-    }
+    };
     if (SKIP_TAGS.test(node.tagName)) return 0;
     if (CANDIDATE.test(node.tagName)) {
       var rawTxt = extractCleanNodeText(node, true).replace(/[ \\t]+/g, " ").trim();
@@ -4210,9 +4226,9 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       var nested = node.childNodes;
       for (var n = 0; n < nested.length; n++) {
         if (nested[n] && nested[n].nodeType === 1) walkNestedCandidates(nested[n]);
-      }
+      };
       return 0;
-    }
+    };
     var flowWords = 0;
     var returned = 0;
     var buf = "";
@@ -4234,16 +4250,16 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
       if (child.nodeType === 3) {
         if (child.nodeValue) buf += child.nodeValue;
         return;
-      }
+      };
       if (child.nodeType !== 1) return;
       if (child.tagName === "BR") {
         if (buf && !/\\s$/.test(buf)) buf += " ";
         return;
-      }
+      };
       if (isElementHidden(child) || SKIP_TAGS.test(child.tagName)) {
         if ((child.textContent || "").trim()) hiddenBlocks++;
         return;
-      }
+      };
       if (INLINE.test(child.tagName)) {
         var inlineFlags = contextFlags(child);
         var parentFlags = contextFlags(node);
@@ -4251,11 +4267,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
           flushBuf();
           flowWords += walk(child, true);
           return;
-        }
+        };
         var inlineKids = child.childNodes;
         for (var ii = 0; ii < inlineKids.length; ii++) consume(inlineKids[ii]);
         return;
-      }
+      };
       takeFlow();
       walk(child, false);
     }
@@ -4268,11 +4284,11 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
   var text = textParts.join("\\n\\n");
   if (!text && !isElementHidden(root)) {
     text = extractCleanNodeText(root).trim();
-  }
+  };
   var allWords = text ? text.split(/\\s+/).filter(Boolean) : [];
   if (proseWordCount === 0 && allWords.length > 0 && blocks.length === 0) {
     proseWordCount = allWords.length;
-  }
+  };
   var links = [];
   var aEls = document.querySelectorAll("a[href]");
   for (var aIdx = 0; aIdx < aEls.length && links.length < 300; aIdx++) {
@@ -4281,7 +4297,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
     if (href) {
       links.push({ href, text: (aEl.textContent || "").trim().slice(0, 100) });
     }
-  }
+  };
   var attributes = [];
   var allEls = root.querySelectorAll("*");
   for (var eIdx = 0; eIdx < allEls.length && eIdx < 1e3 && attributes.length < 300; eIdx++) {
@@ -4296,7 +4312,7 @@ exports[`buildPageScript default (design + copy, no system axis) 1`] = `
         }
       }
     }
-  }
+  };
   var lang = document.documentElement && document.documentElement.getAttribute("lang") || "";
   return {
     text: text.slice(0, 2e5),
@@ -4355,7 +4371,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     }
   } catch (e) {
     _ctx = null;
-  }
+  };
   const NAMED_COLORS = {
     black: [0, 0, 0, 1],
     white: [255, 255, 255, 1],
@@ -4533,7 +4549,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (!STRICT_NUM_RE.test(raw)) return null;
       const n2 = parseFloat(raw);
       return Number.isNaN(n2) ? null : clamp01(n2 / 100);
-    }
+    };
     if (!STRICT_NUM_RE.test(t)) return null;
     const n = parseFloat(t);
     return Number.isNaN(n) ? null : clamp01(n);
@@ -4547,7 +4563,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (!STRICT_NUM_RE.test(raw)) return null;
       const n2 = parseFloat(raw);
       return Number.isNaN(n2) ? null : n2 / 100 * pctScale;
-    }
+    };
     if (!STRICT_NUM_RE.test(t)) return null;
     const n = parseFloat(t);
     return Number.isNaN(n) ? null : n;
@@ -4560,7 +4576,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       mainPart = body.slice(0, slashIdx).trim();
       alphaPart = body.slice(slashIdx + 1).trim();
       if (!alphaPart || findTopLevelChar(alphaPart, "/") !== -1) return null;
-    }
+    };
     const hasComma = findTopLevelChar(mainPart, ",") !== -1;
     let tokens;
     if (hasComma) {
@@ -4571,7 +4587,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       }
     } else {
       tokens = mainPart.trim().split(/\\s+/).filter(Boolean);
-    }
+    };
     return { channels: tokens, alpha: alphaPart };
   }
   function findTopLevelChar(s, ch) {
@@ -4581,7 +4597,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (c === "(") depth++;
       else if (c === ")") depth = Math.max(0, depth - 1);
       else if (c === ch && depth === 0) return i;
-    }
+    };
     return -1;
   }
   function splitTopLevel(s, sep) {
@@ -4596,7 +4612,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         out.push(s.slice(start, i));
         start = i + 1;
       }
-    }
+    };
     out.push(s.slice(start));
     return out;
   }
@@ -4617,7 +4633,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (w + bl >= 1) {
       const grey = w / (w + bl);
       return [grey, grey, grey];
-    }
+    };
     const [r, g, b] = hslToRgb01(h, 1, 0.5);
     const f = 1 - w - bl;
     return [r * f + w, g * f + w, b * f + w];
@@ -4648,24 +4664,24 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     const lb = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
     return [lr, lg, lb];
   }
-  function parseColorRaw2(str) {
-    if (!str) return null;
+  function parseColorRaw2(str, depth = 0) {
+    if (!str || depth > 8) return null;
     if (typeof str === "object" && typeof str.r === "number") {
       if (str.oklab && str.oklch) return str;
       return buildFromSrgb(str.r, str.g, str.b, str.a ?? 1);
-    }
+    };
     const s = String(str).trim();
-    if (!s || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
+    if (!s || s.length > 1024 || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
       return null;
-    }
+    };
     const lower = s.toLowerCase();
     if (lower === "transparent") {
       return { r: 0, g: 0, b: 0, a: 0, oklab: { L: 0, a: 0, b: 0 }, oklch: { L: 0, C: 0, h: 0 } };
-    }
+    };
     if (NAMED_COLORS[lower]) {
       const [r, g, b, a] = NAMED_COLORS[lower];
       return buildFromSrgb(r, g, b, a);
-    }
+    };
     const hex = s.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
     if (hex) {
       const h = hex[1];
@@ -4675,26 +4691,26 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const b2 = parseInt(h[2] + h[2], 16);
         const a2 = h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1;
         return buildFromSrgb(r2, g2, b2, a2);
-      }
+      };
       const r = parseInt(h.slice(0, 2), 16);
       const g = parseInt(h.slice(2, 4), 16);
       const b = parseInt(h.slice(4, 6), 16);
       const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
       return buildFromSrgb(r, g, b, a);
-    }
+    };
     const fnMatch = s.match(/^([a-zA-Z][a-zA-Z0-9-]*)\\(([\\s\\S]*)\\)$/);
     if (fnMatch) {
       const fn = fnMatch[1].toLowerCase();
       const body = fnMatch[2].trim();
-      let depth = 0;
+      let parenDepth = 0;
       for (let i = 0; i < body.length; i++) {
-        if (body[i] === "(") depth++;
+        if (body[i] === "(") parenDepth++;
         else if (body[i] === ")") {
-          depth--;
-          if (depth < 0) return null;
+          parenDepth--;
+          if (parenDepth < 0) return null;
         }
-      }
-      if (depth !== 0) return null;
+      };
+      if (parenDepth !== 0) return null;
       if (fn === "rgb" || fn === "rgba") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -4704,7 +4720,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const a = parseAlpha(parsed.alpha);
         if (r === null || g === null || b === null || a === null) return null;
         return buildFromSrgb(r, g, b, a);
-      }
+      };
       if (fn === "hsl" || fn === "hsla") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -4715,7 +4731,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (h === null || sRaw === null || lRaw === null || a === null) return null;
         const [r01, g01, b01] = hslToRgb01(h, clamp01(sRaw / 100), clamp01(lRaw / 100));
         return buildFromSrgb(r01 * 255, g01 * 255, b01 * 255, a);
-      }
+      };
       if (fn === "hwb") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4727,7 +4743,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (h === null || wRaw === null || blRaw === null || a === null) return null;
         const [r01, g01, b01] = hwbToRgb01(h, Math.max(0, wRaw / 100), Math.max(0, blRaw / 100));
         return buildFromSrgb(r01 * 255, g01 * 255, b01 * 255, a);
-      }
+      };
       if (fn === "oklab") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4738,7 +4754,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const alpha = parseAlpha(parsed.alpha);
         if (L === null || aCh === null || bCh === null || alpha === null) return null;
         return buildFromOklab(clamp01(L), aCh, bCh, alpha);
-      }
+      };
       if (fn === "oklch") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4752,7 +4768,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const clampedC = Math.max(0, C);
         const lab = oklchToOklab(clampedL, clampedC, h);
         return buildFromOklab(lab.L, lab.a, lab.b, alpha, { L: clampedL, C: clampedC, h });
-      }
+      };
       if (fn === "lab") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4765,7 +4781,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const [lr, lg, lb] = cieLabToLinearSrgb(Math.max(0, L), aCh, bCh);
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "lch") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4781,7 +4797,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const [lr, lg, lb] = cieLabToLinearSrgb(Math.max(0, L), aCh, bCh);
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "color") {
         if (findTopLevelChar(body, ",") !== -1) return null;
         const parsed = splitFnArgs(body);
@@ -4845,10 +4861,10 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           [lr, lg, lb] = xyzD50ToLinearSrgb(c1, c2, c3);
         } else {
           return null;
-        }
+        };
         const oklab = linearSrgbToOklab(lr, lg, lb);
         return buildFromOklab(oklab.L, oklab.a, oklab.b, alpha);
-      }
+      };
       if (fn === "color-mix") {
         const parts = splitTopLevel(body, ",").map((p) => p.trim());
         if (parts.length !== 3) return null;
@@ -4860,19 +4876,19 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const parseMixItem = (itemStr) => {
           const pctMatch = itemStr.match(/^(.*?)\\s+([+-]?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s*$/);
           if (pctMatch) {
-            const col2 = parseColorRaw2(pctMatch[1].trim());
+            const col2 = parseColorRaw2(pctMatch[1].trim(), depth + 1);
             const pct = parseFloat(pctMatch[2]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
-          }
+          };
           const leadPct = itemStr.match(/^\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s+(.*)$/);
           if (leadPct) {
-            const col2 = parseColorRaw2(leadPct[2].trim());
+            const col2 = parseColorRaw2(leadPct[2].trim(), depth + 1);
             const pct = parseFloat(leadPct[1]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
-          }
-          const col = parseColorRaw2(itemStr.trim());
+          };
+          const col = parseColorRaw2(itemStr.trim(), depth + 1);
           if (!col) return null;
           return { col, pct: null };
         };
@@ -4888,7 +4904,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           p1 = 1 - p2;
         } else if (p2 === null) {
           p2 = 1 - p1;
-        }
+        };
         const sumP = p1 + p2;
         if (sumP <= 0) return null;
         const alphaMultiplier = sumP < 1 ? sumP : 1;
@@ -4914,20 +4930,20 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const h = ((h1 + w2 * dh) % 360 + 360) % 360;
           const lab = oklchToOklab(L2, C, h);
           return buildFromOklab(lab.L, lab.a, lab.b, outAlpha, { L: L2, C, h });
-        }
+        };
         if (mixSpace === "srgb") {
           const r = w1 * c1.r + w2 * c2.r;
           const g = w1 * c1.g + w2 * c2.g;
           const b2 = w1 * c1.b + w2 * c2.b;
           return buildFromSrgb(r, g, b2, outAlpha);
-        }
+        };
         const L = w1 * c1.oklab.L + w2 * c2.oklab.L;
         const a = w1 * c1.oklab.a + w2 * c2.oklab.a;
         const b = w1 * c1.oklab.b + w2 * c2.oklab.b;
         return buildFromOklab(L, a, b, outAlpha);
-      }
+      };
       return null;
-    }
+    };
     if (_ctx && /^[a-zA-Z]+$/.test(s)) {
       try {
         _ctx.clearRect(0, 0, 1, 1);
@@ -4941,7 +4957,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       } catch (e) {
         return null;
       }
-    }
+    };
     return null;
   }
   function parseColor2(str) {
@@ -4983,7 +4999,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           i += m[0].length;
           continue;
         }
-      }
+      };
       const idMatch = s.slice(i).match(/^([a-zA-Z][a-zA-Z0-9-]*)\\(/);
       if (idMatch) {
         const fnName = idMatch[1];
@@ -4999,27 +5015,27 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               break;
             }
           }
-        }
+        };
         if (endIdx !== -1 && fnNames.test(fnName)) {
           results.push(s.slice(i, endIdx + 1));
           i = endIdx + 1;
           continue;
-        }
+        };
         i = openIdx + 1;
         continue;
-      }
+      };
       const wordMatch = s.slice(i).match(/^([a-zA-Z]+)(?![a-zA-Z0-9(-])/);
       if (wordMatch) {
         const w = wordMatch[1].toLowerCase();
         const prevCh = i > 0 ? s[i - 1] : " ";
         if (!/[a-zA-Z0-9_-]/.test(prevCh) && (w === "transparent" || Object.prototype.hasOwnProperty.call(NAMED_COLORS, w))) {
           results.push(wordMatch[1]);
-        }
+        };
         i += wordMatch[1].length;
         continue;
-      }
+      };
       i++;
-    }
+    };
     return results;
   }
   function extractGradientStops2(bgImage) {
@@ -5033,7 +5049,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       } else {
         stops.push({ raw, color: col.a > 0 ? col : null, unknown: false });
       }
-    }
+    };
     const varRe = /\\bvar\\(/gi;
     let vm;
     while ((vm = varRe.exec(bgImage)) !== null) {
@@ -5049,10 +5065,10 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             break;
           }
         }
-      }
+      };
       const cand = end !== -1 ? bgImage.slice(start, end + 1) : bgImage.slice(start);
       stops.push({ raw: cand, color: null, unknown: true });
-    }
+    };
     return stops;
   }
   function rgbToHsl2(c) {
@@ -5074,9 +5090,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         case b:
           h = (r - g) / d + 4;
           break;
-      }
+      };
       h /= 6;
-    }
+    };
     return { h: h * 360, s, l, a: c.a };
   }
   function isPurple2(c) {
@@ -5145,31 +5161,31 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (bg && bg.a >= 0.99) {
         base = bg;
         break;
-      }
+      };
       if (bg && bg.a > 0) {
         layers.push(bg);
-      }
+      };
       const img = cs.backgroundImage || "";
       if (img && img !== "none" && /gradient|url\\(/.test(img)) {
         if (/url\\(/i.test(img)) {
           base = { ...buildFromSrgb(255, 255, 255, 1), _approx: true, _image: true };
           break;
-        }
+        };
         const stops = extractGradientStops2(img);
         const solidStop = stops.find((st) => !st.unknown && st.color && st.color.a >= 0.5);
         if (solidStop) {
           if (solidStop.color.a >= 0.99) {
             base = solidStop.color;
             break;
-          }
+          };
           layers.push(solidStop.color);
         } else {
           base = { ...buildFromSrgb(255, 255, 255, 1), _approx: true };
           break;
         }
-      }
+      };
       node = node.parentElement;
-    }
+    };
     let out = base || buildFromSrgb(255, 255, 255, 1);
     const metaApprox = out._approx;
     const metaImage = out._image;
@@ -5180,7 +5196,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       const g = fg.g * a + out.g * (1 - a);
       const b = fg.b * a + out.b * (1 - a);
       out = buildFromSrgb(r, g, b, 1);
-    }
+    };
     if (metaApprox) out._approx = true;
     if (metaImage) out._image = true;
     return out;
@@ -5222,7 +5238,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     const all = root.querySelectorAll("*");
     for (let i = 0; i < all.length && out.length < max; i++) {
       if (isVisible(all[i])) out.push(all[i]);
-    }
+    };
     return out;
   }
   function inViewport(el) {
@@ -5279,7 +5295,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     }
   } catch {
     return "";
-  }
+  };
   const systemFallbacks = /* @__PURE__ */ new Set([
     "system-ui",
     "-apple-system",
@@ -5315,7 +5331,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     );
     if (loadedMatch) return candidate;
     if (systemFallbacks.has(candidate)) return candidate;
-  }
+  };
   return "";
 }
     const SLOP_FONT_PREFIXES = ["inter","geist","space grotesk","space-grotesk","instrument serif","instrument-serif","general sans","general-sans","satoshi","plus jakarta sans","plus-jakarta","plus jakarta","manrope","dm sans","dm-sans","cal sans","cal-sans","switzer","clash display","clash-display"];
@@ -5400,7 +5416,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       inHero: visHelpers.inHero
     };
 
-    const signals = {};
+    const signals = Object.create(null);
 
     try {
       signals["slop_fonts"] = ((ctx) => {
@@ -5442,6 +5458,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       const isInterOrGeist = (r) => matchesPrefix(r, ["inter", "geist"]);
       let slopCount = 0, primaryCount = 0, secondaryCount = 0, interOrGeistCount = 0, total = 0, accentSerifWords = 0;
       const seen = /* @__PURE__ */ new Set();
+      const slopFamiliesSet = /* @__PURE__ */ new Set();
       const locs = [];
       for (const el of visible) {
         if (!el.textContent || !el.textContent.trim()) continue;
@@ -5456,29 +5473,33 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         );
         if (slop) {
           slopCount++;
+          if (resolved && slopFamiliesSet.size < 10) slopFamiliesSet.add(resolved);
           if (typeof addLoc === "function") addLoc(locs, el);
           if (isPrimary(fam)) primaryCount++;
           else if (isSecondary(fam)) secondaryCount++;
           if (isInterOrGeist(resolved)) {
             interOrGeistCount++;
           }
-        }
+        };
         if (isAccentSerif2(fam) && /italic|oblique/.test(cs.fontStyle)) {
           accentSerifWords++;
         }
-      }
+      };
       const heroRawFam = h1 ? getComputedStyle(h1).fontFamily : "";
       const heroResolved = resolveFam(heroRawFam);
       const heroIsSlop = Boolean(
         heroResolved && (typeof resolveRenderedFont2 === "function" ? isSlopFont2(heroResolved) : isSlopFont2(heroRawFam))
       );
+      if (heroIsSlop && heroResolved && slopFamiliesSet.size < 10) {
+        slopFamiliesSet.add(heroResolved);
+      };
       if (heroIsSlop && h1 && typeof addLoc === "function") {
         const h1Locs = [];
         addLoc(h1Locs, h1);
         if (h1Locs[0]) {
           locs.unshift(h1Locs[0]);
         }
-      }
+      };
       const heroIsPrimary = isPrimary(heroRawFam);
       const heroIsSecondary = isSecondary(heroRawFam);
       const heroIsInterOrGeist = isInterOrGeist(heroResolved);
@@ -5494,6 +5515,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         heroIsSlop,
         heroFam: heroRawFam,
         resolvedHeroFam: heroResolved,
+        slopFamilies: Array.from(slopFamiliesSet),
         secondaryOnly,
         interOrGeistOnly,
         interLifecycleStatus: "decaying",
@@ -5552,7 +5574,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           matchCount++;
           if (typeof addLoc === "function") addLoc(locs, el);
         }
-      }
+      };
       const heroRawFam = h1 ? getComputedStyle(h1).fontFamily : "";
       const heroResolved = resolveFam(heroRawFam);
       const heroMatches = matchesNew(heroRawFam);
@@ -5593,9 +5615,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               gradPurp = true;
               break;
             }
-          }
+          };
           if (gradPurp) purp = true;
-        }
+        };
         if (!purp) continue;
         purpleEls++;
         const cls = (el.className || "") + "";
@@ -5608,7 +5630,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (typeof addLoc === "function") addLoc(locs, el);
           if (samples.length < 2) samples.push({ tag: el.tagName, bg: cs.backgroundColor });
         }
-      }
+      };
       return { purpleEls, filledCtas, samples, locations: locs, triggered: filledCtas >= 1 };
     })(ctx);
     } catch (e) {
@@ -5629,7 +5651,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (typeof addLoc === "function") addLoc(locs, el);
           if (el === h1) heroHasGradient = true;
         }
-      }
+      };
       if (h1 && !heroHasGradient) {
         const cs = getComputedStyle(h1);
         const clip2 = cs.webkitBackgroundClip || cs.backgroundClip;
@@ -5637,7 +5659,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           heroHasGradient = true;
           if (typeof addLoc === "function") addLoc(locs, h1);
         }
-      }
+      };
       return { count, heroHasGradient, locations: locs, triggered: count > 0 || heroHasGradient };
     })(ctx);
     } catch (e) {
@@ -5673,7 +5695,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               }
             }
           }
-        }
+        };
         if (!hasOpaqueStop) continue;
         n++;
         if (/conic-gradient/i.test(bgImg)) conic++;
@@ -5685,7 +5707,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (samples.length < 3) {
           samples.push({ tag: el.tagName, areaRatio: +(area / vpArea).toFixed(3) });
         }
-      }
+      };
       const gradientAreaRatio = Math.min(1, +(totalArea / vpArea).toFixed(3));
       const sections = sectionSet.size;
       const triggered = gradientAreaRatio >= 0.15 && sections >= 2;
@@ -5736,7 +5758,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
                 return false;
               }
             }
-          }
+          };
           return true;
         };
         const otherMax = Math.max(widths.left, widths.right, widths.bottom);
@@ -5748,7 +5770,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             sides.push(topStripe ? "top" : "left");
           }
         }
-      }
+      };
       return { stripeCards, sides, triggered: stripeCards >= 2 };
     })(ctx);
     } catch (e) {
@@ -5789,7 +5811,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
                 return false;
               }
             }
-          }
+          };
           return true;
         };
         const topStripe2px = widths.top >= 2 && widths.top < 3 && Math.max(widths.left, widths.right, widths.bottom) < widths.top - 1 && colorDiffers(colors.top, ["left", "right", "bottom"]);
@@ -5801,7 +5823,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             sides.push(topStripe2px ? "top-2px" : leftStripe2px ? "left-2px" : "bottom");
           }
         }
-      }
+      };
       return { stripeCards, sides, triggered: stripeCards >= 2 };
     })(ctx);
     } catch (e) {
@@ -5820,7 +5842,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (bg && bg.a > 0 && bg.a < 0.8) {
           glassCount++;
         }
-      }
+      };
       return { glassCount, triggered: glassCount >= 2 };
     })(ctx);
     } catch (e) {
@@ -5843,7 +5865,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             out.push(raw.slice(start, i).trim());
             start = i + 1;
           }
-        }
+        };
         const tail = raw.slice(start).trim();
         if (tail) out.push(tail);
         return out;
@@ -5856,7 +5878,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (ch === "(") depth++;
           else if (ch === ")") depth = Math.max(0, depth - 1);
           else if (depth === 0) stripped += ch;
-        }
+        };
         const lengths = stripped.match(/(?:^|\\s)([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:px)?)(?=\\s|$)/gi) || [];
         if (lengths.length < 3) return 0;
         const blur = parseFloat(lengths[2]);
@@ -5876,20 +5898,20 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             if (isPurple2(col)) {
               matched = true;
               break;
-            }
+            };
             const max = Math.max(col.r, col.g, col.b), min = Math.min(col.r, col.g, col.b);
             if ((max - min > 60 || col.oklch && col.oklch.C >= 0.1) && col.a > 0.2) {
               matched = true;
               break;
             }
-          }
+          };
           if (matched) break;
-        }
+        };
         if (matched) {
           glowCount++;
           if (typeof addLoc === "function") addLoc(locs, el);
         }
-      }
+      };
       return { glowCount, locations: locs, triggered: glowCount >= 1 };
     })(ctx);
     } catch (e) {
@@ -5906,7 +5928,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (!centered && h1.parentElement) {
         const pcs = getComputedStyle(h1.parentElement);
         if (pcs.textAlign === "center") centered = true;
-      }
+      };
       if (!centered) {
         try {
           const parent = h1.parentElement || document.body;
@@ -5917,7 +5939,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             if (acs.zoom !== void 0 && acs.zoom !== "" && String(acs.zoom) !== "1")
               scaled = true;
             if (scaled) break;
-          }
+          };
           if (scaled)
             return {
               triggered: false,
@@ -5941,7 +5963,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             centered = true;
         } catch {
         }
-      }
+      };
       const big = fontSize >= 28;
       const slopFont = isSlopFont2(cs.fontFamily);
       const triggered = centered && big && slopFont;
@@ -5973,7 +5995,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (pillKeywords.test(txt) || /✨|🚀|⚡/.test(txt)) {
           return { triggered: true, text: txt.slice(0, 60), radius };
         }
-      }
+      };
       return { triggered: false };
     })(ctx);
     } catch (e) {
@@ -6008,56 +6030,62 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           nodeIds: [],
           triggered: false
         };
-      }
+      };
       const datePat = /^(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s+\\d{4}|\\d{4}[-/.]\\d{1,2}(?:[-/.]\\d{1,2})?|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?(?:\\s+\\d{4})?|q[1-4]\\s+\\d{4})$/i;
+      const eyebrowCandidates = [];
+      for (const el of visible) {
+        if (/^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName)) continue;
+        if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
+          continue;
+        if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
+        const txt = (el.textContent || "").trim();
+        if (!txt || txt.length < 2 || txt.length > 50) continue;
+        if (datePat.test(txt)) continue;
+        const words = txt.split(/\\s+/).filter(Boolean);
+        if (words.length === 0 || words.length > 6) continue;
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        const tracked = fs > 0 && ls / fs >= 0.06;
+        const transformCaps = cs.textTransform === "uppercase";
+        const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
+        if (!tracked && !transformCaps && !sourceCaps) continue;
+        const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
+        eyebrowCandidates.push({ el, r: el.getBoundingClientRect(), txt, mode });
+        if (eyebrowCandidates.length >= 400) break;
+      };
       const samples = [];
       const nodeIds = [];
       let matchedHeadings = 0;
-      for (const h of targetHeadings) {
+      const cappedHeadings = targetHeadings.slice(0, 80);
+      for (const h of cappedHeadings) {
         const hr = h.getBoundingClientRect();
         let foundForHeading = false;
-        for (const el of visible) {
-          if (el === h || /^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName))
-            continue;
-          if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
-            continue;
-          if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
-          const r = el.getBoundingClientRect();
+        for (const cand of eyebrowCandidates) {
+          if (cand.el === h) continue;
+          const r = cand.r;
           if (r.bottom > hr.top + 8 || r.bottom < hr.top - 48) continue;
           if (Math.abs(r.left - hr.left) > 300 && Math.abs(r.left + r.width / 2 - (hr.left + hr.width / 2)) > 200) {
             continue;
-          }
-          const txt = (el.textContent || "").trim();
-          if (!txt || txt.length < 2 || txt.length > 50) continue;
-          if (datePat.test(txt)) continue;
-          const words = txt.split(/\\s+/).filter(Boolean);
-          if (words.length === 0 || words.length > 6) continue;
-          const cs = getComputedStyle(el);
-          const fs = parseFloat(cs.fontSize) || 16;
-          if (fs > 14) continue;
-          const ls = parseFloat(cs.letterSpacing) || 0;
-          const tracked = fs > 0 && ls / fs >= 0.06;
-          const transformCaps = cs.textTransform === "uppercase";
-          const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
-          if (!tracked && !transformCaps && !sourceCaps) continue;
+          };
           foundForHeading = true;
-          const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
-          if (samples.length < 5) samples.push({ text: txt.slice(0, 35), mode });
-          const tag = el.tagName ? el.tagName.toLowerCase() : "div";
-          const nid = el.id ? "#" + el.id : \`\${tag}:\${Math.round(r.top || 0)}:\${txt.slice(0, 20)}\`;
+          if (samples.length < 5) samples.push({ text: cand.txt.slice(0, 35), mode: cand.mode });
+          const tag = cand.el.tagName ? cand.el.tagName.toLowerCase() : "div";
+          const nid = cand.el.id ? "#" + cand.el.id : \`\${tag}:\${Math.round(r.top || 0)}:\${cand.txt.slice(0, 20)}\`;
           if (!nodeIds.includes(nid)) nodeIds.push(nid);
           break;
-        }
+        };
         if (foundForHeading) matchedHeadings++;
-      }
-      const ratio = +(matchedHeadings / targetHeadings.length).toFixed(3);
+      };
+      const ratio = +(matchedHeadings / cappedHeadings.length).toFixed(3);
       return {
         eyebrowCount: matchedHeadings,
-        headingCount: targetHeadings.length,
+        headingCount: cappedHeadings.length,
         ratio,
         samples,
         nodeIds,
-        triggered: targetHeadings.length >= 1 && ratio >= 0.6
+        triggered: cappedHeadings.length >= 1 && ratio >= 0.6
       };
     })(ctx);
     } catch (e) {
@@ -6079,19 +6107,19 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           }
         } catch {
         }
-      }
+      };
       try {
         const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
         if (el) cand.push(parseColor2(getComputedStyle(el).backgroundColor));
       } catch {
-      }
+      };
       let bodyBg = null;
       for (const c of cand) {
         if (c && c.a >= 0.5) {
           bodyBg = c;
           break;
         }
-      }
+      };
       const dark = isDark2(bodyBg);
       if (!dark) return { triggered: false, bodyDark: false };
       const ps = document.querySelectorAll("p, li, span");
@@ -6104,7 +6132,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         total++;
         if (isMidGrey2(parseColor2(cs.color))) greys++;
         if (total >= 200) break;
-      }
+      };
       const ratio = total ? greys / total : 0;
       const triggered = dark && total >= 5 && ratio >= 0.3;
       const surface = bodyBg ? \`rgb(\${Math.round(bodyBg.r)}, \${Math.round(bodyBg.g)}, \${Math.round(bodyBg.b)})\` : null;
@@ -6149,10 +6177,10 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             }
           } catch {
           }
-        }
+        };
         if (!byParent.has(parent)) byParent.set(parent, []);
         byParent.get(parent).push({ el, width: r.width });
-      }
+      };
       let maxGroup = 0;
       for (const siblings of byParent.values()) {
         const byWidth = /* @__PURE__ */ new Map();
@@ -6160,9 +6188,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const key = Math.round(s.width / 20);
           if (!byWidth.has(key)) byWidth.set(key, []);
           byWidth.get(key).push(s.el);
-        }
+        };
         for (const arr of byWidth.values()) if (arr.length > maxGroup) maxGroup = arr.length;
-      }
+      };
       return { maxGroupSize: maxGroup, boxedTiles, triggered: maxGroup >= 3 };
     })(ctx);
     } catch (e) {
@@ -6199,11 +6227,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           }
         } else {
           addToGroup("__root__", n, nid);
-        }
+        };
         if (/^(?:step|sec(?:tion)?|part|phase|0[.:])/i.test(txt)) {
           addToGroup("__prefixed__", n, nid);
         }
-      }
+      };
       let bestRun = 0;
       let bestNodeIds = [];
       for (const { numbers: set, count, nodeIds } of parents.values()) {
@@ -6215,7 +6243,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             bestNodeIds = nodeIds;
           }
         }
-      }
+      };
       return { bestRun, nodeIds: bestNodeIds, triggered: bestRun >= 3 };
     })(ctx);
     } catch (e) {
@@ -6234,16 +6262,17 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const txt = (el.textContent || "").trim();
         if (txt.length > 12 || !statPat.test(txt)) continue;
         candidates.push({ el, top: el.getBoundingClientRect().top, txt });
-      }
+      };
       candidates.sort((a, b) => a.top - b.top);
       let bestCluster = 0;
+      let right = 0;
       for (let i = 0; i < candidates.length; i++) {
-        let n = 1;
-        for (let j = i + 1; j < candidates.length; j++) {
-          if (Math.abs(candidates[j].top - candidates[i].top) < 80) n++;
-        }
+        while (right < candidates.length && candidates[right].top - candidates[i].top < 80) {
+          right++;
+        };
+        const n = right - i;
         if (n > bestCluster) bestCluster = n;
-      }
+      };
       return { clusterSize: bestCluster, triggered: bestCluster >= 3 };
     })(ctx);
     } catch (e) {
@@ -6260,7 +6289,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const absTop = r.top + window.scrollY;
         if (absTop < pageHeight * 0.4) continue;
         count++;
-      }
+      };
       let textFaq = false;
       const h = document.querySelectorAll("h1,h2,h3");
       for (const el of h) {
@@ -6269,7 +6298,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           textFaq = true;
           break;
         }
-      }
+      };
       return {
         detailsCount: count,
         hasFaqHeading: textFaq,
@@ -6301,7 +6330,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (!hasGradient && !hasSolidColor) continue;
         if (!hasGradient && typeof el.closest === "function" && el.closest("nav, header, footer")) {
           continue;
-        }
+        };
         const txt = (el.textContent || "").trim();
         if (txt.length < 1 || txt.length > 3) continue;
         if (!/^[A-Za-z]{1,3}$/.test(txt)) continue;
@@ -6309,7 +6338,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         count++;
         if (typeof addLoc === "function") addLoc(locs, el);
         if (samples.length < 3) samples.push({ initials: txt, size: Math.round(r.width) });
-      }
+      };
       return { count, samples, locations: locs, triggered: count >= 2 };
     })(ctx);
     } catch (e) {
@@ -6341,14 +6370,14 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const spanVal = mSpan ? parseInt(mSpan[1], 10) : mLine ? Math.max(1, Math.abs(parseInt(mLine[2], 10) - parseInt(mLine[1], 10))) : 1;
           spans.add(spanVal);
           if (parseFloat(kcs.borderRadius) >= 12) rounded++;
-        }
+        };
         if (sized < 4) continue;
         const score = { children: sized, spanVariety: spans.size, rounded };
         if (rounded >= 4 && spans.size >= 2 && sized > best.children) {
           best = score;
           bestEl = el;
         }
-      }
+      };
       const locs = [];
       if (bestEl && typeof addLoc === "function") addLoc(locs, bestEl);
       return {
@@ -6387,7 +6416,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           blobs++;
         } else continue;
         if (samples.length < 3) samples.push({ blur: Math.round(blur), radius: cs.borderRadius });
-      }
+      };
       return { blobs, samples, triggered: blobs >= 2 };
     })(ctx);
     } catch (e) {
@@ -6407,13 +6436,13 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           emojiHits++;
           if (samples.length < 3) samples.push(txt.slice(0, 30));
           continue;
-        }
+        };
         const attrs = (el.getAttribute && (el.getAttribute("class") || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.getAttribute("data-icon") || "") || "").toLowerCase();
         if (/sparkle|sparkles|magic-wand|wand-sparkles/.test(attrs)) {
           const near = (el.closest('button, a, label, [role="button"]') || el).textContent || "";
           svgHits += magicWord.test(near) ? 1 : 0.5;
         }
-      }
+      };
       const total = emojiHits + svgHits;
       return {
         emojiHits,
@@ -6454,7 +6483,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           } catch {
           }
         }
-      }
+      };
       const cream = isCream(surface);
       const hex = surface ? "#" + [surface.r, surface.g, surface.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("") : null;
       return { surface: hex, triggered: cream };
@@ -6505,9 +6534,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               apcaLc
             });
           }
-        }
+        };
         if (checked >= 400) break;
-      }
+      };
       const ratioFail = checked ? fails / checked : 0;
       const triggered = checked >= 4 && fails >= 4 && ratioFail >= 0.25;
       return {
@@ -6543,7 +6572,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             samples.push({ text: txt.slice(0, 30), em: +em.toFixed(3), px: +ls.toFixed(1) });
           }
         }
-      }
+      };
       return { count, samples, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -6597,7 +6626,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const cs = getComputedStyle(a);
           if (cs.transform !== "none" || cs.perspective !== "none") return true;
           a = a.parentElement;
-        }
+        };
         return false;
       }
       const cards = [];
@@ -6606,35 +6635,32 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (isCardLike(el)) cards.push(el);
         } catch {
         }
-      }
+      };
       const cardSet = new Set(cards);
-      let nested = 0;
-      const samples = [];
+      const hasCardAncestorSet = /* @__PURE__ */ new Set();
+      const cardsWithCardChild = /* @__PURE__ */ new Set();
       for (const el of cards) {
-        let anc = el.parentElement, hasCardAncestor = false;
+        let anc = el.parentElement;
         let guard = 0;
         while (anc && guard++ < 30) {
           if (cardSet.has(anc)) {
-            hasCardAncestor = true;
-            break;
-          }
+            hasCardAncestorSet.add(el);
+            cardsWithCardChild.add(anc);
+          };
           anc = anc.parentElement;
         }
-        if (!hasCardAncestor) continue;
-        let containsCard = false;
-        for (const other of cards) {
-          if (other !== el && el.contains(other)) {
-            containsCard = true;
-            break;
-          }
-        }
-        if (containsCard) continue;
+      };
+      let nested = 0;
+      const samples = [];
+      for (const el of cards) {
+        if (!hasCardAncestorSet.has(el)) continue;
+        if (cardsWithCardChild.has(el)) continue;
         if (inTransformedFrame(el)) continue;
         nested++;
         if (samples.length < 3) {
           samples.push((el.getAttribute("class") || el.tagName.toLowerCase()).slice(0, 40));
         }
-      }
+      };
       return { nested, samples, triggered: nested >= 3 };
     })(ctx);
     } catch (e) {
@@ -6652,7 +6678,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (txt.length < 2) continue;
         const fs = Math.round(parseFloat(getComputedStyle(el).fontSize));
         if (fs >= 8 && fs < 200) sizes.add(fs);
-      }
+      };
       const arr = [...sizes];
       if (arr.length < 3) return { distinct: arr.length, triggered: false };
       const ratio = Math.max(...arr) / Math.min(...arr);
@@ -6674,21 +6700,21 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       const title = (document.title || "").trim();
       if (title === "Create Next App") {
         hits.push('title="Create Next App"');
-      }
+      };
       const descEl = document.querySelector('meta[name="description" i]');
       const desc = descEl ? (descEl.getAttribute("content") || "").trim() : "";
       if (desc === "Lovable Generated Project" || desc === "Generated by create next app") {
         hits.push(\`meta[name=description]="\${desc}"\`);
-      }
+      };
       const ogImgEl = document.querySelector('meta[property="og:image" i]');
       const ogImg = ogImgEl ? (ogImgEl.getAttribute("content") || "").trim() : "";
       if (ogImg === "https://lovable.dev/opengraph-image-p98pqg.png") {
         hits.push('og:image="https://lovable.dev/opengraph-image-p98pqg.png"');
-      }
+      };
       const bodyTxt = document.body ? document.body.textContent || "" : "";
       if (bodyTxt.includes("To get started, edit the page.tsx file")) {
         hits.push('text="To get started, edit the page.tsx file"');
-      }
+      };
       return {
         hits,
         triggered: hits.length > 0
@@ -6722,7 +6748,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const clip2 = cCs.webkitBackgroundClip || cCs.backgroundClip;
         if (clip2 === "text" && /gradient\\(/i.test(cCs.backgroundImage || "")) {
           differedBy.push("gradientClip");
-        }
+        };
         const cColor = parseColor2(cCs.color);
         if (cColor && h1Color) {
           const de = typeof deltaEOklab2 === "function" ? deltaEOklab2(cColor, h1Color) : 0;
@@ -6730,7 +6756,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (de > 0.05 && !isPlainLink) {
             differedBy.push("color");
           }
-        }
+        };
         if (differedBy.length > 0) {
           return {
             h1Text: h1Text.slice(0, 80),
@@ -6739,7 +6765,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             triggered: true
           };
         }
-      }
+      };
       return { triggered: false };
     })(ctx);
     } catch (e) {
@@ -6767,7 +6793,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const cs = getComputedStyle(el);
         if (txt.length <= 90 && el.children.length <= 2 && !(typeof el.closest === "function" && el.closest("footer")) && /\\S\\s+[·•]\\s+\\S/.test(txt)) {
           middleDotMeta++;
-        }
+        };
         const cls = String(el.className || "");
         const isCta = /^(A|BUTTON)$/.test(tag) || /btn|button|cta/i.test(cls);
         if (isCta && txt.length <= 45) {
@@ -6782,35 +6808,41 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             const rad = parseFloat(cs.borderRadius) || 0;
             if (rad >= r.height / 2) pillCtas++;
           }
-        }
+        };
         const fs = parseFloat(cs.fontSize) || 16;
         const fam = (cs.fontFamily || "").toLowerCase();
         if (fs <= 13 && txt.length <= 60 && /monospace|mono|jetbrains|fira code|consolas|menlo|courier/.test(fam)) {
           smallMonoLabels++;
-        }
+        };
         if (txt.length <= 80 && /\\b[A-Z]{2,}\\s+[—–-]\\s+\\S/.test(txt)) {
           wordEmdashFragment++;
-        }
+        };
         if ((/^(NAV|H1|H2|H3)$/.test(tag) || /eyebrow|breadcrumb/i.test(cls) || /breadcrumb/i.test(el.getAttribute?.("aria-label") || "")) && /\\s\\/\\/\\s/.test(txt) && !/https?:\\/\\//i.test(txt)) {
           doubleSlashChrome++;
         }
-      }
-      for (const h of headings) {
+      };
+      const chromeEyebrows = [];
+      for (const el of visible) {
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        if (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06) {
+          chromeEyebrows.push({ el, bottom: el.getBoundingClientRect().bottom });
+          if (chromeEyebrows.length >= 400) break;
+        }
+      };
+      const cappedChromeHeadings = headings.slice(0, 80);
+      for (const h of cappedChromeHeadings) {
         const hr = h.getBoundingClientRect();
-        for (const el of visible) {
-          if (el === h) continue;
-          const r = el.getBoundingClientRect();
-          if (r.bottom <= hr.top + 8 && r.bottom >= hr.top - 48) {
-            const cs = getComputedStyle(el);
-            const fs = parseFloat(cs.fontSize) || 16;
-            const ls = parseFloat(cs.letterSpacing) || 0;
-            if (fs <= 14 && (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06)) {
-              trackedEyebrows++;
-              break;
-            }
+        for (const cand of chromeEyebrows) {
+          if (cand.el === h) continue;
+          if (cand.bottom <= hr.top + 8 && cand.bottom >= hr.top - 48) {
+            trackedEyebrows++;
+            break;
           }
         }
-      }
+      };
       const subSignals = {
         middle_dot_meta: middleDotMeta >= 2,
         arrow_ctas: totalCtas >= 2 && arrowCtas / totalCtas >= 0.6,
@@ -6864,7 +6896,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             shadowCounts.set(shadow, (shadowCounts.get(shadow) || 0) + 1);
           }
         }
-      }
+      };
       let dominantRadius = 0;
       let dominantCount = 0;
       let dominantSizeClasses = 0;
@@ -6874,11 +6906,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           dominantCount = info.count;
           dominantSizeClasses = info.sizeClasses.size;
         }
-      }
+      };
       let maxShadowCount = 0;
       for (const c of shadowCounts.values()) {
         if (c > maxShadowCount) maxShadowCount = c;
-      }
+      };
       const radiusShare = totalComponents > 0 ? +(dominantCount / totalComponents).toFixed(3) : 0;
       const shadowShare = totalShadowed > 0 ? +(maxShadowCount / totalShadowed).toFixed(3) : 0;
       const triggered = totalComponents >= 8 && dominantRadius >= 12 && radiusShare >= 0.8 && dominantSizeClasses >= 3 && totalShadowed >= 3 && shadowShare >= 0.7;
@@ -6922,20 +6954,20 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               hasTerracottaOrBrass = true;
             }
           }
-        }
+        };
         if (/^(BUTTON|A)$/.test(el.tagName) || /card|btn/i.test(String(el.className || ""))) {
           const rad = parseFloat(cs.borderRadius) || 0;
           if (rad > maxButtonCardRadius) maxButtonCardRadius = rad;
-        }
+        };
         if (parseFloat(cs.borderTopWidth) === 1 || parseFloat(cs.borderBottomWidth) === 1) {
           hairlineRules++;
-        }
+        };
         const fs = parseFloat(cs.fontSize) || 16;
         const ls = parseFloat(cs.letterSpacing) || 0;
         if (fs <= 14 && cs.textTransform === "uppercase" && ls > 0.5) {
           trackedLabels++;
         }
-      }
+      };
       const creamBranch = Boolean(nearCream && hasSerifH1 && hasTerracottaOrBrass);
       const broadsheetBranch = Boolean(
         hasSerifH1 && maxButtonCardRadius === 0 && hairlineRules >= 6 && trackedLabels >= 3
@@ -6969,7 +7001,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         document.querySelectorAll(
           "main > section, body > section, main > div, body > header, body > footer"
         )
-      );
+      ).slice(0, 100);
       const roles = [];
       rawSections.forEach((sec, idx) => {
         const txt = (sec.textContent || "").toLowerCase();
@@ -6998,7 +7030,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const cost = roles[i - 1] === canonical[j - 1] ? 0 : 1;
           dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
         }
-      }
+      };
       const editDistance = dp[m][n];
       const normalizedDistance = +(editDistance / Math.max(m, n, 1)).toFixed(3);
       return {
@@ -7019,12 +7051,12 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       const title = (document.title || "").toLowerCase();
       if (/\\bstatus\\b/.test(title)) {
         return { exempt: "status-title", count: 0, triggered: false };
-      }
+      };
       if (document.querySelector(
         'script[src*="statuspage.io"], script[src*="instatus"], script[src*="betteruptime"]'
       )) {
         return { exempt: "status-provider", count: 0, triggered: false };
-      }
+      };
       const badgeWords = /\\b(live|active|online|new|beta|verified|now)\\b/i;
       let count = 0;
       const samples = [];
@@ -7042,7 +7074,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           count++;
           if (samples.length < 3) samples.push(txt.slice(0, 30));
         }
-      }
+      };
       return { count, samples, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -7057,7 +7089,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       );
       if (hasCodeInHero) {
         return { exempt: "code-in-hero", triggered: false };
-      }
+      };
       const monoRe = /\\b(monospace|ui-monospace|jetbrains\\s*mono|fira\\s*code|geist\\s*mono|ibm\\s*plex\\s*mono|space\\s*mono|source\\s*code\\s*pro|sf\\s*mono|menlo|consolas|courier)\\b/i;
       const hits = [];
       for (const el of visible) {
@@ -7073,7 +7105,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             fontSize: Math.round(fs)
           });
         }
-      }
+      };
       return { hits, triggered: hits.length > 0 };
     })(ctx);
     } catch (e) {
@@ -7102,7 +7134,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (!lch || lch.C < 0.04) continue;
         chipCount++;
         hues.push(lch.h);
-      }
+      };
       const distinctHues = [];
       for (const h of hues) {
         const farEnough = distinctHues.every((dh) => {
@@ -7111,7 +7143,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           return angularDist > 30;
         });
         if (farEnough) distinctHues.push(Math.round(h));
-      }
+      };
       return {
         chipCount,
         distinctHueCount: distinctHues.length,
@@ -7146,7 +7178,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               circles++;
             }
           }
-        }
+        };
         if (circles >= 3) {
           const container = el.parentElement;
           if (container && container.querySelector('pre, code, [class*="mono"]')) {
@@ -7154,7 +7186,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             if (typeof addLoc === "function") addLoc(locs, el);
           }
         }
-      }
+      };
       return { count, locations: locs, triggered: count >= 1 };
     })(ctx);
     } catch (e) {
@@ -7181,7 +7213,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             placeholderLogos++;
             rowPlaceholders++;
             genericItems++;
-          }
+          };
           const img = k.querySelector?.("img");
           if (img) {
             const src = img.getAttribute("src") || "";
@@ -7189,7 +7221,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           } else if (!inNavChrome && k.querySelector?.("svg") && txt.length >= 2 && txt.length <= 20) {
             genericItems++;
           }
-        }
+        };
         const uniqueSrcs = new Set(srcs);
         const hasDupImgs = srcs.length >= 4 && uniqueSrcs.size < srcs.length;
         const hasGenericLogoRow = !inNavChrome && genericItems >= 4;
@@ -7199,7 +7231,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const r = el.getBoundingClientRect();
           nodeIds.push(\`logobar:\${Math.round(r.top || 0)}\`);
         }
-      }
+      };
       return {
         placeholderLogos,
         duplicateLogoRows,
@@ -7231,7 +7263,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             if (typeof addLoc === "function") addLoc(locs, el);
           }
         }
-      }
+      };
       return { tickers, locations: locs, triggered: tickers >= 1 };
     })(ctx);
     } catch (e) {
@@ -7268,7 +7300,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const sec = el.closest("section, article, main > div") || el.parentElement;
           if (sec) sections.add(sec);
         }
-      }
+      };
       return {
         count,
         sectionCount: sections.size,
@@ -7288,7 +7320,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       for (const el of Array.from(all)) {
         const st = el.getAttribute("style") || "";
         if (varRe.test(st)) hits++;
-      }
+      };
       if (hits === 0) {
         try {
           for (const sheet of Array.from(document.styleSheets)) {
@@ -7297,7 +7329,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               rules = sheet.cssRules;
             } catch {
               continue;
-            }
+            };
             if (!rules) continue;
             for (const rule of Array.from(rules)) {
               if (varRe.test(String(rule.cssText || ""))) {
@@ -7308,7 +7340,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           }
         } catch {
         }
-      }
+      };
       return { hits, triggered: hits >= 1 };
     })(ctx);
     } catch (e) {
@@ -7329,7 +7361,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (!/transform|box-shadow|all/i.test(prop)) continue;
         const key = \`\${prop}|\${dur}|\${cs.transitionTimingFunction || ""}\`;
         tuples.set(key, (tuples.get(key) || 0) + 1);
-      }
+      };
       let maxCount = 0;
       let dominantTuple = "";
       for (const [k, c] of tuples.entries()) {
@@ -7337,7 +7369,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           maxCount = c;
           dominantTuple = k;
         }
-      }
+      };
       return {
         maxCount,
         dominantTuple,
@@ -7362,7 +7394,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           referenceMedians: { gridAdherence: 0.62, distinctTypeSizes: 8, maxRadiusPx: 50 },
           triggered: false
         };
-      }
+      };
       const sigCounts = /* @__PURE__ */ new Map();
       const paddings = [];
       for (const sec of sections) {
@@ -7374,13 +7406,13 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         sigCounts.set(sig, (sigCounts.get(sig) || 0) + 1);
         const pt = parseFloat(cs.paddingTop) || 0;
         if (pt > 0) paddings.push(pt);
-      }
+      };
       let maxSignatureCount = 0;
       let repeatedSections = 0;
       for (const c of sigCounts.values()) {
         if (c > maxSignatureCount) maxSignatureCount = c;
         if (c >= 3) repeatedSections += c;
-      }
+      };
       let paddingCV = 0;
       if (paddings.length >= 2) {
         const mean = paddings.reduce((s, v) => s + v, 0) / paddings.length;
@@ -7390,7 +7422,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           );
           paddingCV = +(sd / mean).toFixed(3);
         }
-      }
+      };
       const repeatedShare = +(repeatedSections / sections.length).toFixed(3);
       return {
         sectionCount: sections.length,
@@ -7430,7 +7462,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (!fvn.includes("tabular-nums") && !ffs.includes("tnum")) {
           missingTabularNums++;
         }
-      }
+      };
       const tables = document.querySelectorAll("table");
       for (const tbl of Array.from(tables)) {
         const firstRow = tbl.querySelector("tbody tr, tr");
@@ -7447,7 +7479,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             missingTabularNums++;
           }
         }
-      }
+      };
       return {
         missingColorSchemeDark,
         missingTabularNums,
@@ -7485,7 +7517,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       sig.locations = locs.slice(0, 5);
     }
 
-    const craftSignals = {};
+    const craftSignals = Object.create(null);
 
     try {
       craftSignals["gray_on_color"] = ((ctx) => {
@@ -7513,7 +7545,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (samples.length < 3) {
           samples.push({ text: direct.slice(0, 40), fgSpread, bgSpread });
         }
-      }
+      };
       return { count, samples, triggered: count >= 3 };
     })(ctx);
     } catch (e) {
@@ -7542,7 +7574,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             samples.push({ text: txt.slice(0, 40), em: Math.round(em * 1e3) / 1e3 });
           }
         }
-      }
+      };
       return { count, samples, triggered: count >= 2 };
     })(ctx);
     } catch (e) {
@@ -7595,7 +7627,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           reason: "mobile reflow was not measured at a phone width",
           viewportWidth: vw
         };
-      }
+      };
       const sw = document.documentElement ? document.documentElement.scrollWidth : vw;
       const bodyBg = parseColor2(getComputedStyle(document.body).backgroundColor) || {
         r: 255,
@@ -7614,9 +7646,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (cs.scrollSnapType && cs.scrollSnapType !== "none") return true;
           if (/marquee/i.test(cur.className || "") || /marquee/i.test(cs.animationName || "")) {
             return true;
-          }
+          };
           cur = cur.parentElement;
-        }
+        };
         return false;
       };
       for (const el of visible) {
@@ -7639,10 +7671,10 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const dg = Math.abs(bg.g - bodyBg.g);
           const db = Math.abs(bg.b - bodyBg.b);
           if (Math.max(dr, dg, db) <= 3) continue;
-        }
+        };
         if (rect.right > vw + 8) {
           viewportProtrusions.push((directText || el.tagName).slice(0, 40));
-        }
+        };
         const p = el.parentElement;
         if (p) {
           const pcs = getComputedStyle(p);
@@ -7652,11 +7684,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
               elementProtrusions.push((directText || el.tagName).slice(0, 40));
             }
           }
-        }
+        };
         if (directText.length > 0 && textBoxes.length < 80) {
           textBoxes.push({ el, rect, parent: el.parentElement, text: directText });
         }
-      }
+      };
       for (let i = 0; i < textBoxes.length; i++) {
         for (let j = i + 1; j < textBoxes.length; j++) {
           const a = textBoxes[i];
@@ -7674,7 +7706,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             collisions.push(\`\${a.text.slice(0, 20)} \\xD7 \${b.text.slice(0, 20)}\`);
           }
         }
-      }
+      };
       const pageOverflowPx = Math.max(0, Math.round(sw - vw));
       const pageOverflow = pageOverflowPx > 8 && viewportProtrusions.length > 0;
       const subtypes = [];
@@ -7702,7 +7734,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       const focusables = visible.filter((el) => {
         if (!/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !el.hasAttribute("tabindex")) {
           return false;
-        }
+        };
         if (el.tagName === "A" && !el.hasAttribute("href")) return false;
         if (el.disabled || el.getAttribute("tabindex") === "-1") return false;
         const r = el.getBoundingClientRect();
@@ -7710,7 +7742,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       }).slice(0, 15);
       if (focusables.length === 0) {
         return { triggered: false, probedCount: 0, missingFirst5: 0, missingRatio: 0 };
-      }
+      };
       const suppressingSelectors = [];
       const pseudoFocusRingSelectors = [];
       try {
@@ -7720,21 +7752,21 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             rules = sheet.cssRules;
           } catch {
             continue;
-          }
+          };
           if (!rules) continue;
           for (const rule of Array.from(rules)) {
             const sel = String(rule.selectorText || "");
             const cssText = String(rule.cssText || "");
             if (/:focus(?:-visible)?::(?:after|before)/i.test(sel) && /outline|box-shadow|border/i.test(cssText)) {
               pseudoFocusRingSelectors.push(sel);
-            }
+            };
             if (/:focus/.test(sel) && /outline\\s*:\\s*(?:none|0(?:px)?)\\b/i.test(cssText) && !/box-shadow|border-color|ring/i.test(cssText)) {
               suppressingSelectors.push(sel);
             }
           }
         }
       } catch {
-      }
+      };
       const matchesPseudoFocusSelector = (el, sel) => {
         const chunks = String(sel).split(",");
         for (const chunk of chunks) {
@@ -7744,7 +7776,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             if (typeof el.matches === "function" && el.matches(base)) return true;
           } catch {
           }
-        }
+        };
         return false;
       };
       let missingFirst5 = 0;
@@ -7760,7 +7792,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             }
           } catch {
           }
-        }
+        };
         const inlineOutlineNone = el.style && (el.style.outline === "none" || el.style.outline === "0" || el.style.outlineWidth === "0px");
         const inlineHasReplacement = Boolean(
           el.style && (el.style.boxShadow && el.style.boxShadow !== "none" || el.style.borderColor)
@@ -7779,7 +7811,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             focusedCs = getComputedStyle(el);
           } catch {
             focusedCs = null;
-          }
+          };
           try {
             if (previous && previous !== el && typeof previous.focus === "function") {
               previous.focus();
@@ -7788,7 +7820,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             }
           } catch {
           }
-        }
+        };
         const focusedHasRing = Boolean(
           focusedCs && (focusedCs.boxShadow && focusedCs.boxShadow !== "none" || focusedCs.outlineStyle && focusedCs.outlineStyle !== "none" && parseFloat(focusedCs.outlineWidth || "0") > 0)
         );
@@ -7824,16 +7856,16 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           'details:not([open]), [hidden], [aria-hidden="true"], [role="tabpanel"][hidden], [role="status"], [role="alert"], [role="tooltip"], [role="dialog"], [aria-live], .toast, script, style, noscript, template'
         )) {
           continue;
-        }
+        };
         const tabpanel = el.closest('[role="tabpanel"]');
         if (tabpanel && tabpanel.id) {
           const tab = document.querySelector(\`[aria-controls="\${CSS.escape(tabpanel.id)}"]\`);
           if (tab && tab.getAttribute("aria-selected") === "false") continue;
-        }
+        };
         let direct = "";
         for (const n of Array.from(el.childNodes)) {
           if (n.nodeType === 3) direct += n.nodeValue;
-        }
+        };
         const words = direct.trim().split(/\\s+/).filter(Boolean);
         if (words.length < 3) continue;
         const cs = getComputedStyle(el);
@@ -7847,7 +7879,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (op <= 0.01 || cs.visibility === "hidden") {
           stuck.push(direct.trim().slice(0, 60));
         }
-      }
+      };
       return {
         count: stuck.length,
         samples: stuck.slice(0, 5),
@@ -7874,7 +7906,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const href = el.getAttribute("href") || "";
         if (/^(?:mailto:|tel:|javascript:)/i.test(href) && !/^javascript:\\s*(?:void\\(0\\)|;)?$/i.test(href)) {
           return false;
-        }
+        };
         if (el.hasAttribute("download")) return false;
         return true;
       }).slice(0, 12);
@@ -7887,7 +7919,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           heroCtaDead: false,
           placeholderHrefs: 0
         };
-      }
+      };
       let deadCount = 0;
       let heroCtaDead = false;
       let placeholderHrefs = 0;
@@ -7903,7 +7935,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           if (inHero(el)) heroCtaDead = true;
           samples.push((el.textContent || "").trim().slice(0, 40));
         }
-      }
+      };
       const deadRatio = Math.round(deadCount / candidates.length * 100) / 100;
       const triggered = heroCtaDead || deadRatio >= 0.3;
       return {
@@ -7936,7 +7968,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (cs.animationName && cs.animationName !== "none" && cs.animationPlayState !== "paused" && (cs.animationIterationCount === "infinite" || dur > 500)) {
           activeInfinite++;
         }
-      }
+      };
       return {
         reducedMotionQueried: reducedMatches,
         activeInfinite,
@@ -7993,13 +8025,13 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (labelledBy) {
           const parts = labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent?.trim() || "").filter(Boolean);
           if (parts.length > 0) return parts.join(" ").toLowerCase();
-        }
+        };
         const describedBy = (el.getAttribute("aria-describedby") || "").trim();
         const baseText = (el.textContent || "").trim().toLowerCase();
         if (describedBy) {
           const desc = describedBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent?.trim() || "").filter(Boolean).join(" ").toLowerCase();
           if (desc) return \`\${baseText} \${desc}\`.trim();
-        }
+        };
         return baseText;
       };
       for (const el of visible) {
@@ -8010,9 +8042,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           const src = (el.getAttribute("src") || "").split("?")[0].split("/").pop() || "";
           if (placeholderAltNames.has(lowerAlt) || src && lowerAlt === src.toLowerCase() || /\\.(?:png|jpe?g|webp|gif|svg|avif)$/i.test(alt)) {
             badAlts.push(alt.slice(0, 40));
-          }
+          };
           continue;
-        }
+        };
         if (el.tagName === "A" || el.tagName === "BUTTON" || el.getAttribute("role") === "button") {
           const accName = getAccName(el);
           if (genericLabels.has(accName)) {
@@ -8020,7 +8052,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             genericHits.push({ name: accName, target });
           }
         }
-      }
+      };
       const distinctTargets = new Set(genericHits.map((h) => h.target)).size;
       const triggered = genericHits.length >= 3 && distinctTargets >= 2 || badAlts.length > 0;
       return {
@@ -8040,7 +8072,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         const probe = ctx.formProbe;
         if (probe.formPresent === false) {
           return { triggered: false, status: "na", requestsMade: 0 };
-        }
+        };
         const wasProbed = Boolean(probe.submittedEmpty || probe.submittedInvalid || probe.probed);
         if (!wasProbed) {
           return {
@@ -8049,7 +8081,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
             reason: "form_not_probed",
             requestsMade: 0
           };
-        }
+        };
         const hasInvalidPseudo = Boolean(probe.hasInvalidPseudo || probe.nativeInvalid);
         const hasAriaInvalid = Boolean(probe.hasAriaInvalid || probe.hasInvalidAria);
         const hasVisibleErrorText2 = Boolean(
@@ -8068,7 +8100,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           requestBlocked: Boolean(probe.requestBlocked),
           requestsMade: 0
         };
-      }
+      };
       const form = document.querySelector("form");
       if (!form) return { triggered: false, status: "na", requestsMade: 0 };
       const inputs = Array.from(
@@ -8090,7 +8122,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       if (wasProbedAttr && hasVisibleErrorText) {
         return {
           formPresent: true,
@@ -8100,7 +8132,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       if (!wasProbedAttr) {
         return {
           formPresent: true,
@@ -8109,7 +8141,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           triggered: false,
           requestsMade: 0
         };
-      }
+      };
       return {
         formPresent: true,
         hasInvalidPseudo: false,
@@ -8123,7 +8155,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       craftSignals["form_no_failure_feedback"] = { triggered: false, error: e.message };
     }
 
-    const experimentalSignals = {};
+    const experimentalSignals = Object.create(null);
 
 
     const extractInlineWaivers = function extractInlineWaivers() {
@@ -8160,7 +8192,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         add(trimmed, explicitReason, sel);
       }
     }
-  }
+  };
   try {
     const walker = document.createTreeWalker(
       document,
@@ -8180,7 +8212,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       }
     }
   } catch {
-  }
+  };
   return out;
 };
     let inlineWaivers = [];
@@ -8195,7 +8227,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (typeof doc.querySelectorAll === "function") {
       const list = doc.querySelectorAll(sel);
       return list && list.length > 0 ? list[0] : null;
-    }
+    };
     return null;
   };
   const qa = (sel) => {
@@ -8215,7 +8247,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
   if (/^Framer\\b/i.test(gen)) framerMarkers.push(\`meta[name=generator]="\${gen}"\`);
   if (q("[data-framer-appear-id], [data-framer-name], [data-framer-component-type]")) {
     framerMarkers.push("data-framer-* attributes");
-  }
+  };
   if (framerMarkers.length > 0) {
     findings.push({
       builder: "framer",
@@ -8223,12 +8255,12 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Made with Framer",
       markers: framerMarkers
     });
-  }
+  };
   const webflowMarkers = [];
   if (/^Webflow$/i.test(gen)) webflowMarkers.push('meta[name=generator]="Webflow"');
   if (doc.documentElement && typeof doc.documentElement.hasAttribute === "function" && doc.documentElement.hasAttribute("data-wf-site")) {
     webflowMarkers.push("html[data-wf-site]");
-  }
+  };
   if (webflowMarkers.length > 0) {
     findings.push({
       builder: "webflow",
@@ -8236,33 +8268,33 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Made with Webflow",
       markers: webflowMarkers
     });
-  }
+  };
   const lovableMarkers = [];
   if (/^Lovable$/i.test(author)) lovableMarkers.push('meta[name=author]="Lovable"');
   if (/^@(?:Lovable|lovable_dev)$/i.test(twitterSite)) {
     lovableMarkers.push(\`meta[name="twitter:site"]="\${twitterSite}"\`);
-  }
+  };
   if (q('img[src*="/lovable-uploads/"], [style*="/lovable-uploads/"]')) {
     lovableMarkers.push("/lovable-uploads/");
-  }
+  };
   if (q('script[src*="cdn.gpteng.co/gptengineer.js"]')) {
     lovableMarkers.push("cdn.gpteng.co/gptengineer.js");
-  }
+  };
   if (typeof doc.getElementById === "function" && doc.getElementById("lovable-badge") || q("#lovable-badge")) {
     lovableMarkers.push("#lovable-badge");
-  }
+  };
   if (q('[src*="gpt-engineer-file-uploads"], [href*="gpt-engineer-file-uploads"]')) {
     lovableMarkers.push("gpt-engineer-file-uploads");
-  }
+  };
   if (typeof window !== "undefined" && window.LOV_SELECTOR_SCRIPT_VERSION) {
     lovableMarkers.push("window.LOV_SELECTOR_SCRIPT_VERSION");
-  }
+  };
   try {
     if (typeof doc.cookie === "string" && /\\blovable-preview-mode=/.test(doc.cookie)) {
       lovableMarkers.push("cookie:lovable-preview-mode");
     }
   } catch {
-  }
+  };
   if (lovableMarkers.length > 0) {
     findings.push({
       builder: "lovable",
@@ -8270,11 +8302,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Made with Lovable",
       markers: lovableMarkers
     });
-  }
+  };
   const v0Markers = [];
   if (/^v0(?:\\.app|\\.dev)?\\b/i.test(gen)) {
     v0Markers.push(\`meta[name=generator]="\${gen}"\`);
-  }
+  };
   if (v0Markers.length > 0) {
     findings.push({
       builder: "v0",
@@ -8282,7 +8314,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Made with v0",
       markers: v0Markers
     });
-  }
+  };
   const base44Markers = [];
   if (/^Base44$/i.test(appTitle))
     base44Markers.push('meta[name="apple-mobile-web-app-title"]="Base44"');
@@ -8294,14 +8326,14 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Made with Base44",
       markers: base44Markers
     });
-  }
+  };
   const kitMarkers = [];
   const slotEls = qa(
     '[data-slot="card-header"], [data-slot="card-action"], [data-slot="card-content"], [data-slot="card-footer"], [data-slot="dialog-content"], [data-slot="button"]'
   );
   if (slotEls.length >= 2) {
     kitMarkers.push(\`shadcn-v4-data-slot(\${slotEls.length})\`);
-  }
+  };
   if (doc.documentElement && typeof getComputedStyle === "function") {
     try {
       const rootCs = getComputedStyle(doc.documentElement);
@@ -8320,13 +8352,13 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           presentVars++;
           if (re.test(val)) matchedVars++;
         }
-      }
+      };
       if (presentVars >= 4 && matchedVars / presentVars >= 0.8) {
         kitMarkers.push(\`shadcn-default-vars(\${matchedVars}/\${presentVars})\`);
       }
     } catch {
     }
-  }
+  };
   const magicSigs = [
     "animate-marquee",
     "magic-card",
@@ -8340,7 +8372,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
   const matchedSigs = magicSigs.filter((sig) => q(\`[class*="\${sig}"]\`));
   if (matchedSigs.length >= 2) {
     kitMarkers.push(\`magic-aceternity(\${matchedSigs.join(",")})\`);
-  }
+  };
   if (kitMarkers.length > 0) {
     findings.push({
       builder: "shadcn-default-kit",
@@ -8348,7 +8380,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       label: "Uses default component kit (shadcn / Magic UI / Aceternity)",
       markers: kitMarkers
     });
-  }
+  };
   return findings;
 };
     let madeWith = null;
@@ -8372,7 +8404,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       attributes: [],
       testimonials: []
     };
-  }
+  };
   var SKIP_TAGS = /^(NAV|FOOTER|HEADER|SCRIPT|STYLE|NOSCRIPT|SVG|CODE|PRE|KBD|SAMP|TEXTAREA|TEMPLATE|SELECT|OPTION)$/i;
   var BLOCK_TAGS = /^(P|H1|H2|H3|H4|H5|H6|LI|DT|DD|BLOCKQUOTE|FIGCAPTION)$/i;
   var PROSE_TAGS = /^(P|LI|BLOCKQUOTE|DD)$/i;
@@ -8386,38 +8418,38 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (cur.tagName !== "SUMMARY") {
         var parentDetails = cur.parentElement && cur.parentElement.closest ? cur.parentElement.closest("details:not([open])") : null;
         if (parentDetails) return true;
-      }
+      };
       var idCls = ((cur.id || "") + " " + (cur.className || "")).toLowerCase();
       if (/\\b(?:cookie-banner|cookie-consent|consent-banner|gdpr-banner)\\b/.test(idCls))
         return true;
       var cs = getComputedStyle(cur);
       if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || parseFloat(cs.opacity || "1") <= 0.01) {
         return true;
-      }
+      };
       cur = cur.parentElement;
-    }
+    };
     return false;
   }
   function extractCleanNodeText(node, ownOnly) {
     if (!node) return "";
     if (node.nodeType === 3) {
       return (node.nodeValue || "").replace(/\\u00AD/g, "");
-    }
+    };
     if (node.nodeType !== 1) return "";
     if (SKIP_TAGS.test(node.tagName)) return "";
     if (node.hasAttribute("hidden") || node.getAttribute("aria-hidden") === "true") {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return "";
-    }
+    };
     if (node.tagName === "DETAILS" && !node.hasAttribute("open")) {
       var sum = node.querySelector("summary");
       return sum ? extractCleanNodeText(sum) : "";
-    }
+    };
     var cs = getComputedStyle(node);
     if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || parseFloat(cs.opacity || "1") <= 0.01) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return "";
-    }
+    };
     var out = "";
     var kids = node.childNodes;
     for (var i = 0; i < kids.length; i++) {
@@ -8425,12 +8457,12 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (ownOnly && kid && kid.nodeType === 1 && CANDIDATE.test(kid.tagName)) {
         if (out && !/\\s$/.test(out)) out += " ";
         continue;
-      }
+      };
       if (kid && kid.nodeType === 1 && (kid.tagName === "BR" || BLOCK_TAGS.test(kid.tagName))) {
         if (out && !/\\s$/.test(out)) out += " ";
-      }
+      };
       out += extractCleanNodeText(kid, ownOnly);
-    }
+    };
     return out;
   }
   var vh = window.innerHeight || 900;
@@ -8455,7 +8487,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       var cls = typeof cur.className === "string" ? cur.className : "";
       if (cls && CHAT_DEMO_TOKEN_RE.test(cls)) return true;
       cur = cur.parentElement;
-    }
+    };
     return false;
   }
   function contextFlags(el) {
@@ -8473,7 +8505,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (textParts.length) {
       joinedLen += 2;
       start = joinedLen;
-    }
+    };
     textParts.push(rawTxt);
     joinedLen += rawTxt.length;
     return { start, end: joinedLen };
@@ -8494,7 +8526,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         inQuote: flags.inQuote,
         inChatDemo: flags.inChatDemo
       });
-    }
+    };
     if (blocks.length < BLOCK_LIMIT) {
       var stored = rawTxt.slice(0, BLOCK_TEXT_LIMIT);
       blocks.push({
@@ -8509,16 +8541,16 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         start: span.start,
         end: span.end
       });
-    }
+    };
     if (/^(h1|h2|h3|h4|li|dt)$/.test(tag) && headings.length < 200) {
       headings.push(rawTxt.slice(0, 200));
-    }
+    };
     if (tag === "p" && paragraphs.length < 200) {
       paragraphs.push(rawTxt.slice(0, 400));
-    }
+    };
     if (PROSE_TAGS.test(tag) && wc >= 8 && !flags.inChatDemo) {
       proseWordCount += wc;
-    }
+    };
     return wc;
   }
   function walkNestedCandidates(node) {
@@ -8526,11 +8558,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (isElementHidden(node) || SKIP_TAGS.test(node.tagName)) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return;
-    }
+    };
     if (CANDIDATE.test(node.tagName)) {
       walk(node);
       return;
-    }
+    };
     var kids = node.childNodes;
     for (var i = 0; i < kids.length; i++) {
       if (kids[i] && kids[i].nodeType === 1) walkNestedCandidates(kids[i]);
@@ -8541,7 +8573,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (isElementHidden(node)) {
       if ((node.textContent || "").trim()) hiddenBlocks++;
       return 0;
-    }
+    };
     if (SKIP_TAGS.test(node.tagName)) return 0;
     if (CANDIDATE.test(node.tagName)) {
       var rawTxt = extractCleanNodeText(node, true).replace(/[ \\t]+/g, " ").trim();
@@ -8549,9 +8581,9 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       var nested = node.childNodes;
       for (var n = 0; n < nested.length; n++) {
         if (nested[n] && nested[n].nodeType === 1) walkNestedCandidates(nested[n]);
-      }
+      };
       return 0;
-    }
+    };
     var flowWords = 0;
     var returned = 0;
     var buf = "";
@@ -8573,16 +8605,16 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
       if (child.nodeType === 3) {
         if (child.nodeValue) buf += child.nodeValue;
         return;
-      }
+      };
       if (child.nodeType !== 1) return;
       if (child.tagName === "BR") {
         if (buf && !/\\s$/.test(buf)) buf += " ";
         return;
-      }
+      };
       if (isElementHidden(child) || SKIP_TAGS.test(child.tagName)) {
         if ((child.textContent || "").trim()) hiddenBlocks++;
         return;
-      }
+      };
       if (INLINE.test(child.tagName)) {
         var inlineFlags = contextFlags(child);
         var parentFlags = contextFlags(node);
@@ -8590,11 +8622,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           flushBuf();
           flowWords += walk(child, true);
           return;
-        }
+        };
         var inlineKids = child.childNodes;
         for (var ii = 0; ii < inlineKids.length; ii++) consume(inlineKids[ii]);
         return;
-      }
+      };
       takeFlow();
       walk(child, false);
     }
@@ -8607,11 +8639,11 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
   var text = textParts.join("\\n\\n");
   if (!text && !isElementHidden(root)) {
     text = extractCleanNodeText(root).trim();
-  }
+  };
   var allWords = text ? text.split(/\\s+/).filter(Boolean) : [];
   if (proseWordCount === 0 && allWords.length > 0 && blocks.length === 0) {
     proseWordCount = allWords.length;
-  }
+  };
   var links = [];
   var aEls = document.querySelectorAll("a[href]");
   for (var aIdx = 0; aIdx < aEls.length && links.length < 300; aIdx++) {
@@ -8620,7 +8652,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
     if (href) {
       links.push({ href, text: (aEl.textContent || "").trim().slice(0, 100) });
     }
-  }
+  };
   var attributes = [];
   var allEls = root.querySelectorAll("*");
   for (var eIdx = 0; eIdx < allEls.length && eIdx < 1e3 && attributes.length < 300; eIdx++) {
@@ -8635,7 +8667,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         }
       }
     }
-  }
+  };
   var lang = document.documentElement && document.documentElement.getAttribute("lang") || "";
   return {
     text: text.slice(0, 2e5),
@@ -8706,7 +8738,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         hasText = true;
         break;
       }
-    }
+    };
     if (hasText) {
       const fam = cs.fontFamily || "";
       out.fonts[fam] = (out.fonts[fam] || 0) + 1;
@@ -8718,7 +8750,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         if (!seenFontSizes.has(roundedFs)) {
           seenFontSizes.add(roundedFs);
           out.fontSizes.push(roundedFs);
-        }
+        };
         const lhPx = parsePx(cs.lineHeight, fs);
         const lhRatio = lhPx !== null && fs > 0 ? Number((lhPx / fs).toFixed(2)) : null;
         const lsPx = cs.letterSpacing === "normal" ? 0 : parsePx(cs.letterSpacing, fs);
@@ -8733,7 +8765,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           });
         }
       }
-    }
+    };
     const corners = [
       cs.borderTopLeftRadius,
       cs.borderTopRightRadius,
@@ -8746,7 +8778,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         seenRadii.add(br);
         out.radii.push(br);
       }
-    }
+    };
     const spaceProps = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft, cs.gap];
     for (const sp of spaceProps) {
       const px = parsePx(sp);
@@ -8754,7 +8786,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         seenSpacings.add(px);
         out.spacings.push(px);
       }
-    }
+    };
     if ((tag === "A" || tag === "BUTTON") && out.ctas.length < 30) {
       const bg = cs.backgroundColor || "";
       const a = bg.match(/rgba?\\([^)]*?,\\s*([\\d.]+)\\)$/);
@@ -8787,7 +8819,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
           location: loc
         });
       }
-    }
+    };
     if ((tag === "H1" || tag === "H2" || tag === "H3") && out.headings.length < 12) {
       out.headings.push({
         tag,
@@ -8806,7 +8838,7 @@ exports[`buildPageScript with includeSystem injects system axis extractor 1`] = 
         }
       });
     }
-  }
+  };
   const bodyBg = getComputedStyle(document.body).backgroundColor;
   const htmlBg = getComputedStyle(document.documentElement).backgroundColor;
   out.surface = bodyBg && bodyBg !== "rgba(0, 0, 0, 0)" ? bodyBg : htmlBg;

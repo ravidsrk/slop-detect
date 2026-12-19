@@ -5,7 +5,7 @@
 // and Impeccable-style inline `data-slop-ignore="<id>: <reason>"` waivers.
 
 import { scorePatterns } from './design-score.js';
-import { verdictFor } from './verdict.js';
+import { gradeForScore, verdictFor } from './verdict.js';
 
 export type AssertionLevel = 'off' | 'warn' | 'error';
 
@@ -101,27 +101,73 @@ export function parseSlopRc(
   return obj as SlopRcConfig;
 }
 
-function matchesUrlPattern(url: string, pattern: string): boolean {
-  if (!pattern) return false;
-  // Detect glob-style wildcards (`*` / `?`) when not explicitly using regex anchors/groups/escapes
-  const looksLikeGlob = pattern.includes('*') && !/[\\^$()[\]|+]|\.\*/.test(pattern);
-  if (!looksLikeGlob) {
-    try {
-      const re = new RegExp(pattern);
-      if (re.test(url)) return true;
-    } catch {
-      // Fallback to glob-style matching
+function matchesGlob(str: string, pattern: string): boolean {
+  if (!pattern || pattern.length > 256) return false;
+  // Convert glob wildcards safely (anchored, linear-time DP, zero ReDoS).
+  // Supports `*` (any sequence) and `?` (single char).
+  let si = 0;
+  let pi = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+  while (si < str.length) {
+    if (pi < pattern.length && (pattern[pi] === '?' || pattern[pi] === str[si])) {
+      si++;
+      pi++;
+    } else if (pi < pattern.length && pattern[pi] === '*') {
+      starIdx = pi;
+      matchIdx = si;
+      pi++;
+    } else if (starIdx !== -1) {
+      pi = starIdx + 1;
+      matchIdx++;
+      si = matchIdx;
+    } else {
+      return false;
     }
   }
-  const globRe = new RegExp(
-    '^' +
-      pattern
-        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*/g, '.*')
-        .replace(/\?/g, '.') +
-      '$'
-  );
-  return globRe.test(url);
+  while (pi < pattern.length && pattern[pi] === '*') pi++;
+  return pi === pattern.length;
+}
+
+function matchesUrlPattern(url: string, pattern: string): boolean {
+  if (!pattern || typeof pattern !== 'string' || pattern.length > 256) return false;
+  const trimmed = pattern.trim();
+  if (!trimmed) return false;
+
+  // For full http(s) patterns, match origin and pathname separately so
+  // `https://example.com/*` can never match `https://example.com.evil.com/`.
+  if (/^https?:\/\//i.test(trimmed)) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      return false;
+    }
+    const schemeEnd = trimmed.indexOf('://') + 3;
+    const slashIdx = trimmed.indexOf('/', schemeEnd);
+    const patOrigin = (slashIdx === -1 ? trimmed : trimmed.slice(0, slashIdx)).toLowerCase();
+    const patPath = slashIdx === -1 ? '/*' : trimmed.slice(slashIdx);
+    const actualOrigin = parsedUrl.origin.toLowerCase();
+    if (!matchesGlob(actualOrigin, patOrigin)) return false;
+    // Prevent a trailing `*` in a host-only pattern like `https://example.com*` from matching `.evil.com`
+    if (!patOrigin.includes('*') && actualOrigin !== patOrigin) return false;
+    const actualPath = `${parsedUrl.pathname}${parsedUrl.search}`;
+    return matchesGlob(actualPath, patPath) || matchesGlob(parsedUrl.pathname, patPath);
+  }
+
+  // Path-only patterns match against pathname (or raw URL if not parseable).
+  try {
+    const parsedUrl = new URL(url);
+    if (trimmed.startsWith('/')) {
+      return (
+        matchesGlob(parsedUrl.pathname, trimmed) ||
+        matchesGlob(`${parsedUrl.pathname}${parsedUrl.search}`, trimmed)
+      );
+    }
+  } catch {
+    // fall through to raw anchored glob
+  }
+  return matchesGlob(url, trimmed);
 }
 
 export function resolveSlopConfigForUrl(
@@ -280,6 +326,9 @@ export function applyConfigAndInlineWaivers(
   opts: {
     config?: SlopRcConfig | null;
     inlineWaivers?: InlineWaiver[] | null;
+    /** Opt-in flag to honor HTML `data-slop-ignore` / `<!-- slop-ignore -->` waivers (#379). Default: false. */
+    allowInlineIgnores?: boolean;
+    /** Explicit opt-out alias; takes precedence over `allowInlineIgnores`. */
     noInlineIgnores?: boolean;
     only?: string | string[] | null;
     skip?: string | string[] | null;
@@ -287,7 +336,11 @@ export function applyConfigAndInlineWaivers(
 ) {
   if (!result || typeof result !== 'object') return result;
 
-  const rawScore = typeof result.rawScore === 'number' ? result.rawScore : result.score;
+  const inlineAllowed = opts.allowInlineIgnores === true && !opts.noInlineIgnores;
+  const rawScore =
+    typeof result.rawScore === 'number' && Number.isFinite(result.rawScore)
+      ? result.rawScore
+      : result.score;
   const resolved = resolveSlopConfigForUrl(opts.config, result.finalUrl || result.url || '');
   const existingWaivers: Array<{ id: string; source: string; reason: string }> = Array.isArray(
     result.waivedPatterns
@@ -302,7 +355,7 @@ export function applyConfigAndInlineWaivers(
   for (const w of existingWaivers) {
     if (w && w.id) {
       const src = (w.source as 'inline' | 'config' | 'design-md') || 'design-md';
-      if (opts.noInlineIgnores && src === 'inline') continue;
+      if (!inlineAllowed && src === 'inline') continue;
       waiverMap.set(w.id, {
         id: w.id,
         source: src,
@@ -316,7 +369,7 @@ export function applyConfigAndInlineWaivers(
       waiverMap.set(id, { id, source: 'config', reason });
     }
   }
-  if (!opts.noInlineIgnores && Array.isArray(opts.inlineWaivers)) {
+  if (inlineAllowed && Array.isArray(opts.inlineWaivers)) {
     for (const w of opts.inlineWaivers) {
       if (w && w.id && !waiverMap.has(w.id)) {
         waiverMap.set(w.id, {
@@ -343,8 +396,8 @@ export function applyConfigAndInlineWaivers(
 
   const triggeredWaived: Array<{ id: string; source: string; reason: string }> = [];
   patterns = patterns.map((p) => {
-    // If --no-inline-ignores is set, only un-waive previously inline-waived patterns
-    if (opts.noInlineIgnores && p.waived && p.waiverSource === 'inline') {
+    // When inline ignores are disabled, un-waive previously inline-waived patterns only
+    if (!inlineAllowed && p.waived && p.waiverSource === 'inline') {
       const copy = { ...p, triggered: true };
       delete copy.waived;
       delete copy.waiverReason;
@@ -408,10 +461,12 @@ export function applyConfigAndInlineWaivers(
     }
     if (scoredAxes.length > 0 && typeof nextResult.unifiedScore === 'number') {
       const maxS = Math.max(...scoredAxes.map((a) => a.score));
-      const dirty = scoredAxes.filter((a) => a.score >= 10).length;
+      const dirty = scoredAxes.filter((a) => (a.tier || 'Clean') !== 'Clean').length;
       const unifiedScore = Math.min(100, maxS + Math.max(0, dirty - 1) * 6);
       nextResult.unifiedScore = unifiedScore;
       nextResult.unifiedTier = unifiedScore >= 28 ? 'Heavy' : unifiedScore >= 10 ? 'Mild' : 'Clean';
+      nextResult.unifiedGrade = gradeForScore(unifiedScore);
+      nextResult.dirtyAxes = dirty;
     }
   }
 

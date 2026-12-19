@@ -43,7 +43,16 @@ export function aggregateRuns(runs: any[] = [], method: 'median' | 'pessimistic'
       aggregatedScore: null,
     };
   }
-  if (runs.some((run) => !run || run.blocked || run.error || typeof run.score !== 'number')) {
+  if (
+    runs.some(
+      (run) =>
+        !run ||
+        run.blocked ||
+        run.error ||
+        typeof run.score !== 'number' ||
+        !Number.isFinite(run.score)
+    )
+  ) {
     return {
       ok: false,
       message: 'Scan could not run. This is not a Clean score.',

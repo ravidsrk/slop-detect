@@ -3,6 +3,7 @@
 
 import { PATTERNS } from './patterns.js';
 import { COPY_PATTERNS } from './copyPatterns.js';
+import { sanitizeUntrustedScalar } from './sanitize.js';
 
 export const AVOID_LIST_WORD_CAP = 120;
 
@@ -14,7 +15,13 @@ export function countWords(text: string): number {
 }
 
 export function scanCouldNotScore(result: any): boolean {
-  return !result || result.blocked || result.error || typeof result.score !== 'number';
+  return (
+    !result ||
+    result.blocked ||
+    result.error ||
+    typeof result.score !== 'number' ||
+    !Number.isFinite(result.score)
+  );
 }
 
 export function triggeredPatterns(result: any): any[] {
@@ -75,9 +82,7 @@ export function firstSample(pattern: any): string {
 }
 
 function clip(text: string, max: number): string {
-  const clean = text.replace(/"/g, "'");
-  if (clean.length <= max) return clean;
-  return clean.slice(0, max).trim();
+  return sanitizeUntrustedScalar(String(text || '').replace(/"/g, "'"), max);
 }
 
 export function buildAvoidList(result: any): string {
@@ -85,7 +90,8 @@ export function buildAvoidList(result: any): string {
     return 'Scan could not run. This is not a Clean score.';
   }
   const patterns = triggeredPatterns(result);
-  const intro = `Avoid list for ${result.url || 'this page'} (${result.score}/100 ${result.tier || 'unknown'}).`;
+  const safeUrl = sanitizeUntrustedScalar(result.url || 'this page', 160);
+  const intro = `Avoid list for ${safeUrl} (${result.score}/100 ${sanitizeUntrustedScalar(result.tier || 'unknown', 32)}).`;
   if (patterns.length === 0) {
     return `${intro}\nNo triggered patterns.\nRe-scan after the edit.`;
   }
@@ -193,9 +199,11 @@ export function diffScanFindings(
 }
 
 function axisScore(result: any, axis: string): number | null {
-  if (axis === 'design') return typeof result?.score === 'number' ? result.score : null;
+  if (axis === 'design') {
+    return typeof result?.score === 'number' && Number.isFinite(result.score) ? result.score : null;
+  }
   const value = result?.axes?.[axis]?.score;
-  return typeof value === 'number' ? value : null;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 // Refuse a comparison when the definitions versions differ. A mismatch is an
@@ -311,7 +319,7 @@ export function regressionAgainstBaseline(
   const patterns = triggeredPatterns(current)
     .filter((p) => p?.status !== 'review' && p?.weight !== 0)
     .map((pattern) => String(pattern.id));
-  if (!baseline || typeof baseline.score !== 'number') {
+  if (!baseline || typeof baseline.score !== 'number' || !Number.isFinite(baseline.score)) {
     return { establish: true, silent: true, worse: false, text: '' };
   }
   const before = new Set(baseline.patterns || []);
