@@ -159,9 +159,10 @@ jobs:
         if: steps.creds.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "$PR_NUMBER" --body \
+          gh pr comment "$PR_NUMBER" -R "$REPO" --body \
             "Preview deployed for \`$HEAD_REF\` @ \`$HEAD_SHA\` (branch preview binding preview KV only — see docs/operations/STAGING.md). Find the build under the slop-detector Pages project deployments in the Cloudflare dashboard."
