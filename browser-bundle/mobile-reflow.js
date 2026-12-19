@@ -305,14 +305,14 @@
     const lb = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
     return [lr, lg, lb];
   }
-  function parseColorRaw2(str) {
-    if (!str) return null;
+  function parseColorRaw2(str, depth = 0) {
+    if (!str || depth > 8) return null;
     if (typeof str === "object" && typeof str.r === "number") {
       if (str.oklab && str.oklch) return str;
       return buildFromSrgb(str.r, str.g, str.b, str.a ?? 1);
     }
     const s = String(str).trim();
-    if (!s || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
+    if (!s || s.length > 1024 || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
       return null;
     }
     const lower = s.toLowerCase();
@@ -343,15 +343,15 @@
     if (fnMatch) {
       const fn = fnMatch[1].toLowerCase();
       const body = fnMatch[2].trim();
-      let depth = 0;
+      let parenDepth = 0;
       for (let i = 0; i < body.length; i++) {
-        if (body[i] === "(") depth++;
+        if (body[i] === "(") parenDepth++;
         else if (body[i] === ")") {
-          depth--;
-          if (depth < 0) return null;
+          parenDepth--;
+          if (parenDepth < 0) return null;
         }
       }
-      if (depth !== 0) return null;
+      if (parenDepth !== 0) return null;
       if (fn === "rgb" || fn === "rgba") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -517,19 +517,19 @@
         const parseMixItem = (itemStr) => {
           const pctMatch = itemStr.match(/^(.*?)\s+([+-]?(?:\d+\.?\d*|\.\d+)%)\s*$/);
           if (pctMatch) {
-            const col2 = parseColorRaw2(pctMatch[1].trim());
+            const col2 = parseColorRaw2(pctMatch[1].trim(), depth + 1);
             const pct = parseFloat(pctMatch[2]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
           }
           const leadPct = itemStr.match(/^\s*([+-]?(?:\d+\.?\d*|\.\d+)%)\s+(.*)$/);
           if (leadPct) {
-            const col2 = parseColorRaw2(leadPct[2].trim());
+            const col2 = parseColorRaw2(leadPct[2].trim(), depth + 1);
             const pct = parseFloat(leadPct[1]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
           }
-          const col = parseColorRaw2(itemStr.trim());
+          const col = parseColorRaw2(itemStr.trim(), depth + 1);
           if (!col) return null;
           return { col, pct: null };
         };

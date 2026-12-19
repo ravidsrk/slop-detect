@@ -308,14 +308,14 @@
     const lb = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
     return [lr, lg, lb];
   }
-  function parseColorRaw2(str) {
-    if (!str) return null;
+  function parseColorRaw2(str, depth = 0) {
+    if (!str || depth > 8) return null;
     if (typeof str === "object" && typeof str.r === "number") {
       if (str.oklab && str.oklch) return str;
       return buildFromSrgb(str.r, str.g, str.b, str.a ?? 1);
     }
     const s = String(str).trim();
-    if (!s || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
+    if (!s || s.length > 1024 || s === "none" || s.toLowerCase() === "currentcolor" || s.toLowerCase() === "inherit") {
       return null;
     }
     const lower = s.toLowerCase();
@@ -346,15 +346,15 @@
     if (fnMatch) {
       const fn = fnMatch[1].toLowerCase();
       const body = fnMatch[2].trim();
-      let depth = 0;
+      let parenDepth = 0;
       for (let i = 0; i < body.length; i++) {
-        if (body[i] === "(") depth++;
+        if (body[i] === "(") parenDepth++;
         else if (body[i] === ")") {
-          depth--;
-          if (depth < 0) return null;
+          parenDepth--;
+          if (parenDepth < 0) return null;
         }
       }
-      if (depth !== 0) return null;
+      if (parenDepth !== 0) return null;
       if (fn === "rgb" || fn === "rgba") {
         const parsed = splitFnArgs(body);
         if (!parsed || parsed.channels.length !== 3) return null;
@@ -520,19 +520,19 @@
         const parseMixItem = (itemStr) => {
           const pctMatch = itemStr.match(/^(.*?)\s+([+-]?(?:\d+\.?\d*|\.\d+)%)\s*$/);
           if (pctMatch) {
-            const col2 = parseColorRaw2(pctMatch[1].trim());
+            const col2 = parseColorRaw2(pctMatch[1].trim(), depth + 1);
             const pct = parseFloat(pctMatch[2]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
           }
           const leadPct = itemStr.match(/^\s*([+-]?(?:\d+\.?\d*|\.\d+)%)\s+(.*)$/);
           if (leadPct) {
-            const col2 = parseColorRaw2(leadPct[2].trim());
+            const col2 = parseColorRaw2(leadPct[2].trim(), depth + 1);
             const pct = parseFloat(leadPct[1]) / 100;
             if (!col2 || Number.isNaN(pct) || pct < 0 || pct > 1) return null;
             return { col: col2, pct };
           }
-          const col = parseColorRaw2(itemStr.trim());
+          const col = parseColorRaw2(itemStr.trim(), depth + 1);
           if (!col) return null;
           return { col, pct: null };
         };
@@ -1060,7 +1060,7 @@
       inHero: visHelpers.inHero
     };
 
-    const signals = {};
+    const signals = Object.create(null);
 
     try {
       signals["slop_fonts"] = ((ctx) => {
@@ -1102,6 +1102,7 @@
       const isInterOrGeist = (r) => matchesPrefix(r, ["inter", "geist"]);
       let slopCount = 0, primaryCount = 0, secondaryCount = 0, interOrGeistCount = 0, total = 0, accentSerifWords = 0;
       const seen = /* @__PURE__ */ new Set();
+      const slopFamiliesSet = /* @__PURE__ */ new Set();
       const locs = [];
       for (const el of visible) {
         if (!el.textContent || !el.textContent.trim()) continue;
@@ -1116,6 +1117,7 @@
         );
         if (slop) {
           slopCount++;
+          if (resolved && slopFamiliesSet.size < 10) slopFamiliesSet.add(resolved);
           if (typeof addLoc === "function") addLoc(locs, el);
           if (isPrimary(fam)) primaryCount++;
           else if (isSecondary(fam)) secondaryCount++;
@@ -1132,6 +1134,9 @@
       const heroIsSlop = Boolean(
         heroResolved && (typeof resolveRenderedFont2 === "function" ? isSlopFont2(heroResolved) : isSlopFont2(heroRawFam))
       );
+      if (heroIsSlop && heroResolved && slopFamiliesSet.size < 10) {
+        slopFamiliesSet.add(heroResolved);
+      }
       if (heroIsSlop && h1 && typeof addLoc === "function") {
         const h1Locs = [];
         addLoc(h1Locs, h1);
@@ -1154,6 +1159,7 @@
         heroIsSlop,
         heroFam: heroRawFam,
         resolvedHeroFam: heroResolved,
+        slopFamilies: Array.from(slopFamiliesSet),
         secondaryOnly,
         interOrGeistOnly,
         interLifecycleStatus: "decaying",
@@ -1670,54 +1676,60 @@
         };
       }
       const datePat = /^(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:,?\s+\d{4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{4}|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s+\d{4})?|q[1-4]\s+\d{4})$/i;
+      const eyebrowCandidates = [];
+      for (const el of visible) {
+        if (/^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName)) continue;
+        if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
+          continue;
+        if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
+        const txt = (el.textContent || "").trim();
+        if (!txt || txt.length < 2 || txt.length > 50) continue;
+        if (datePat.test(txt)) continue;
+        const words = txt.split(/\s+/).filter(Boolean);
+        if (words.length === 0 || words.length > 6) continue;
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        const tracked = fs > 0 && ls / fs >= 0.06;
+        const transformCaps = cs.textTransform === "uppercase";
+        const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
+        if (!tracked && !transformCaps && !sourceCaps) continue;
+        const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
+        eyebrowCandidates.push({ el, r: el.getBoundingClientRect(), txt, mode });
+        if (eyebrowCandidates.length >= 400) break;
+      }
       const samples = [];
       const nodeIds = [];
       let matchedHeadings = 0;
-      for (const h of targetHeadings) {
+      const cappedHeadings = targetHeadings.slice(0, 80);
+      for (const h of cappedHeadings) {
         const hr = h.getBoundingClientRect();
         let foundForHeading = false;
-        for (const el of visible) {
-          if (el === h || /^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName))
-            continue;
-          if (typeof el.closest === "function" && el.closest("nav, footer, button, table, time"))
-            continue;
-          if (typeof el.getAttribute === "function" && el.getAttribute("datetime")) continue;
-          const r = el.getBoundingClientRect();
+        for (const cand of eyebrowCandidates) {
+          if (cand.el === h) continue;
+          const r = cand.r;
           if (r.bottom > hr.top + 8 || r.bottom < hr.top - 48) continue;
           if (Math.abs(r.left - hr.left) > 300 && Math.abs(r.left + r.width / 2 - (hr.left + hr.width / 2)) > 200) {
             continue;
           }
-          const txt = (el.textContent || "").trim();
-          if (!txt || txt.length < 2 || txt.length > 50) continue;
-          if (datePat.test(txt)) continue;
-          const words = txt.split(/\s+/).filter(Boolean);
-          if (words.length === 0 || words.length > 6) continue;
-          const cs = getComputedStyle(el);
-          const fs = parseFloat(cs.fontSize) || 16;
-          if (fs > 14) continue;
-          const ls = parseFloat(cs.letterSpacing) || 0;
-          const tracked = fs > 0 && ls / fs >= 0.06;
-          const transformCaps = cs.textTransform === "uppercase";
-          const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
-          if (!tracked && !transformCaps && !sourceCaps) continue;
           foundForHeading = true;
-          const mode = transformCaps ? "transform" : sourceCaps ? "source" : "tracked";
-          if (samples.length < 5) samples.push({ text: txt.slice(0, 35), mode });
-          const tag = el.tagName ? el.tagName.toLowerCase() : "div";
-          const nid = el.id ? "#" + el.id : `${tag}:${Math.round(r.top || 0)}:${txt.slice(0, 20)}`;
+          if (samples.length < 5) samples.push({ text: cand.txt.slice(0, 35), mode: cand.mode });
+          const tag = cand.el.tagName ? cand.el.tagName.toLowerCase() : "div";
+          const nid = cand.el.id ? "#" + cand.el.id : `${tag}:${Math.round(r.top || 0)}:${cand.txt.slice(0, 20)}`;
           if (!nodeIds.includes(nid)) nodeIds.push(nid);
           break;
         }
         if (foundForHeading) matchedHeadings++;
       }
-      const ratio = +(matchedHeadings / targetHeadings.length).toFixed(3);
+      const ratio = +(matchedHeadings / cappedHeadings.length).toFixed(3);
       return {
         eyebrowCount: matchedHeadings,
-        headingCount: targetHeadings.length,
+        headingCount: cappedHeadings.length,
         ratio,
         samples,
         nodeIds,
-        triggered: targetHeadings.length >= 1 && ratio >= 0.6
+        triggered: cappedHeadings.length >= 1 && ratio >= 0.6
       };
     })(ctx);
     } catch (e) {
@@ -1897,11 +1909,12 @@
       }
       candidates.sort((a, b) => a.top - b.top);
       let bestCluster = 0;
+      let right = 0;
       for (let i = 0; i < candidates.length; i++) {
-        let n = 1;
-        for (let j = i + 1; j < candidates.length; j++) {
-          if (Math.abs(candidates[j].top - candidates[i].top) < 80) n++;
+        while (right < candidates.length && candidates[right].top - candidates[i].top < 80) {
+          right++;
         }
+        const n = right - i;
         if (n > bestCluster) bestCluster = n;
       }
       return { clusterSize: bestCluster, triggered: bestCluster >= 3 };
@@ -2268,27 +2281,24 @@
         }
       }
       const cardSet = new Set(cards);
-      let nested = 0;
-      const samples = [];
+      const hasCardAncestorSet = /* @__PURE__ */ new Set();
+      const cardsWithCardChild = /* @__PURE__ */ new Set();
       for (const el of cards) {
-        let anc = el.parentElement, hasCardAncestor = false;
+        let anc = el.parentElement;
         let guard = 0;
         while (anc && guard++ < 30) {
           if (cardSet.has(anc)) {
-            hasCardAncestor = true;
-            break;
+            hasCardAncestorSet.add(el);
+            cardsWithCardChild.add(anc);
           }
           anc = anc.parentElement;
         }
-        if (!hasCardAncestor) continue;
-        let containsCard = false;
-        for (const other of cards) {
-          if (other !== el && el.contains(other)) {
-            containsCard = true;
-            break;
-          }
-        }
-        if (containsCard) continue;
+      }
+      let nested = 0;
+      const samples = [];
+      for (const el of cards) {
+        if (!hasCardAncestorSet.has(el)) continue;
+        if (cardsWithCardChild.has(el)) continue;
         if (inTransformedFrame(el)) continue;
         nested++;
         if (samples.length < 3) {
@@ -2455,19 +2465,25 @@
           doubleSlashChrome++;
         }
       }
-      for (const h of headings) {
+      const chromeEyebrows = [];
+      for (const el of visible) {
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        if (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06) {
+          chromeEyebrows.push({ el, bottom: el.getBoundingClientRect().bottom });
+          if (chromeEyebrows.length >= 400) break;
+        }
+      }
+      const cappedChromeHeadings = headings.slice(0, 80);
+      for (const h of cappedChromeHeadings) {
         const hr = h.getBoundingClientRect();
-        for (const el of visible) {
-          if (el === h) continue;
-          const r = el.getBoundingClientRect();
-          if (r.bottom <= hr.top + 8 && r.bottom >= hr.top - 48) {
-            const cs = getComputedStyle(el);
-            const fs = parseFloat(cs.fontSize) || 16;
-            const ls = parseFloat(cs.letterSpacing) || 0;
-            if (fs <= 14 && (cs.textTransform === "uppercase" || fs > 0 && ls / fs >= 0.06)) {
-              trackedEyebrows++;
-              break;
-            }
+        for (const cand of chromeEyebrows) {
+          if (cand.el === h) continue;
+          if (cand.bottom <= hr.top + 8 && cand.bottom >= hr.top - 48) {
+            trackedEyebrows++;
+            break;
           }
         }
       }
@@ -2629,7 +2645,7 @@
         document.querySelectorAll(
           "main > section, body > section, main > div, body > header, body > footer"
         )
-      );
+      ).slice(0, 100);
       const roles = [];
       rawSections.forEach((sec, idx) => {
         const txt = (sec.textContent || "").toLowerCase();
@@ -3145,7 +3161,7 @@
       sig.locations = locs.slice(0, 5);
     }
 
-    const craftSignals = {};
+    const craftSignals = Object.create(null);
 
     try {
       craftSignals["gray_on_color"] = ((ctx) => {
@@ -3783,7 +3799,7 @@
       craftSignals["form_no_failure_feedback"] = { triggered: false, error: e.message };
     }
 
-    const experimentalSignals = {};
+    const experimentalSignals = Object.create(null);
 
 
     const extractInlineWaivers = function extractInlineWaivers() {

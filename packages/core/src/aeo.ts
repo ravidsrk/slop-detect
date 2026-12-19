@@ -591,35 +591,109 @@ function pickCheck(id: string) {
 
 export const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MB
 
-export async function readCapped(res: Response, maxBytes = MAX_HTML_BYTES): Promise<string> {
-  if (!res.body || typeof res.body.getReader !== 'function') {
-    const t = await res.text();
-    return t.length > maxBytes ? t.slice(0, maxBytes) : t;
+const _pendingTimeouts = new WeakMap<
+  Response,
+  { timer: ReturnType<typeof setTimeout>; controller: AbortController; deadline: number }
+>();
+
+function releaseResponseTimer(res: Response | null | undefined) {
+  if (!res) return;
+  const entry = _pendingTimeouts.get(res);
+  if (entry) {
+    clearTimeout(entry.timer);
+    _pendingTimeouts.delete(res);
   }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-    if (total >= maxBytes) {
+}
+
+export async function readCapped(
+  res: Response,
+  maxBytes = MAX_HTML_BYTES,
+  timeoutMs?: number
+): Promise<string> {
+  const tracked = _pendingTimeouts.get(res);
+  const deadline =
+    typeof timeoutMs === 'number'
+      ? Date.now() + timeoutMs
+      : tracked
+        ? tracked.deadline
+        : Date.now() + 30_000;
+
+  try {
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      const textPromise = res.text();
+      const remaining = Math.max(1, deadline - Date.now());
+      const t = await Promise.race([
+        textPromise,
+        new Promise<string>((_, reject) =>
+          setTimeout(() => reject(new Error('Body read timed out')), remaining)
+        ),
+      ]);
+      return t.length > maxBytes ? t.slice(0, maxBytes) : t;
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          try {
+            await reader.cancel();
+          } catch {
+            /* ignore */
+          }
+          throw new Error('Body read timed out');
+        }
+        let stepTimer: ReturnType<typeof setTimeout> | undefined;
+        const { done, value } = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            stepTimer = setTimeout(() => {
+              try {
+                tracked?.controller?.abort();
+              } catch {
+                /* ignore */
+              }
+              reject(new Error('Body read timed out'));
+            }, remaining);
+          }),
+        ]).finally(() => {
+          if (stepTimer) clearTimeout(stepTimer);
+        });
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        const take = Math.min(value.byteLength, maxBytes - total);
+        if (take > 0) {
+          chunks.push(take === value.byteLength ? value : value.subarray(0, take));
+          total += take;
+        }
+        if (total >= maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            /* ignore */
+          }
+          break;
+        }
+      }
+    } catch (err) {
       try {
         await reader.cancel();
       } catch {
         /* ignore */
       }
-      break;
+      throw err;
     }
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      merged.set(c, off);
+      off += c.byteLength;
+    }
+    return new TextDecoder('utf-8', { fatal: false }).decode(merged);
+  } finally {
+    releaseResponseTimer(res);
   }
-  const merged = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    merged.set(c, off);
-    off += c.byteLength;
-  }
-  return new TextDecoder('utf-8', { fatal: false }).decode(merged.subarray(0, maxBytes));
 }
 
 function readBodyCapped(
@@ -630,7 +704,10 @@ function readBodyCapped(
   const cl = res.headers.get('content-length');
   if (cl && !streamWhenOversized) {
     const n = Number(cl);
-    if (Number.isFinite(n) && n > maxBytes) return Promise.resolve('');
+    if (Number.isFinite(n) && n > maxBytes) {
+      releaseResponseTimer(res);
+      return Promise.resolve('');
+    }
   }
   return readCapped(res, maxBytes);
 }
@@ -643,10 +720,14 @@ async function fetchWithTimeout(
   isUrlAllowed?: (url: string) => boolean
 ): Promise<Response> {
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
+  const deadline = Date.now() + timeoutMs;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     if (typeof isUrlAllowed !== 'function') {
-      return await fetchImpl(url, { ...init, signal: controller.signal, redirect: 'follow' });
+      const res = await fetchImpl(url, { ...init, signal: controller.signal, redirect: 'follow' });
+      // Keep the abort timer alive until readBodyCapped/readCapped finishes reading the body (#380).
+      _pendingTimeouts.set(res, { timer, controller, deadline });
+      return res;
     }
     let current = String(url);
     for (let hop = 0; hop < 6; hop++) {
@@ -669,13 +750,15 @@ async function fetchWithTimeout(
         current = new URL(res.headers.get('location')!, current).toString();
         continue;
       }
+      _pendingTimeouts.set(res, { timer, controller, deadline });
       return res;
     }
     const e: any = new Error('blocked: too many redirects');
     e.code = 'too_many_redirects';
     throw e;
-  } finally {
-    clearTimeout(t);
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
   }
 }
 
@@ -1031,6 +1114,61 @@ export function aiBotsBlockedByRobots(robotsTxt: string, pathname = '/') {
   return evaluateRobotsTxt(robotsTxt, pathname);
 }
 
+// Linear-time HTML tag scanner helpers — replaces all dual `[^>]*` regexes (#380).
+function extractTagBlocksLinear(
+  html: string,
+  openTagRe: RegExp,
+  predicate?: (openTag: string, tagName: string) => boolean
+): Array<{ tagName: string; openTag: string; inner: string; full: string }> {
+  const out: Array<{ tagName: string; openTag: string; inner: string; full: string }> = [];
+  const lower = html.toLowerCase();
+  const re = new RegExp(
+    openTagRe.source,
+    openTagRe.flags.includes('g') ? openTagRe.flags : openTagRe.flags + 'g'
+  );
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const openTag = m[0];
+    const tagName = (m[1] || '').toLowerCase();
+    if (!tagName) continue;
+    if (predicate && !predicate(openTag, tagName)) continue;
+    const bodyStart = m.index + openTag.length;
+    const closeToken = `</${tagName}>`;
+    const closeIdx = lower.indexOf(closeToken, bodyStart);
+    if (closeIdx === -1) continue;
+    const fullEnd = closeIdx + closeToken.length;
+    out.push({
+      tagName,
+      openTag,
+      inner: html.slice(bodyStart, closeIdx),
+      full: html.slice(m.index, fullEnd),
+    });
+    re.lastIndex = fullEnd;
+  }
+  return out;
+}
+
+function stripNonTextElementsLinear(html: string): string {
+  const lower = html.toLowerCase();
+  const re = /<(script|style|noscript|template|svg)\b[^>]*>/gi;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    out += html.slice(last, m.index) + ' ';
+    const closeToken = `</${m[1].toLowerCase()}>`;
+    const closeIdx = lower.indexOf(closeToken, m.index + m[0].length);
+    if (closeIdx === -1) {
+      last = html.length;
+      break;
+    }
+    last = closeIdx + closeToken.length;
+    re.lastIndex = last;
+  }
+  if (last < html.length) out += html.slice(last);
+  return out;
+}
+
 // ── A-01 (#288): Per-engine snippet & preview controls parser ────────────────
 export interface PreviewDirectivesResult {
   engines: {
@@ -1161,13 +1299,15 @@ export function parsePreviewDirectives(
     };
   };
 
-  // Measure [data-nosnippet] character coverage share
+  // Measure [data-nosnippet] character coverage share (linear scan, #380)
   const visibleProse = stripHtmlToText(htmlBody);
-  const nosnippetMatches: string[] =
-    String(htmlBody || '').match(/<([a-z0-9]+)\b[^>]*\bdata-nosnippet\b[^>]*>([\s\S]*?)<\/\1>/gi) ||
-    [];
-  const nosnippetChars = nosnippetMatches.reduce(
-    (s: number, m: string) => s + stripHtmlToText(m).length,
+  const nosnippetBlocks = extractTagBlocksLinear(
+    String(htmlBody || ''),
+    /<([a-z0-9]+)\b[^>]*>/gi,
+    (openTag) => /\bdata-nosnippet\b/i.test(openTag)
+  );
+  const nosnippetChars = nosnippetBlocks.reduce(
+    (s: number, b) => s + stripHtmlToText(b.inner).length,
     0
   );
   const nosnippetCharShare =
@@ -1205,9 +1345,8 @@ export function parsePreviewDirectives(
 }
 
 function stripHtmlToText(html: string): string {
-  return String(html || '')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+  const noComments = String(html || '').replace(/<!--[\s\S]*?-->/g, ' ');
+  return stripNonTextElementsLinear(noComments)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1285,7 +1424,7 @@ export function detectPromptInjection(
   const html = String(htmlBody || '');
 
   // 1. Poisoning outbound links (share/prompt URLs to AI engines with prefilled prompt)
-  const linkTags = html.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi) || [];
+  const linkTags = html.match(/<a\b[^>]*>/gi) || [];
   for (const tag of linkTags) {
     const hm = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
     if (!hm) continue;
@@ -1310,15 +1449,29 @@ export function detectPromptInjection(
     }
   }
 
-  // 2. Hidden DOM text & HTML comments containing prompt-override phrases
+  // 2. Hidden DOM text & HTML comments containing prompt-override phrases (linear scan, #380)
   const hiddenSnippets: string[] = [];
   const commentMatches = html.match(/<!--([\s\S]*?)-->/g) || [];
   hiddenSnippets.push(...commentMatches);
-  const inlineHiddenMatches =
-    html.match(
-      /<([a-z0-9]+)\b[^>]*?(?:(?<=[\s])hidden(?:\s*=\s*["'][^"']*["'])?(?=[\s>])|aria-hidden\s*=\s*["']true["']|class\s*=\s*["'][^"']*\b(?:sr-only|visually-hidden)\b[^"']*["']|style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?=\s*[;"']|\s*$)|font-size\s*:\s*0(?:\.0+)?(?:px|rem|em|%)?(?=\s*[;"']|\s*$)|left\s*:\s*-\d{3,}px)[^"']*["'])[^>]*>[\s\S]*?<\/\1>/gi
-    ) || [];
-  hiddenSnippets.push(...inlineHiddenMatches);
+  const isHiddenOpenTag = (openTag: string): boolean => {
+    if (/\s+hidden(?:\s*=\s*["'][^"']*["'])?(?=[\s>])/i.test(openTag)) return true;
+    if (/\baria-hidden\s*=\s*["']true["']/i.test(openTag)) return true;
+    const cm = openTag.match(/\bclass\s*=\s*["']([^"']*)["']/i);
+    if (cm && /\b(?:sr-only|visually-hidden)\b/i.test(cm[1])) return true;
+    const sm = openTag.match(/\bstyle\s*=\s*["']([^"']*)["']/i);
+    if (
+      sm &&
+      /(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?=\s*;|\s*$)|font-size\s*:\s*0(?:\.0+)?(?:px|rem|em|%)?(?=\s*;|\s*$)|left\s*:\s*-\d{3,}px)/i.test(
+        sm[1]
+      )
+    ) {
+      return true;
+    }
+    return false;
+  };
+  for (const blk of extractTagBlocksLinear(html, /<([a-z0-9]+)\b[^>]*>/gi, isHiddenOpenTag)) {
+    hiddenSnippets.push(blk.inner);
+  }
 
   for (const snip of hiddenSnippets) {
     const text = snip
@@ -1348,16 +1501,15 @@ export function detectPromptInjection(
     }
   }
 
-  // 4. JSON-LD and meta tag prompt injection
-  const ldBlocks =
-    html.match(
-      /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-    ) || [];
+  // 4. JSON-LD and meta tag prompt injection (linear scan, #380)
+  const ldBlocks = extractTagBlocksLinear(html, /<(script)\b[^>]*>/gi, (openTag) =>
+    /\btype\s*=\s*["']application\/ld\+json["']/i.test(openTag)
+  );
   for (const blk of ldBlocks) {
-    if (PROMPT_INJECTION_LEXICON.some((re) => re.test(blk))) {
+    if (PROMPT_INJECTION_LEXICON.some((re) => re.test(blk.full))) {
       findings.push({
         vector: 'jsonld_injection',
-        snippet: blk.replace(/\s+/g, ' ').slice(0, 140),
+        snippet: blk.full.replace(/\s+/g, ' ').slice(0, 140),
       });
     }
   }
@@ -1423,21 +1575,22 @@ export const LIGHTHOUSE_AGENT_AXE_RULES = [
 
 export function evaluateAgentOperability(htmlBody: string) {
   const html = String(htmlBody || '');
-  const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/gi) || [];
-  const links = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) || [];
+  const buttons = extractTagBlocksLinear(html, /<(button)\b[^>]*>/gi);
+  const links = extractTagBlocksLinear(html, /<(a)\b[^>]*>/gi);
   const totalInteractive = buttons.length + links.length;
   let namedInteractive = 0;
   for (const el of [...buttons, ...links]) {
-    const hasAria = /\baria-label(?:ledby)?\s*=\s*["'][^"']+["']/i.test(el);
-    const hasTitle = /\btitle\s*=\s*["'][^"']+["']/i.test(el);
-    const innerText = stripHtmlToText(el);
+    const hasAria = /\baria-label(?:ledby)?\s*=\s*["'][^"']+["']/i.test(el.openTag);
+    const hasTitle = /\btitle\s*=\s*["'][^"']+["']/i.test(el.openTag);
+    const innerText = stripHtmlToText(el.inner);
     if (hasAria || hasTitle || innerText.length > 0) namedInteractive++;
   }
   const accessibleNameRatio =
     totalInteractive > 0 ? Number((namedInteractive / totalInteractive).toFixed(3)) : 1;
-  const emptyPriceShell = /<[^>]+class\s*=\s*["'][^"']*price[^"']*["'][^>]*>\s*<\/[^>]+>/i.test(
-    html
+  const priceBlocks = extractTagBlocksLinear(html, /<([a-z0-9]+)\b[^>]*>/gi, (openTag) =>
+    /\bclass\s*=\s*["'][^"']*price[^"']*["']/i.test(openTag)
   );
+  const emptyPriceShell = priceBlocks.some((b) => b.inner.trim().length === 0);
   const healthy = accessibleNameRatio >= 0.8 && !emptyPriceShell;
   return {
     healthy,
@@ -1522,10 +1675,19 @@ export function validateMarkdownTwin(
   if (ct.includes('text/html')) {
     return { valid: false, strippedLength: 0, reason: 'html_content_type' };
   }
-  const stripped = String(body || '')
+  let stripped = String(body || '')
     .replace(/^\uFEFF?\s*---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-    .replace(/```json\r?\n(?:(?!```)[\s\S])*\r?\n```\s*$/i, '')
-    .trim();
+    .trimEnd();
+  // Strip trailing ```json ... ``` fence linearly without backtracking regex (#380).
+  if (stripped.endsWith('```')) {
+    const closeIdx = stripped.lastIndexOf('```');
+    const beforeClose = stripped.slice(0, closeIdx);
+    const openIdx = beforeClose.toLowerCase().lastIndexOf('```json');
+    if (openIdx >= 0 && !beforeClose.slice(openIdx + 7).includes('```')) {
+      stripped = stripped.slice(0, openIdx).trimEnd();
+    }
+  }
+  stripped = stripped.trim();
   if (/^\s*<!doctype html|^\s*<html\b/i.test(stripped)) {
     return { valid: false, strippedLength: stripped.length, reason: 'html_body' };
   }
@@ -1762,6 +1924,8 @@ export async function runAeoChecks(
     if (r.ok) {
       robotsTxt = await readBodyCapped(r, MAX_HTML_BYTES, false);
       robotsFetched = true;
+    } else {
+      releaseResponseTimer(r);
     }
   } catch (e) {
     robotsErr = e instanceof Error ? e.message : String(e);
@@ -1904,9 +2068,9 @@ export async function runAeoChecks(
     }
     if (!advertisedHref) {
       const head = htmlBody.slice(0, 50_000);
-      const linkTags = head.match(/<link\b[^>]+rel=["']alternate["'][^>]*>/gi) || [];
+      const linkTags = head.match(/<link\b[^>]*>/gi) || [];
       for (const tag of linkTags) {
-        if (/text\/(?:x-)?markdown/i.test(tag)) {
+        if (/\brel=["']alternate["']/i.test(tag) && /text\/(?:x-)?markdown/i.test(tag)) {
           const hm = tag.match(/\bhref=["']([^"']+)["']/i);
           if (hm && hm[1].trim()) advertisedHref = hm[1].trim();
         }
@@ -1997,8 +2161,11 @@ export async function runAeoChecks(
           mdRes = r;
           mdBody = b;
         }
-      } else if (!isCanonicalNegotiation && !mdRes) {
-        mdRes = r;
+      } else {
+        releaseResponseTimer(r);
+        if (!isCanonicalNegotiation && !mdRes) {
+          mdRes = r;
+        }
       }
     } catch {
       /* ignore */
@@ -2083,6 +2250,8 @@ export async function runAeoChecks(
     );
     if (llmsRes.ok) {
       llmsBody = await readBodyCapped(llmsRes, MAX_HTML_BYTES, false);
+    } else {
+      releaseResponseTimer(llmsRes);
     }
   } catch {
     /* none */
@@ -2169,7 +2338,10 @@ export async function runAeoChecks(
       )
     );
 
-    const hasWebMcp = /navigator\.modelContext|<meta[^>]+name=["']webmcp["']/i.test(htmlBody);
+    const metaTagsAll = htmlBody.match(/<meta\b[^>]*>/gi) || [];
+    const hasWebMcp =
+      /navigator\.modelContext/i.test(htmlBody) ||
+      metaTagsAll.some((mt) => /\bname=["']webmcp["']/i.test(mt));
     checks.push(
       makeCheckResult(
         pickCheck('agent.discovery'),
@@ -2204,11 +2376,11 @@ export async function runAeoChecks(
       )
     );
 
-    // A-07 content.dates & A-10 jsonld.hygiene
-    const ldMatches =
-      htmlBody.match(
-        /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-      ) || [];
+    // A-07 content.dates & A-10 jsonld.hygiene (linear scan, #380)
+    const ldBlocksParsed = extractTagBlocksLinear(htmlBody, /<(script)\b[^>]*>/gi, (openTag) =>
+      /\btype\s*=\s*["']application\/ld\+json["']/i.test(openTag)
+    );
+    const ldMatches = ldBlocksParsed.map((b) => b.full);
     let jsonLdValid = true;
     let jsonLdMatchesVisible = true;
     const datesFound: string[] = [];
@@ -2261,15 +2433,16 @@ export async function runAeoChecks(
         jsonLdValid = false;
       }
     }
-    const metaDates =
-      htmlBody.match(
-        /<meta\b[^>]+(?:property|name)\s*=\s*["'](?:article:(?:published|modified)_time|date|pubdate)["'][^>]*>/gi
-      ) || [];
+    const metaDates = metaTagsAll.filter((mt) =>
+      /\b(?:property|name)\s*=\s*["'](?:article:(?:published|modified)_time|date|pubdate)["']/i.test(
+        mt
+      )
+    );
     for (const mt of metaDates) {
       const cm = mt.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
       if (cm && cm[1]) datesFound.push(cm[1]);
     }
-    const timeTags = htmlBody.match(/<time\b[^>]+datetime\s*=\s*["']([^"']+)["'][^>]*>/gi) || [];
+    const timeTags = htmlBody.match(/<time\b[^>]*>/gi) || [];
     const timeDates: string[] = [];
     for (const tt of timeTags) {
       const dm = tt.match(/\bdatetime\s*=\s*["']([^"']+)["']/i);

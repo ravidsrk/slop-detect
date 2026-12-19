@@ -4,6 +4,7 @@
 
 import { FIXES } from './fixes.js';
 import { firstSample, scanCouldNotScore, triggeredPatterns } from './brief.js';
+import { sanitizeUntrustedScalar } from './sanitize.js';
 
 function fixFor(
   id: string
@@ -41,9 +42,7 @@ function selectorOf(pattern: any): string {
 }
 
 function oneLine(text: string): string {
-  return String(text || '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return sanitizeUntrustedScalar(text, 500);
 }
 
 function fixRule(pattern: any): string {
@@ -55,19 +54,27 @@ export function formatDefaultReport(result: any): string {
   const blocks: string[] = [];
   for (const page of asList(result)) {
     if (scanCouldNotScore(page)) {
-      blocks.push(`Scan could not run for ${page?.url || 'this page'}. This is not a Clean score.`);
+      blocks.push(
+        `Scan could not run for ${oneLine(page?.url || 'this page')}. This is not a Clean score.`
+      );
       continue;
     }
     blocks.push(
-      `Slop Detector report\nscore ${page.score}\ntier ${page.tier}\nurl ${page.url || ''}`
+      `Slop Detector report\nscore ${page.score}\ntier ${oneLine(page.tier)}\nurl ${oneLine(page.url || '')}`
     );
     for (const pattern of triggeredPatterns(page)) {
       const fix = fixFor(pattern.id);
-      const problem = fix?.problem || pattern.label || '';
+      const problem = fix?.problem || oneLine(pattern.label || '');
       const recipe = fix?.fix || '';
       const alts = (fix?.alternatives || []).join('\n');
       blocks.push(
-        [pattern.label || pattern.id, problem, recipe, alts, JSON.stringify(pattern.evidence || {})]
+        [
+          oneLine(pattern.label || pattern.id),
+          problem,
+          recipe,
+          alts,
+          oneLine(JSON.stringify(pattern.evidence || {})),
+        ]
           .filter(Boolean)
           .join('\n')
       );
@@ -86,13 +93,15 @@ export function formatAgentReport(result: any): string {
     const triggered = triggeredPatterns(page);
     if (triggered.length === 0) {
       lines.push(
-        `CLEAN ${page.finalUrl || page.url || 'page'}: score=${page.score}/100 tier=${page.tier || 'Clean'} (0 patterns triggered)`
+        `CLEAN ${oneLine(page.finalUrl || page.url || 'page')}: score=${page.score}/100 tier=${oneLine(page.tier || 'Clean')} (0 patterns triggered)`
       );
       continue;
     }
     for (const pattern of triggered) {
       const message = oneLine(firstSample(pattern));
-      lines.push(`${pattern.id} ${selectorOf(pattern)}: ${message} → ${fixRule(pattern)}`);
+      lines.push(
+        `${oneLine(pattern.id)} ${oneLine(selectorOf(pattern))}: ${message} → ${fixRule(pattern)}`
+      );
     }
   }
   return lines.join('\n');

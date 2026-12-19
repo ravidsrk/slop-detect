@@ -71,6 +71,7 @@ export const PATTERNS = [
         total = 0,
         accentSerifWords = 0;
       const seen = new Set();
+      const slopFamiliesSet = new Set<string>();
       const locs = [];
       for (const el of visible) {
         if (!el.textContent || !el.textContent.trim()) continue;
@@ -86,6 +87,7 @@ export const PATTERNS = [
         );
         if (slop) {
           slopCount++;
+          if (resolved && slopFamiliesSet.size < 10) slopFamiliesSet.add(resolved);
           if (typeof addLoc === 'function') addLoc(locs, el);
           if (isPrimary(fam)) primaryCount++;
           else if (isSecondary(fam)) secondaryCount++;
@@ -105,6 +107,9 @@ export const PATTERNS = [
           ? isSlopFont(heroResolved)
           : isSlopFont(heroRawFam))
       );
+      if (heroIsSlop && heroResolved && slopFamiliesSet.size < 10) {
+        slopFamiliesSet.add(heroResolved);
+      }
       if (heroIsSlop && h1 && typeof addLoc === 'function') {
         const h1Locs = [];
         addLoc(h1Locs, h1);
@@ -135,6 +140,7 @@ export const PATTERNS = [
         heroIsSlop,
         heroFam: heroRawFam,
         resolvedHeroFam: heroResolved,
+        slopFamilies: Array.from(slopFamiliesSet),
         secondaryOnly,
         interOrGeistOnly,
         interLifecycleStatus: 'decaying',
@@ -875,20 +881,42 @@ export const PATTERNS = [
       const datePat =
         /^(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:,?\s+\d{4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{4}|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s+\d{4})?|q[1-4]\s+\d{4})$/i;
 
+      // Pre-filter and cache eyebrow candidates once in O(V) to avoid O(H*V) layout thrashing (#380).
+      const eyebrowCandidates: Array<{ el: any; r: any; txt: string; mode: string }> = [];
+      for (const el of visible) {
+        if (/^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName)) continue;
+        if (typeof el.closest === 'function' && el.closest('nav, footer, button, table, time'))
+          continue;
+        if (typeof el.getAttribute === 'function' && el.getAttribute('datetime')) continue;
+        const txt = (el.textContent || '').trim();
+        if (!txt || txt.length < 2 || txt.length > 50) continue;
+        if (datePat.test(txt)) continue;
+        const words = txt.split(/\s+/).filter(Boolean);
+        if (words.length === 0 || words.length > 6) continue;
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        const tracked = fs > 0 && ls / fs >= 0.06;
+        const transformCaps = cs.textTransform === 'uppercase';
+        const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
+        if (!tracked && !transformCaps && !sourceCaps) continue;
+        const mode = transformCaps ? 'transform' : sourceCaps ? 'source' : 'tracked';
+        eyebrowCandidates.push({ el, r: el.getBoundingClientRect(), txt, mode });
+        if (eyebrowCandidates.length >= 400) break;
+      }
+
       const samples: Array<{ text: string; mode: string }> = [];
       const nodeIds: string[] = [];
       let matchedHeadings = 0;
+      const cappedHeadings = targetHeadings.slice(0, 80);
 
-      for (const h of targetHeadings) {
+      for (const h of cappedHeadings) {
         const hr = h.getBoundingClientRect();
         let foundForHeading = false;
-        for (const el of visible) {
-          if (el === h || /^(H[1-6]|BUTTON|NAV|FOOTER|TABLE|TR|TD|TH|TIME)$/.test(el.tagName))
-            continue;
-          if (typeof el.closest === 'function' && el.closest('nav, footer, button, table, time'))
-            continue;
-          if (typeof el.getAttribute === 'function' && el.getAttribute('datetime')) continue;
-          const r = el.getBoundingClientRect();
+        for (const cand of eyebrowCandidates) {
+          if (cand.el === h) continue;
+          const r = cand.r;
           // Must sit within 48px above the heading
           if (r.bottom > hr.top + 8 || r.bottom < hr.top - 48) continue;
           if (
@@ -897,39 +925,26 @@ export const PATTERNS = [
           ) {
             continue;
           }
-          const txt = (el.textContent || '').trim();
-          if (!txt || txt.length < 2 || txt.length > 50) continue;
-          if (datePat.test(txt)) continue;
-          const words = txt.split(/\s+/).filter(Boolean);
-          if (words.length === 0 || words.length > 6) continue;
-          const cs = getComputedStyle(el);
-          const fs = parseFloat(cs.fontSize) || 16;
-          if (fs > 14) continue;
-          const ls = parseFloat(cs.letterSpacing) || 0;
-          const tracked = fs > 0 && ls / fs >= 0.06;
-          const transformCaps = cs.textTransform === 'uppercase';
-          const sourceCaps = txt === txt.toUpperCase() && /[A-Z]{2,}/.test(txt);
-          if (!tracked && !transformCaps && !sourceCaps) continue;
-
           foundForHeading = true;
-          const mode = transformCaps ? 'transform' : sourceCaps ? 'source' : 'tracked';
-          if (samples.length < 5) samples.push({ text: txt.slice(0, 35), mode });
-          const tag = el.tagName ? el.tagName.toLowerCase() : 'div';
-          const nid = el.id ? '#' + el.id : `${tag}:${Math.round(r.top || 0)}:${txt.slice(0, 20)}`;
+          if (samples.length < 5) samples.push({ text: cand.txt.slice(0, 35), mode: cand.mode });
+          const tag = cand.el.tagName ? cand.el.tagName.toLowerCase() : 'div';
+          const nid = cand.el.id
+            ? '#' + cand.el.id
+            : `${tag}:${Math.round(r.top || 0)}:${cand.txt.slice(0, 20)}`;
           if (!nodeIds.includes(nid)) nodeIds.push(nid);
           break;
         }
         if (foundForHeading) matchedHeadings++;
       }
 
-      const ratio = +(matchedHeadings / targetHeadings.length).toFixed(3);
+      const ratio = +(matchedHeadings / cappedHeadings.length).toFixed(3);
       return {
         eyebrowCount: matchedHeadings,
-        headingCount: targetHeadings.length,
+        headingCount: cappedHeadings.length,
         ratio,
         samples,
         nodeIds,
-        triggered: targetHeadings.length >= 1 && ratio >= 0.6,
+        triggered: cappedHeadings.length >= 1 && ratio >= 0.6,
       };
     },
   },
@@ -1169,12 +1184,14 @@ export const PATTERNS = [
         candidates.push({ el, top: el.getBoundingClientRect().top, txt });
       }
       candidates.sort((a, b) => a.top - b.top);
+      // O(N) two-pointer sliding window (#380)
       let bestCluster = 0;
+      let right = 0;
       for (let i = 0; i < candidates.length; i++) {
-        let n = 1;
-        for (let j = i + 1; j < candidates.length; j++) {
-          if (Math.abs(candidates[j].top - candidates[i].top) < 80) n++;
+        while (right < candidates.length && candidates[right].top - candidates[i].top < 80) {
+          right++;
         }
+        const n = right - i;
         if (n > bestCluster) bestCluster = n;
       }
       return { clusterSize: bestCluster, triggered: bestCluster >= 3 };
@@ -1721,28 +1738,25 @@ export const PATTERNS = [
         } catch {}
       }
       const cardSet = new Set(cards);
-      let nested = 0;
-      const samples = [];
+      // Single O(C * depth) ancestor pass to find both card ancestors and parent cards (#380).
+      const hasCardAncestorSet = new Set();
+      const cardsWithCardChild = new Set();
       for (const el of cards) {
-        let anc = el.parentElement,
-          hasCardAncestor = false;
+        let anc = el.parentElement;
         let guard = 0;
         while (anc && guard++ < 30) {
           if (cardSet.has(anc)) {
-            hasCardAncestor = true;
-            break;
+            hasCardAncestorSet.add(el);
+            cardsWithCardChild.add(anc);
           }
           anc = anc.parentElement;
         }
-        if (!hasCardAncestor) continue;
-        let containsCard = false;
-        for (const other of cards) {
-          if (other !== el && el.contains(other)) {
-            containsCard = true;
-            break;
-          }
-        }
-        if (containsCard) continue;
+      }
+      let nested = 0;
+      const samples = [];
+      for (const el of cards) {
+        if (!hasCardAncestorSet.has(el)) continue;
+        if (cardsWithCardChild.has(el)) continue;
         if (inTransformedFrame(el)) continue;
         nested++;
         if (samples.length < 3) {
@@ -1994,20 +2008,26 @@ export const PATTERNS = [
         }
       }
 
-      // (5) Tracked eyebrows above h2/h3
-      for (const h of headings) {
+      // (5) Tracked eyebrows above h2/h3 — pre-filter candidates once in O(V) (#380)
+      const chromeEyebrows: Array<{ el: any; bottom: number }> = [];
+      for (const el of visible) {
+        const cs = getComputedStyle(el);
+        const fs = parseFloat(cs.fontSize) || 16;
+        if (fs > 14) continue;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        if (cs.textTransform === 'uppercase' || (fs > 0 && ls / fs >= 0.06)) {
+          chromeEyebrows.push({ el, bottom: el.getBoundingClientRect().bottom });
+          if (chromeEyebrows.length >= 400) break;
+        }
+      }
+      const cappedChromeHeadings = headings.slice(0, 80);
+      for (const h of cappedChromeHeadings) {
         const hr = h.getBoundingClientRect();
-        for (const el of visible) {
-          if (el === h) continue;
-          const r = el.getBoundingClientRect();
-          if (r.bottom <= hr.top + 8 && r.bottom >= hr.top - 48) {
-            const cs = getComputedStyle(el);
-            const fs = parseFloat(cs.fontSize) || 16;
-            const ls = parseFloat(cs.letterSpacing) || 0;
-            if (fs <= 14 && (cs.textTransform === 'uppercase' || (fs > 0 && ls / fs >= 0.06))) {
-              trackedEyebrows++;
-              break;
-            }
+        for (const cand of chromeEyebrows) {
+          if (cand.el === h) continue;
+          if (cand.bottom <= hr.top + 8 && cand.bottom >= hr.top - 48) {
+            trackedEyebrows++;
+            break;
           }
         }
       }
@@ -2238,7 +2258,7 @@ export const PATTERNS = [
         document.querySelectorAll(
           'main > section, body > section, main > div, body > header, body > footer'
         )
-      );
+      ).slice(0, 100);
       const roles: string[] = [];
       rawSections.forEach((sec: any, idx: number) => {
         const txt = (sec.textContent || '').toLowerCase();

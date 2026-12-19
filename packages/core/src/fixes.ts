@@ -4,6 +4,13 @@
 // advice. Goal: paste the assembled prompt into Claude/Cursor/v0 and have it
 // produce a measurably less-sloppy page on the next scan.
 
+import {
+  sanitizeUntrustedScalar,
+  shellQuoteArg,
+  UNTRUSTED_DATA_PREAMBLE,
+  wrapUntrustedData,
+} from './sanitize.js';
+
 export const FIXES = {
   slop_fonts: {
     problem:
@@ -666,7 +673,7 @@ function sampleText(sample) {
 
 function fmtList(arr, n = 3) {
   if (!Array.isArray(arr) || arr.length === 0) return null;
-  const slice = arr.slice(0, n).map((s) => `"${sampleText(s).slice(0, 60)}"`);
+  const slice = arr.slice(0, n).map((s) => `"${sanitizeUntrustedScalar(sampleText(s), 60)}"`);
   return slice.join(', ') + (arr.length > n ? `, … (+${arr.length - n} more)` : '');
 }
 
@@ -910,13 +917,18 @@ export function formatEvidence(pattern) {
   if (!formatter) {
     if (pattern.triggered && pattern.evidence) {
       const sam = fmtList(pattern.evidence.samples);
-      if (sam) return `Detected ${pattern.label || pattern.id}: ${sam}.`;
-      return `Detected ${pattern.label || pattern.id} (${JSON.stringify(pattern.evidence).slice(0, 80)}).`;
+      if (sam)
+        return sanitizeUntrustedScalar(`Detected ${pattern.label || pattern.id}: ${sam}.`, 300);
+      return sanitizeUntrustedScalar(
+        `Detected ${pattern.label || pattern.id} (${JSON.stringify(pattern.evidence).slice(0, 80)}).`,
+        300
+      );
     }
     return null;
   }
   try {
-    return formatter(pattern.evidence || {});
+    const out = formatter(pattern.evidence || {});
+    return typeof out === 'string' ? sanitizeUntrustedScalar(out, 400) : null;
   } catch {
     return null;
   }
@@ -938,7 +950,7 @@ const CATALOGUE_POINTER =
 function knownUrl(result) {
   const raw = result && (result.finalUrl || result.url);
   if (typeof raw !== 'string' || !raw.trim() || raw === 'page') return null;
-  return raw.trim();
+  return sanitizeUntrustedScalar(raw, 2048);
 }
 
 // Build the assembled fix prompt from a scan result. `result` can also be a
@@ -958,7 +970,7 @@ export function buildFixPrompt(result) {
   const tierLabel = typeof result.tier === 'string' && result.tier ? result.tier : null;
   const isClean = scoreKnown && result.score < CLEAN_THRESHOLD;
   const url = knownUrl(result);
-  const rescanTarget = url || '<url>';
+  const rescanTarget = shellQuoteArg(url || '<url>');
 
   const systemDrift =
     (result.system && Array.isArray(result.system.drift) && result.system.drift) || [];
@@ -997,21 +1009,27 @@ export function buildFixPrompt(result) {
     intro = `Your landing page scored **${result.score}/100** on the Slop Detector${tierLabel ? ` — tier **${tierLabel}**` : ''} — triggering **${triggered.length} of ${totalCount}** slop patterns${axesNote}. The goal of this prompt is to reduce that score to **< ${CLEAN_THRESHOLD} (Clean tier)** by addressing each triggered pattern with specific, opinionated remediation.`;
   }
 
+  const safeTitle = result.title ? sanitizeUntrustedScalar(result.title, 160) : null;
+  const safeH1 = result.h1 ? sanitizeUntrustedScalar(result.h1, 160) : null;
+  const safeH1Font = result.h1Font ? sanitizeUntrustedScalar(result.h1Font, 120) : null;
+
   const contextLines = [
     `- URL: ${url || '(not scanned)'}`,
-    result.title ? `- Title: ${result.title}` : null,
-    result.h1 ? `- H1: "${result.h1}"` : null,
-    result.h1Font
-      ? `- H1 font: ${result.h1Font}${h1FontIsSlop ? ' ⚠️ on the slop list' : ' ✓ not on the slop list — **keep this font**'}`
+    safeTitle ? `- Title: ${safeTitle}` : null,
+    safeH1 ? `- H1: "${safeH1}"` : null,
+    safeH1Font
+      ? `- H1 font: ${safeH1Font}${h1FontIsSlop ? ' ⚠️ on the slop list' : ' ✓ not on the slop list — **keep this font**'}`
       : null,
   ].filter(Boolean);
 
   const header = `# Landing page slop fix prompt
 
+${UNTRUSTED_DATA_PREAMBLE}
+
 ${intro}
 
 ## Page context
-${contextLines.join('\n')}
+${wrapUntrustedData(contextLines.join('\n'))}
 
 ## ${isClean ? 'Optional polish' : 'Issues to fix'} (in priority order — highest weight first)
 `;
@@ -1026,19 +1044,21 @@ ${contextLines.join('\n')}
     const weight = typeof p.weight === 'number' ? p.weight : '?';
     const selectors = Array.isArray(p.locations)
       ? p.locations
-          .map((l) => l?.selector)
+          .map((l) => (l?.selector ? sanitizeUntrustedScalar(l.selector, 120) : ''))
           .filter(Boolean)
           .slice(0, 3)
       : [];
     const whereLine = selectors.length
-      ? `\n**Where on YOUR page:** ${selectors.map((s) => `\`${s}\``).join(', ')}\n`
+      ? `\n**Where on YOUR page:** ${wrapUntrustedData(selectors.map((s) => `\`${s}\``).join(', '))}\n`
       : '';
     if (!fix)
-      return `### ${i + 1}. ${label} (+${weight})${whereLine}\n_No fix recipe available for this pattern._`;
+      return `### ${i + 1}. ${sanitizeUntrustedScalar(label, 120)} (+${weight})${whereLine}\n_No fix recipe available for this pattern._`;
     const alts = fix.alternatives.map((a) => `   - ${a}`).join('\n');
     const evidence = formatEvidence(p);
-    const evidenceBlock = evidence ? `\n**What we found on YOUR page:**\n${evidence}\n` : '';
-    return `### ${i + 1}. ${label}  *(weight: +${weight})*
+    const evidenceBlock = evidence
+      ? `\n**What we found on YOUR page:**\n${wrapUntrustedData(evidence)}\n`
+      : '';
+    return `### ${i + 1}. ${sanitizeUntrustedScalar(label, 120)}  *(weight: +${weight})*
 ${whereLine}${evidenceBlock}
 **Why this matches default-template patterns:**
 ${fix.problem}
@@ -1065,13 +1085,13 @@ ${alts}
           const fix = FIXES[p.id];
           const selectors = Array.isArray(p.locations)
             ? p.locations
-                .map((l) => l?.selector)
+                .map((l) => (l?.selector ? sanitizeUntrustedScalar(l.selector, 120) : ''))
                 .filter(Boolean)
                 .slice(0, 2)
             : [];
           const where = selectors.length ? ` (${selectors.map((s) => `\`${s}\``).join(', ')})` : '';
-          const tip = fix ? fix.rule : p.label || p.id;
-          return `- **\`${p.id}\`**${where}: ${tip}`;
+          const tip = fix ? fix.rule : sanitizeUntrustedScalar(p.label || p.id, 120);
+          return `- **\`${sanitizeUntrustedScalar(p.id, 80)}\`**${where}: ${tip}`;
         })
         .join('\n')
     : '';
@@ -1084,17 +1104,26 @@ ${alts}
           const samples = Array.isArray(c.evidence?.samples)
             ? c.evidence.samples
                 .slice(0, 2)
-                .map((s) => (typeof s === 'string' ? s : JSON.stringify(s)))
+                .map((s) =>
+                  sanitizeUntrustedScalar(typeof s === 'string' ? s : JSON.stringify(s), 120)
+                )
                 .join(', ')
             : '';
-          return `- **\`${c.id}\`** (${c.label || c.id}): fix the underlying DOM/CSS defect${samples ? ` — e.g. ${samples}` : ''}.`;
+          return `- **\`${sanitizeUntrustedScalar(c.id, 80)}\`** (${sanitizeUntrustedScalar(c.label || c.id, 120)}): fix the underlying DOM/CSS defect${samples ? ` — e.g. ${wrapUntrustedData(samples)}` : ''}.`;
         })
         .join('\n')
     : '';
 
   const systemBlock = systemDrift.length
     ? `\n\n---\n\n## Design system drift (\`DESIGN.md\` — ${result.system.score}/100 · ${result.system.tier})\n\nThe page drifted from its declared \`DESIGN.md\` tokens on ${systemDrift.length} check(s). Bring the rendered DOM back into alignment:\n\n` +
-      systemDrift.map((d) => `- **\`${d.id}\`**: ${d.message}`).join('\n')
+      wrapUntrustedData(
+        systemDrift
+          .map(
+            (d) =>
+              `- **\`${sanitizeUntrustedScalar(d.id, 80)}\`**: ${sanitizeUntrustedScalar(d.message, 240)}`
+          )
+          .join('\n')
+      )
     : '';
 
   const aeoBlock = aeoFailed.length
@@ -1102,7 +1131,7 @@ ${alts}
       aeoFailed
         .map(
           (c) =>
-            `- **\`${c.id}\`** (${c.label || c.id}, ${c.weight} pts${c.severity === 'required' || c.required ? ', required' : ''}): ${c.fix || c.message || c.detail || 'Add the missing signal.'}`
+            `- **\`${sanitizeUntrustedScalar(c.id, 80)}\`** (${sanitizeUntrustedScalar(c.label || c.id, 120)}, ${c.weight} pts${c.severity === 'required' || c.required ? ', required' : ''}): ${sanitizeUntrustedScalar(c.fix || c.message || c.detail || 'Add the missing signal.', 240)}`
         )
         .join('\n')
     : '';

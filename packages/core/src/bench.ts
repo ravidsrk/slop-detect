@@ -170,6 +170,10 @@ export function evaluateSkillBenchmark(
 }
 
 export function formatBenchTsv(report: BenchReport): string {
+  const cell = (v: unknown) =>
+    String(v ?? '')
+      .replace(/[\t\r\n]+/g, ' ')
+      .trim();
   const header = [
     'skill',
     'definitions_version',
@@ -185,17 +189,17 @@ export function formatBenchTsv(report: BenchReport): string {
   ].join('\t');
   const rows = report.pairs.map((p) =>
     [
-      report.skillName,
-      report.definitionsVersion,
-      report.chromiumVersion,
-      p.briefId,
-      String(p.offScore),
-      String(p.onScore),
-      String(p.scoreDelta),
-      p.offTier,
-      p.onTier,
-      p.removedPatterns.join(',') || '-',
-      p.addedPatterns.join(',') || '-',
+      cell(report.skillName),
+      cell(report.definitionsVersion),
+      cell(report.chromiumVersion),
+      cell(p.briefId),
+      cell(p.offScore),
+      cell(p.onScore),
+      cell(p.scoreDelta),
+      cell(p.offTier),
+      cell(p.onTier),
+      cell(p.removedPatterns.join(',') || '-'),
+      cell(p.addedPatterns.join(',') || '-'),
     ].join('\t')
   );
   return [header, ...rows].join('\n') + '\n';

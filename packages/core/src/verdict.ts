@@ -24,8 +24,12 @@ export const GRADE_BANDS = [
   { max: 100, grade: 'F' },
 ];
 
-export function gradeForScore(score) {
-  const s = Math.max(0, Math.min(100, Number(score) || 0));
+export function gradeForScore(score: unknown): string | null {
+  if (score === null || score === undefined || typeof score === 'boolean') return null;
+  if (typeof score === 'string' && !score.trim()) return null;
+  const n = Number(score);
+  if (!Number.isFinite(n)) return null;
+  const s = Math.max(0, Math.min(100, n));
   for (const band of GRADE_BANDS) {
     if (s <= band.max) return band.grade;
   }

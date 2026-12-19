@@ -54,7 +54,7 @@ describe('R-01, R-02, R-03, R-05, R-06, R-08, R-09..R-14, W-05, K-04 distributio
 
     const publishYml = readText('.github/workflows/publish.yml');
     expect(publishYml).toContain('Publish slop-detect-mcp to Official MCP Registry');
-    expect(publishYml).toContain('mcp-publisher publish');
+    expect(publishYml).toMatch(/mcp-publisher"?\s+publish/);
   });
 
   it('the GitHub Release body is the CHANGELOG section for the tag, not empty', () => {
@@ -88,12 +88,14 @@ describe('R-01, R-02, R-03, R-05, R-06, R-08, R-09..R-14, W-05, K-04 distributio
     expect(claudePlugin.mcpServers).toBe('./.mcp.json');
     expect(claudePlugin.hooks).toBe('./hooks/hooks.json');
 
-    // #357: `slop-detect` (Playwright) is an optional peer, so npx must be told
-    // to install it next to slop-detect-mcp or every local scan fails.
+    // #357 & #369: `slop-detect` (Playwright) is an optional peer and both
+    // package specs must be version-pinned so npx never pulls floating latest.
     const mcpJson = readJson('plugins/slop-detect/.mcp.json');
     const args = mcpJson.mcpServers['slop-detect'].args;
     expect(args).toContain('--local');
-    expect(args.join(' ')).toContain('-p slop-detect -p slop-detect-mcp slop-detect-mcp');
+    expect(args.join(' ')).toMatch(
+      /-p slop-detect(?:@[^\s]+)? -p slop-detect-mcp(?:@[^\s]+)? slop-detect-mcp/
+    );
 
     // #359: Claude Code copies a marketplace plugin into its cache on its own,
     // so every hook command must resolve inside plugins/slop-detect/.
@@ -142,7 +144,9 @@ describe('R-01, R-02, R-03, R-05, R-06, R-08, R-09..R-14, W-05, K-04 distributio
     expect(rootPlugin.schemaVersion).toBe('1.0.0');
     expect(rootPlugin.skills).toEqual(['./skills/slop-detect/SKILL.md']);
     expect(rootPlugin.mcpServers['slop-detect'].args).toContain('--local');
-    expect(rootPlugin.mcpServers['slop-detect'].args).toContain('slop-detect');
+    expect(
+      rootPlugin.mcpServers['slop-detect'].args.some((a) => /^slop-detect(?:@|$)/.test(a))
+    ).toBe(true);
     expect(rootPlugin.extensions['com.openai'].privacyPolicyUrl).toBe(
       'https://slop-detect.com/privacy.md'
     );
