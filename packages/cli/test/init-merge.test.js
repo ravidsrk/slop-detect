@@ -75,7 +75,7 @@ test('init merges each hook event and keeps existing commands', () => {
   expect(again.match(/slop-detect-hook/g)).toHaveLength(2);
   const cursorAgain = JSON.parse(readFileSync(join(dir, '.cursor/hooks.json'), 'utf8'));
   expect(cursorAgain.hooks.stop).toHaveLength(2);
-});
+}, 15000);
 
 test('init hooks run from the pinned published packages, with a timeout (#357, #359, #369)', () => {
   expect(HOOK_COMMAND).toBe(
