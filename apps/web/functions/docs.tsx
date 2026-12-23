@@ -48,7 +48,7 @@ const DESCRIPTION =
 
 function Section({ id, title, children }: { id: string; title: string; children: any }) {
   return (
-    <section class="doc-sec" id={id} aria-labelledby={`${id}-h`}>
+    <section class="doc-sec ruled" id={id} aria-labelledby={`${id}-h`}>
       <h2 class="h2" id={`${id}-h`}>
         {title}
       </h2>
@@ -620,13 +620,13 @@ const PAGE_CSS = `
   .toc-back{display:none}
 
   .doc-body{min-width:0}
-  .doc-sec{padding-top:24px;border-top:1.5px solid var(--text);scroll-margin-top:84px}
+  .doc-sec{padding-top:24px;scroll-margin-top:84px}
   .doc-sec+.doc-sec{margin-top:80px}
   .doc-sec .h2{font-size:34px}
   .doc-p{margin-top:14px;max-width:66ch;font-size:17px;line-height:1.6;color:var(--text-2)}
   .doc-h3{margin-top:44px}
   .doc-h3+.doc-p{margin-top:8px}
-  .doc-body :not(pre)>code{font-family:var(--mono);font-size:0.9em;overflow-wrap:anywhere}
+  .doc-body :not(pre)>code{overflow-wrap:anywhere}
   .doc-p>code,.terms td>code,.codes td>code{background:var(--bg-2);border-radius:3px;padding:2px 5px}
   .cb-box{margin-top:22px}
   .cb-box+.cb-box{margin-top:12px}

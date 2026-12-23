@@ -267,11 +267,6 @@ export const UI_CSS = `
   .chip:hover{border-color:var(--text)}
   .chip-dot{width:7px;height:7px;border-radius:var(--r-round);flex:none}
 
-  /* stats strip */
-  .stats{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:18px var(--pad-x);display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:10px;font-size:15px;color:var(--text-3);font-variant-numeric:tabular-nums}
-  .stats-num{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
-  .stats-mid{color:var(--text-4)}
-
   /* letter-avatar chip */
   .av{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--panel);font-weight:600;border-radius:5px}
 
@@ -283,12 +278,6 @@ export const UI_CSS = `
   .lr-dom{overflow-wrap:anywhere;line-height:1.3;color:var(--text)}
   .lr-score{display:inline-flex;align-items:baseline;gap:10px;font-size:15px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
   .lr-grade{font-weight:600;min-width:24px;text-align:center}
-
-  /* score-tier readout */
-  .stb{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:5px 11px;font-size:14px;font-variant-numeric:tabular-nums}
-  .stb-dot{width:8px;height:8px;border-radius:var(--r-round);flex:none}
-  .stb-tier{font-weight:700}
-  .stb-meta{color:var(--text-3)}
 
   ${SCALE_CSS}
   /* a histogram standing on the same 0-100 scale */
@@ -316,7 +305,7 @@ export const UI_CSS = `
   .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
 
   .scan-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:28px 64px;align-items:center}
-  .scan-end .sec-p,.scan-end .cta-manifesto{margin-top:12px}
+  .scan-end .sec-p{margin-top:12px}
 
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
@@ -377,8 +366,7 @@ export const UI_CSS = `
   .cb-copy{position:absolute;top:10px;right:10px;font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;color:var(--d-text-2);background:#28291F;border:1px solid var(--d-border-2);border-radius:5px;padding:8px 11px;cursor:pointer}
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
   .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
-  .cb code{font-family:var(--mono);font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
-  pre,code{font-variant-ligatures:none}
+  .cb code{font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
   .cb-box .cb{padding-right:84px}
   .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
   .has-lang .cb{padding:48px 22px 20px}
@@ -390,15 +378,6 @@ export const UI_CSS = `
   .t-str{color:#E5B05A}
   .t-key{color:#7FB5E6}
   .t-kw{color:#C77DBB}
-
-  /* section ledger tag */
-  .ledger-tag{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--clean-text);margin-right:10px}
-
-  /* closing call to action */
-  .cta-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;color:var(--text)}
-  .cta-body{margin:14px 0 24px;max-width:60ch}
-  .cta-row{display:flex;gap:12px;flex-wrap:wrap}
-  .cta-manifesto{font-family:var(--serif);font-style:italic;font-size:var(--fs-quote-lg);line-height:1.4;color:var(--text-3);margin-top:28px}
 
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
@@ -846,6 +825,43 @@ export function Message({
   );
 }
 
+// The page for an address like /score/hello, where the last part can't be a website.
+export function NotADomain({ typed, origin = '' }: { typed: string; origin?: string }) {
+  let asked = typed;
+  try {
+    asked = decodeURIComponent(typed);
+  } catch {
+    /* shown as it came */
+  }
+  return (
+    <Page
+      head={
+        <>
+          <title>Not a web address · slop-detect</title>
+          <meta name="robots" content="noindex" />
+        </>
+      }
+      origin={origin}
+      mainClass="is-full"
+    >
+      <Message
+        heading="That isn't a web address"
+        field={
+          <Frame>
+            <p class="frame-h">Nothing to look up.</p>
+            <p class="frame-p">
+              You asked for <b>{asked.length > 60 ? `${asked.slice(0, 59)}…` : asked}</b>.
+            </p>
+          </Frame>
+        }
+      >
+        <p class="lead">It should look like yourdomain.com. Type it here and we scan the page.</p>
+        <ScanInput id="typed" />
+      </Message>
+    </Page>
+  );
+}
+
 // Button. `primary` (ink, green on hover), `outline`, or `monitor` (green CTA on
 // dark). Renders an <a> when `href` is given, else a <button>.
 export function Button({
@@ -899,37 +915,6 @@ export function SampleChip({ href = '#', domain, grade, tier = 'Clean', label })
   );
 }
 
-// Stats strip: one line of real, singular stats (never an invented 4-up banner).
-// `segments` is an array of clauses; a clause is a string or an array of tokens,
-// where a token is a string (plain) or `{ n, color }` (a coloured numeral).
-export function StatsStrip({ segments = [] }: { segments?: any[] }) {
-  const clauses = segments.map((s) => (Array.isArray(s) ? s : [s]));
-  return (
-    <div class="stats">
-      {clauses.map((tokens, i) => (
-        <>
-          {i > 0 ? (
-            <span class="stats-mid" aria-hidden="true">
-              ·
-            </span>
-          ) : null}
-          <span>
-            {tokens.map((t) =>
-              typeof t === 'object' && t !== null ? (
-                <b class="stats-num" style={t.color ? `color:${t.color}` : undefined}>
-                  {t.n}
-                </b>
-              ) : (
-                t
-              )
-            )}
-          </span>
-        </>
-      ))}
-    </div>
-  );
-}
-
 // Letter-avatar chip: a rounded square whose background is chosen deterministically
 // from the six-color chip palette by name hash (avatarColor). Decorative: the
 // name is always rendered as text alongside it.
@@ -972,24 +957,6 @@ export function LeaderboardRow({ rank, domain, score, grade, tier = 'Clean', hre
         </span>
       </span>
     </a>
-  );
-}
-
-// Score-tier readout: a bordered label with a tier dot, the uppercase TIER in its
-// text color, and `score grade`. The word carries the tier; green and amber look
-// alike to red-green colour-blind readers, so the dot is never the only cue.
-export function ScoreTierBadge({ tier = 'Clean', score, grade }) {
-  return (
-    <span class="stb" title="uncalibrated beta">
-      <span class="stb-dot" style={`background:${tierFill(tier)}`} aria-hidden="true" />
-      <span class="stb-tier" style={`color:${tierText(tier)}`}>
-        {String(tier).toUpperCase()}
-      </span>
-      <span class="stb-meta">
-        {score} {grade}
-      </span>
-      <span class="sr-only"> (uncalibrated beta)</span>
-    </span>
   );
 }
 
@@ -1115,48 +1082,5 @@ export function CodeBlock({
         </button>
       ) : null}
     </div>
-  );
-}
-
-// Section ledger: the 1.5px ink rule above a plain label, for long reference pages
-// (structural hierarchy, never a decorative pill). The rule lives in BRAND_CSS.
-export function SectionLedger({ tag, label }: { tag?: string; label: string }) {
-  return (
-    <div class="section-ledger">
-      {tag ? <span class="ledger-tag">{tag}</span> : null}
-      <span class="ledger-label">{label}</span>
-    </div>
-  );
-}
-
-// CTA section: a serif heading, a body line, a primary + outline button row, and an
-// optional closing quote. `primary`/`secondary` are `{ href, label }`.
-export function Cta({
-  heading,
-  body,
-  primary,
-  secondary,
-  manifesto,
-}: {
-  heading: string;
-  body?: string;
-  primary?: { href: string; label: string };
-  secondary?: { href: string; label: string };
-  manifesto?: string;
-}) {
-  return (
-    <section class="cta">
-      <h2 class="cta-h">{heading}</h2>
-      {body ? <p class="cta-body lead">{body}</p> : null}
-      {primary || secondary ? (
-        <div class="cta-row">
-          {primary ? <Button variant="primary" href={primary.href} label={primary.label} /> : null}
-          {secondary ? (
-            <Button variant="outline" href={secondary.href} label={secondary.label} />
-          ) : null}
-        </div>
-      ) : null}
-      {manifesto ? <blockquote class="cta-manifesto">{manifesto}</blockquote> : null}
-    </section>
   );
 }

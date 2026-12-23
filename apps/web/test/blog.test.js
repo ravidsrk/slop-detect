@@ -116,3 +116,14 @@ test('the blog dogfoods its own detector (no slop fonts, no gradient text, no pu
     expect(html, `${label}: no purple accent`).not.toMatch(/#7A4D9A/i);
   }
 });
+
+test('an unknown post gets a page with the posts that exist, a .md gets plain text', async () => {
+  const res = await postGet({ params: { slug: 'nope' }, request: req('/blog/nope') });
+  expect(res.headers.get('Content-Type')).toMatch(/text\/html/);
+  const html = await res.text();
+  expect(html).toContain('noindex');
+  for (const p of POSTS) expect(html).toContain(`/blog/${p.slug}"`);
+  const md = await postGet({ params: { slug: 'nope.md' }, request: req('/blog/nope.md') });
+  expect(md.status).toBe(404);
+  expect(md.headers.get('Content-Type')).toMatch(/text\/plain/);
+});

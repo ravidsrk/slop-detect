@@ -52,7 +52,7 @@ const DASH_CSS = `
   .d-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 32px}
   .d-who{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;font-size:16px;color:var(--text-3);overflow-wrap:anywhere}
   .d-sum{margin-top:12px;font-size:19px;line-height:1.5;color:var(--text-2)}
-  .d-list{list-style:none;margin-top:36px;border-top:1.5px solid var(--text)}
+  .d-list{list-style:none;margin-top:36px}
   .d-row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 150px auto;gap:10px 40px;align-items:start;padding:24px 0;border-bottom:1px solid var(--border)}
   .d-name{font-size:20px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
   .d-name a:hover{text-decoration:underline;text-underline-offset:4px}
@@ -497,7 +497,7 @@ function DashboardView({ origin, email, watches }: any) {
         </form>
       </div>
       {n ? (
-        <ul class="d-list" role="list">
+        <ul class="d-list ruled" role="list">
           {watches.map((w: Watch, i: number) => (
             <Row w={w} i={i} origin={origin} />
           ))}

@@ -29,7 +29,7 @@ import {
   percentileFromDistribution,
   jsonForScript,
 } from '../_shared.js';
-import { Frame, Message, MonitorCard, Page } from '../_ui.js';
+import { Frame, Message, MonitorCard, NotADomain, Page } from '../_ui.js';
 import {
   RESULT_CSS,
   Analytics,
@@ -159,10 +159,8 @@ export async function onRequestGet({ params, request, env }) {
   const domain = normalizeDomain(String(params.domain || ''));
 
   if (!domain) {
-    return new Response('Invalid domain', {
-      status: 400,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    });
+    const node = <NotADomain typed={String(params.domain || '')} origin={origin} />;
+    return htmlResponse(node, { status: 400, cache: 'no-store' });
   }
 
   // The loading and failed states never appear for stored data. ?preview= shows them for

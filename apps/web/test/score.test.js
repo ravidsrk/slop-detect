@@ -3,6 +3,7 @@
 
 import { test, expect, vi } from 'vitest';
 import { saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
+import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
 import { onRequestGet } from '../functions/score/[domain].tsx';
 
 function makeKv(seed = {}) {
@@ -66,6 +67,22 @@ function styleOf(html) {
 test('invalid domain returns 400', async () => {
   const { status } = await render(makeKv(), 'not a domain');
   expect(status).toBe(400);
+});
+
+test('an address that is not a domain gets a page with a scan box, on /score and /report', async () => {
+  const typed = 'not%20a<script>';
+  const report = await reportGet({
+    params: { domain: typed },
+    request: { url: 'https://slop-detect.com/report/x' },
+    env: {},
+  });
+  expect(report.status).toBe(400);
+  for (const html of [(await render(makeKv(), typed)).html, await report.text()]) {
+    expect(html).toContain('That isn&#39;t a web address');
+    expect(html).toContain('not a&lt;script&gt;');
+    expect(html).toContain('role="search"');
+    expect(html).toContain('noindex');
+  }
 });
 
 test('unknown domain renders the empty state with a scan CTA', async () => {

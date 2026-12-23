@@ -20,7 +20,7 @@ const PAGE_CSS = `
   .bl-foot{display:block;margin-top:12px;font-size:15px;line-height:1.5;color:var(--text-4)}
   .bl-feature:hover .bl-feature-title,.bl-link:hover .bl-link-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 
-  .bl-links{list-style:none;margin-top:28px;border-top:1.5px solid var(--text)}
+  .bl-links{list-style:none;margin-top:28px}
   .bl-links li{border-bottom:1px solid var(--border)}
   .bl-link{display:grid;grid-template-columns:236px minmax(0,1fr);gap:0 32px;align-items:baseline;padding:26px 0 28px}
   .bl-link .bl-foot{grid-column:1;grid-row:1;margin:0}
@@ -93,7 +93,7 @@ export async function onRequestGet({ request }) {
         <h2 class="h2" id="bl-more">
           Earlier posts
         </h2>
-        <ol class="bl-links">
+        <ol class="bl-links ruled">
           {rest.map((p) => (
             <li>
               <a class="bl-link" href={`${origin}/blog/${p.slug}`}>
