@@ -19,7 +19,7 @@ const PAGE_CSS = `
   .b-big{display:block;width:min(340px,100%);height:auto;margin:0 auto}
 
   .b-body{padding-top:72px}
-  .b-row{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:28px 72px;align-items:start;padding:32px 0 88px;border-top:1.5px solid var(--text)}
+  .b-row{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:28px 72px;align-items:start;padding:32px 0 88px}
   .b-row .h2{font-size:clamp(26px,2.4vw,32px)}
   .b-say p{margin-top:14px;font-size:17px;line-height:1.6;color:var(--text-2)}
   .b-list{list-style:none;margin-top:20px;font-size:16px;line-height:1.5;color:var(--text-2)}
@@ -167,7 +167,7 @@ const FILES: File[] = [
 ];
 
 const Row = ({ id, title, say, children, anchor }: any) => (
-  <section class="b-row" id={anchor} aria-labelledby={id}>
+  <section class="b-row ruled" id={anchor} aria-labelledby={id}>
     <div class="b-say">
       <h2 class="h2" id={id}>
         {title}

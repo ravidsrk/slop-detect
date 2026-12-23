@@ -32,7 +32,7 @@ import {
 } from '../_result.js';
 import type { Finding } from '../_result.js';
 import { sessionEmail } from '../_session.js';
-import { Button, LogoLockup, Scale, UI_CSS } from '../_ui.js';
+import { Button, LogoLockup, NotADomain, Scale, UI_CSS } from '../_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
 
@@ -334,9 +334,10 @@ export async function onRequestGet({ params, request, env }) {
   const origin = new URL(request.url).origin;
   const domain = normalizeDomain(String(params.domain || ''));
   if (!domain) {
-    return new Response('Invalid domain', {
+    const node = <NotADomain typed={String(params.domain || '')} origin={origin} />;
+    return new Response('<!doctype html>' + node.toString(), {
       status: 400,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
 

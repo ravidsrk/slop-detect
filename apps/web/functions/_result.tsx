@@ -583,7 +583,7 @@ export const RESULT_CSS = `
   .bs-private .bs-num{font-size:48px}
   .bs-num small{font-size:24px;font-weight:500;letter-spacing:0;color:var(--text-4);margin-left:6px}
   .bs-side{display:grid;gap:8px;justify-items:start}
-  .bs-side .stb-tier{font-size:15px;line-height:1;letter-spacing:0.02em;color:#FBFBF9;padding:7px 10px 6px;border-radius:3px}
+  .bs-side .stb-tier{font-size:15px;font-weight:700;line-height:1;letter-spacing:0.02em;color:#FBFBF9;padding:7px 10px 6px;border-radius:3px}
   .bs-g{font-size:16px;line-height:1;color:var(--text-2)}
   .bs-grade{font-weight:700;color:var(--text)}
   .bs .scale{margin-top:32px}

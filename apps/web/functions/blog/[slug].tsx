@@ -8,7 +8,7 @@ import { raw } from 'hono/html';
 import { FIGURE_CSS, Figure } from '../_figures.js';
 import { byline, getPost, mdToHtml, newestFirst, unbroken } from '../_posts.js';
 import { jsonForScript } from '../_render.js';
-import { Page, ScanEnd } from '../_ui.js';
+import { Frame, Message, Page, ScanEnd } from '../_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
 
@@ -37,11 +37,12 @@ const PAGE_CSS = `
   .prose pre{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto;margin:0 0 22px}
   .prose pre code{font-size:14px;line-height:1.75;color:#D2D4CA;white-space:pre-wrap;overflow-wrap:anywhere}
 
-  .bp-more{position:sticky;top:96px;border-top:1.5px solid var(--text);padding-top:16px}
+  .bp-more{position:sticky;top:96px;padding-top:16px}
   .bp-more h2{font-size:16px;font-weight:600;line-height:1.4;color:var(--text)}
   .bp-more ul{list-style:none;margin-top:4px}
   .bp-more li a{display:block;padding:12px 0;border-bottom:1px solid var(--border);font-size:16px;line-height:1.45;color:var(--text-2)}
   .bp-more li a:hover{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+  .bp-list{list-style:none;margin-top:20px;display:grid;gap:12px;font-size:17px;line-height:1.45}
   .bp-md{margin-top:16px;font-size:15px;line-height:1.5;color:var(--text-4)}
 
   @media(max-width:900px){
@@ -58,10 +59,51 @@ export async function onRequestGet({ params, request }) {
   const wantsMd = rawSlug.endsWith('.md');
   const post = getPost(wantsMd ? rawSlug.slice(0, -3) : rawSlug);
 
-  if (!post) {
+  if (!post && wantsMd) {
     return new Response('Post not found', {
       status: 404,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+  if (!post) {
+    const gone = (
+      <Page
+        head={
+          <>
+            <title>Post not found · slop-detect</title>
+            <meta name="robots" content="noindex" />
+          </>
+        }
+        css={PAGE_CSS}
+        origin={origin}
+        current="/blog"
+        mainClass="is-full"
+      >
+        <Message
+          heading="This post doesn't exist"
+          field={
+            <Frame>
+              <p class="frame-h">Nothing here to read.</p>
+              <p class="frame-p">The list has every post we wrote.</p>
+            </Frame>
+          }
+        >
+          <p class="lead">The address may be mistyped. Were you looking for one of these?</p>
+          <ul class="bp-list">
+            {newestFirst().map((p) => (
+              <li>
+                <a class="link" href={`${origin}/blog/${p.slug}`}>
+                  {raw(unbroken(p.title))}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Message>
+      </Page>
+    );
+    return new Response('<!doctype html>' + gone.toString(), {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
 
@@ -136,7 +178,7 @@ export async function onRequestGet({ params, request }) {
             ) : null}
             <div class="prose">{raw(mdToHtml(post.body))}</div>
           </div>
-          <aside class="bp-more" aria-labelledby="bp-more-h">
+          <aside class="bp-more ruled" aria-labelledby="bp-more-h">
             <h2 id="bp-more-h">More posts</h2>
             <ul>
               {newestFirst()
