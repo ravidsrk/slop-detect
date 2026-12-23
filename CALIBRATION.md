@@ -4,7 +4,7 @@ The slop score is only credible if we can show it agrees with human judgement.
 This is the harness for that — and the honest answer to "what's your accuracy?".
 
 <p align="center">
-  <img src="apps/web/public/media/calibration-funnel.svg" alt="Held-Out Calibration & Promotion Gate (K-01 / K-04)" width="100%" />
+  <img src="apps/web/public/media/calibration-funnel.svg" alt="How a rule earns points: it starts at 0, is measured on sites that were kept apart, and has to be 3 times as common on template pages without more false alarms" width="100%" />
 </p>
 
 ## What's here

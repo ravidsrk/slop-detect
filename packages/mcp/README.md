@@ -5,7 +5,7 @@
 Part of [slop-detect](https://slop-detect.com): the versioned fingerprint that catches Cursor / v0 / Lovable template slop in the wild (live catalogue: [`/api/patterns`](https://slop-detect.com/api/patterns)). This package wraps the live `slop-detect.com` API as a [Model Context Protocol](https://modelcontextprotocol.io) server, so **Claude Code, Cursor, and Windsurf** can audit and de-slop pages without a browser or API key.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate)" width="100%" />
+  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
 
 ## Tools

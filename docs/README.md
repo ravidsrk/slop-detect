@@ -3,11 +3,11 @@
 > **Developer documentation for `slop-detect` (`v0.9.2` · `definitions@2026.11`)** — the open-source, deterministic 5-axis auditing instrument for web interfaces, design systems, and AI agent readiness.
 
 <p align="center">
-  <img src="../apps/web/public/media/hero-optical-instrument.png" alt="Optical DOM Spectrometer — 5-Layer Inspection Plane Architecture" width="100%" />
+  <img src="../apps/web/public/media/hero-optical-instrument.png" alt="An example landing page with each design habit marked in red, the points for each one, and where the total lands between Clean and Heavy" width="100%" />
 </p>
 
 <p align="center">
-  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 ---
@@ -32,7 +32,7 @@
 ## The Five Orthogonal Axes at a Glance
 
 <p align="center">
-  <img src="../apps/web/public/media/five-axis-model.svg" alt="Five-Axis Orthogonal Telemetry Model" width="100%" />
+  <img src="../apps/web/public/media/five-axis-model.svg" alt="The five checks and the end of the scale each one aims for: low for design and writing, high for usability, your own design rules and AI readability" width="100%" />
 </p>
 
 Every surface (`slop-detect` CLI, `slop-detect-mcp`, GitHub Action, `slop-detect-core`, and `https://slop-detect.com`) executes the **exact same engine** (`@slop-detect/core`, published to npm as `slop-detect-core`):
@@ -60,7 +60,7 @@ Every surface (`slop-detect` CLI, `slop-detect-mcp`, GitHub Action, `slop-detect
 | [`packages/action/`](../packages/action) | `ravidsrk/slop-detect` | Composite GitHub Action (`api` and `local` Chromium modes, sticky PR comments, SARIF upload, baseline ratcheting) | [`packages/action/README.md`](../packages/action/README.md) |
 | [`packages/netlify-plugin-slop-detect/`](../packages/netlify-plugin-slop-detect) | `netlify-plugin-slop-detect` | Netlify `onPostBuild` deploy gate plugin | [`packages/netlify-plugin-slop-detect/README.md`](../packages/netlify-plugin-slop-detect/README.md) |
 | [`packages/lighthouse-plugin-slop-copy/`](../packages/lighthouse-plugin-slop-copy) | `lighthouse-plugin-slop-copy` | Lighthouse plugin auditing the Copy axis and HTML-level AEO checks | [`packages/lighthouse-plugin-slop-copy/README.md`](../packages/lighthouse-plugin-slop-copy/README.md) |
-| [`apps/web/`](../apps/web) | `slop-detect-web` | Cloudflare Pages web application, 3D X-Ray workbench, REST API (`/api/*`), and stateless MCP endpoint (`/mcp`) | [`apps/web/README.md`](../apps/web/README.md) |
+| [`apps/web/`](../apps/web) | `slop-detect-web` | The website, the REST API (`/api/*`) and the hosted MCP endpoint (`/mcp`), on Cloudflare Pages | [`apps/web/README.md`](../apps/web/README.md) |
 | [`skills/slop-detect/`](../skills/slop-detect) | `slop-detect` Skill | Open [agentskills.io](https://agentskills.io) capability package for 20+ coding agents | [`skills/README.md`](../skills/README.md) |
 | [`plugins/slop-detect/`](../plugins/slop-detect) | Claude & Cursor Plugins | Turnkey Claude Code marketplace plugin & Cursor Agent Plugins 1.0 manifest | [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) |
 | [`styles/SlopDetect/`](../styles/SlopDetect) | Vale Prose Style | Deterministic [Vale](https://vale.sh) rules exported from `COPY_PATTERNS` via `scripts/export-vale.mjs` | [`CI_AND_DEPLOY_GATES.md`](./CI_AND_DEPLOY_GATES.md#5-vale-prose-linter-stylesslopdetect) |

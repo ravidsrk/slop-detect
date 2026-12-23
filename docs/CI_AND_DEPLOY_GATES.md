@@ -3,7 +3,7 @@
 Prevent design-slop patterns, copy tells, `DESIGN.md` token drift, and AEO regressions from merging into `main` or promoting to production.
 
 <p align="center">
-  <img src="../apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate)" width="100%" />
+  <img src="../apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
 
 ---

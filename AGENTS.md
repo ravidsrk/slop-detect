@@ -100,12 +100,12 @@ string, and the page-script snapshot fails. Give helpers specific names.
 
 The pages are Hono JSX in `apps/web/functions/`. Some are files built ahead of time from
 `apps/web/pages/` and committed, because production serves `apps/web/public/` as it is:
-the home page, `/compare`, the 404, `docs.md`, `index.md` and `DESIGN.md`. Never edit
-those in `public/`.
+the home page, `/compare`, the 404, `docs.md`, `index.md`, `DESIGN.md` and the pictures in
+`media/`. Never edit those in `public/`.
 
 ```bash
-bun run pages:build       # after a change to a page, a shared component or style, a rule in core, or DESIGN.md
-bun run specimen:build    # the marked-up example on the home page, and the link previews (og.png)
+bun run pages:build       # after a change to a page, a shared component or style, a rule in core, or DESIGN.md (also draws media/*.svg)
+bun run specimen:build    # the marked-up example on the home page, the link previews (og.png) and the README pictures (media/*.png)
 bun apps/web/scripts/card-fonts.ts   # the typefaces inside the share cards
 ```
 

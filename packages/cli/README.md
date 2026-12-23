@@ -5,7 +5,7 @@
 Playwright-based, deterministic, zero-config. Audits visual design slop (45 CSS/DOM rules), copy tells (26 prose rules), `DESIGN.md` token compliance, a craft floor that never feeds Clean / Mild / Heavy, and Answer Engine Optimization (16 AEO checks). Weight 0 review rules add no points.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/architecture-pipeline.svg" alt="Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 ## Install
@@ -21,7 +21,7 @@ slop-detect https://your-site.com
 
 Chromium is installed lazily on the first local scan (~150 MB via Playwright), not at `npm install`. Set `SKIP_PLAYWRIGHT_DOWNLOAD=1` to skip that download when Playwright's Chromium is already installed (it does not select a system Chrome/Safari binary). `--remote` scans via the hosted API and needs no local Chromium.
 
-Local and hosted scans both use a 1280×800 viewport. The local user agent is `Mozilla/5.0 SlopDetector/1.0 (+https://github.com/ravidsrk/slop-detect)`. Each result records its Chromium version. Those versions are not asserted equal, and `--runs` is not a measured proof that the CLI and the API return the same score. The page score stays the last run. `runSummary.aggregatedScore` is the median or pessimistic aggregate. `--compare-to` refuses a definitions-version mismatch. That mismatch is not a score delta. A non-full preset reports `fullScore` as the unfiltered design score and names any requested axis the preset did not filter.
+Local and hosted scans both use a 1280×800 viewport. Both send the user agent `SlopDetector/<version> (+https://slop-detect.com/bot)`. Each result records its Chromium version. Those versions are not asserted equal, and `--runs` is not a measured proof that the CLI and the API return the same score. The page score stays the last run. `runSummary.aggregatedScore` is the median or pessimistic aggregate. `--compare-to` refuses a definitions-version mismatch. That mismatch is not a score delta. A non-full preset reports `fullScore` as the unfiltered design score and names any requested axis the preset did not filter.
 
 ## Usage
 
@@ -107,11 +107,11 @@ npx -y slop-detect "$PREVIEW_URL" --json --fail-on heavy | tee slop.json
 - **Design slop** (lower is better): Clean `0 to 9` · Mild `10 to 27` · Heavy `28 or more`
 - **Copy slop** (lower is better): Clean `0 to 7` · Mild `8 to 19` · Heavy `20 or more`
 - **System (`DESIGN.md`)** (higher is better): Aligned `80 to 100` · Drifting `50 to 79` · Off-system `< 50`
-- **AEO** (higher is better): AI-Ready `80 to 100` · Partial `50 to 79` · Invisible `< 50`
+- **AEO** (higher is better): Eligible `80 to 100` · Partially Eligible `50 to 79` · Restricted `< 50`
 
 ## See also
 
-- [Web UI & Methodology](https://slop-detect.com/docs) — interactive scanning and full 2026.10 spec
+- [Web UI & Methodology](https://slop-detect.com/docs) — scan in the browser, and every rule with its weight and its fix
 - [`slop-detect-core`](https://www.npmjs.com/package/slop-detect-core) — pure detection engine, runtime-agnostic (bundled into this CLI; install it separately only to embed the engine)
 - [`slop-detect-mcp`](https://www.npmjs.com/package/slop-detect-mcp) — MCP server for Claude Code, Cursor, and Windsurf
 - [Repository](https://github.com/ravidsrk/slop-detect) — source, contributing, and the full pattern catalogue

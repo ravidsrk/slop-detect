@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { compareMarkdown } from './compare.md.js';
 import { renderCompare } from './compare.js';
+import { diagrams } from './diagrams.js';
 import { docsMarkdown } from './docs.md.js';
 import { homeMarkdown } from './home.md.js';
 import { SITE, renderHome } from './home.js';
@@ -42,5 +43,6 @@ export function staticPages(): { path: string; text: string }[] {
     { path: 'docs.md', text: docsMarkdown(SITE) },
     { path: '404.html', text: page(renderNotFound()) },
     { path: 'DESIGN.md', text: designMd() },
+    ...diagrams(),
   ];
 }
