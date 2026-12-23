@@ -85,9 +85,9 @@ test('section 04 shows three type specimens, one per family', async () => {
 test('section 05 shows three tier voice samples in their tier text colors', async () => {
   const { html } = await render();
   expect((html.match(/class="voice-s"/g) || []).length, 'three voice samples').toBe(3);
-  expect(html).toContain('voice-tier" style="color:#15824A">Clean<');
-  expect(html).toContain('voice-tier" style="color:#9A6B12">Mild<');
-  expect(html).toContain('voice-tier" style="color:#B23A2A">Heavy<');
+  expect(html).toContain('voice-tier" style="color:#0E6B3A">Clean<');
+  expect(html).toContain('voice-tier" style="color:#78520A">Mild<');
+  expect(html).toContain('voice-tier" style="color:#A83223">Heavy<');
 });
 
 // ── 06 the badge: three live badge examples + the markdown embed ─────────────

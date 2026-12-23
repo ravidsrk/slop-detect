@@ -85,7 +85,8 @@ const PAGE_CSS = `
   .kinds section{break-inside:avoid;padding-bottom:36px}
   .kinds h3{font-size:18px;font-weight:600;line-height:1.35;padding-bottom:10px;border-bottom:1.5px solid var(--text)}
   .kinds .lr{align-items:baseline;grid-template-columns:minmax(0,1fr) auto;padding:9px 0;font-size:16px}
-  .kinds .lr-rank,.kinds .av{display:none}
+  .kinds ol{list-style:none}
+  .kinds .lr-rank{display:none}
   .kinds .lr-dom{overflow-wrap:normal}
   .kinds li .lr-dom:hover{text-decoration:underline;text-underline-offset:3px}
   .kinds li>.lr-score{color:var(--text-4)}

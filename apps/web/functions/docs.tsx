@@ -657,7 +657,7 @@ const PAGE_CSS = `
   .add-t th a,.r-t th a,.r-trial a{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--border-btn);text-underline-offset:3px}
   .add-t th a:hover,.r-t th a:hover,.r-trial a:hover{text-decoration-color:var(--text)}
   .add-c{position:relative}
-  .add-c i{position:absolute;top:17px;height:14px;background:#C9402E;border-radius:2px}
+  .add-c i{position:absolute;top:17px;height:14px;background:var(--heavy);border-radius:2px}
   .add-c::before,.add-c::after{content:'';position:absolute;top:0;bottom:0;border-left:1px solid var(--border-btn)}
   .add-c::before{left:var(--mild)}
   .add-c::after{left:var(--heavy)}
@@ -686,7 +686,7 @@ const PAGE_CSS = `
   .r-find{display:flex;align-items:center;gap:12px}
   .r-find label{font-size:15px;color:var(--text-3)}
   .r-find input{width:220px;font-size:16px;color:var(--text);background:var(--panel);border:1px solid var(--border-btn);border-radius:6px;padding:9px 12px}
-  .r-find input::placeholder{color:var(--text-5);opacity:1}
+  .r-find input::placeholder{color:var(--text-4);opacity:1}
   .r-find input:focus-visible{outline:2px solid var(--clean);outline-offset:1px}
   .r-none{margin-top:18px;font-size:16px;color:var(--text-3)}
   .r-none:empty{display:none}
@@ -701,7 +701,7 @@ const PAGE_CSS = `
   .r-t td{font-size:15px}
   .r-t td.num{font-size:17px}
   .r-t tr,.r-trial li{scroll-margin-top:92px}
-  .r-t tr:target>*{background:#E6F9EE}
+  .r-t tr:target>*{background:var(--clean-wash)}
   .r-t tr:target>:first-child{padding-left:12px}
   .r-t tr:target>:last-child{padding-right:12px}
   .r-trial{margin-top:36px}
@@ -709,7 +709,7 @@ const PAGE_CSS = `
   .r-trial ul{list-style:none;margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;font-size:15px;line-height:1.4}
   .r-trial li{padding:9px 0;border-top:1px solid var(--border)}
   .r-more{display:none}
-  .r-trial li:target{grid-column:1/-1;background:#E6F9EE;padding:14px 12px 16px}
+  .r-trial li:target{grid-column:1/-1;background:var(--clean-wash);padding:14px 12px 16px}
   .r-trial li:target>a{font-weight:600}
   .r-trial li:target .r-more{display:block;margin-top:6px}
   .r-more p{max-width:72ch;font-size:16px;line-height:1.5;color:var(--text-2)}
@@ -720,7 +720,7 @@ const PAGE_CSS = `
   .aeo small{display:block;margin-top:2px;font-size:14px;line-height:1.45;color:var(--text-4)}
   .aeo-id{white-space:nowrap}
   .aeo-id code{font-size:14px !important}
-  .callout-green{margin-top:26px;background:#E6F9EE;color:#0A2A18;border-radius:6px;padding:16px 20px;font-size:16px;line-height:1.55}
+  .callout-green{margin-top:26px;background:var(--clean-wash);color:var(--on-clean);border-radius:6px;padding:16px 20px;font-size:16px;line-height:1.55}
   .pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 56px;align-items:start;margin-top:12px}
   .codes tbody th{width:72px;font-variant-numeric:tabular-nums}
 
@@ -757,7 +757,7 @@ const PAGE_CSS = `
     .add-t thead tr{padding-bottom:0}
     .r-t tr>.r-fix{display:none}
     .r-t tr:target>.r-fix{display:block;margin-top:4px}
-    .r-t tr:target{background:#E6F9EE;padding:16px 12px}
+    .r-t tr:target{background:var(--clean-wash);padding:16px 12px}
     .r-t tr:target>:first-child,.r-t tr:target>:last-child{padding:0}
     .aeo tr.aeo-g{padding:24px 0 10px}
     .aeo-id{display:none !important}

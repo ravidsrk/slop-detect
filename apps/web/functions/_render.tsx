@@ -1,16 +1,6 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// Presentation helpers: HTML/XML escaping and the JSON-for-<script> serializer.
-//
-// The tier→color resolver now lives in _theme.ts; this file re-exports `tierColors`
-// so existing callers (`import { tierColors } from '../_shared.js'`) keep working
-// unchanged. The self-rendered badge SVG moved to _badge.tsx (owned by task 12) and
-// the share-card HTML moved to _card.tsx (owned by task 13), so those restyle tasks
-// do not have to touch this file.
+// Escaping: text for HTML and XML, and JSON for a <script>.
 
-// Re-export the centralized tier color resolver for the existing call sites.
-export { tierColors } from './_theme.js';
-
-// ── escaping ──────────────────────────────────────────────────────────────────
 export function escapeHtml(s) {
   return String(s == null ? '' : s).replace(
     /[&<>"']/g,

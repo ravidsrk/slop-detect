@@ -1,5 +1,6 @@
 // Every file that is built ahead of time, with its path under public/.
 
+import { readFileSync } from 'node:fs';
 import { compareMarkdown } from './compare.md.js';
 import { renderCompare } from './compare.js';
 import { docsMarkdown } from './docs.md.js';
@@ -26,6 +27,9 @@ function breakLines(html: string): string {
     .join('');
 }
 
+// The repo's own design file, published where a scan looks for it.
+const designMd = () => readFileSync(new URL('../../../DESIGN.md', import.meta.url), 'utf8');
+
 const page = (html: string) =>
   `${breakLines(html).replace('<!doctype html>', `<!doctype html>\n${NOTE}`)}\n`;
 
@@ -37,5 +41,6 @@ export function staticPages(): { path: string; text: string }[] {
     { path: 'compare/index.md', text: compareMarkdown(SITE) },
     { path: 'docs.md', text: docsMarkdown(SITE) },
     { path: '404.html', text: page(renderNotFound()) },
+    { path: 'DESIGN.md', text: designMd() },
   ];
 }

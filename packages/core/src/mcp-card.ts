@@ -40,7 +40,7 @@ function cardWords(): Record<string, string[]> {
 }
 
 const DARK = `color-scheme:dark;
-    --bg:var(--color-background-primary,#1B1C15);--ink:var(--color-text-primary,#F4F5F2);--ink-2:var(--color-text-secondary,#B6B7AC);
+    --bg:var(--color-background-primary,#16170F);--ink:var(--color-text-primary,#F4F5F2);--ink-2:var(--color-text-secondary,#B6B7AC);
     --line:var(--color-border-secondary,#3A3B30);--soft:var(--color-background-secondary,#28291F);
     --solid:var(--color-background-inverse,#F4F5F2);--on-solid:var(--color-text-inverse,#181815)`;
 

@@ -92,7 +92,31 @@ Page-eval note: both runners (`apps/web/functions/api/scan.ts` and
 `packages/core/src/page-script.ts`, which serializes the pattern extractors into one
 `page.evaluate(...)` string. Prettier and tsc can't see inside that string, and
 `bun run test` skips the real-Chromium tests — after touching page-eval code, run
-`bun run test:golden` (CI runs it in the "Smoke test CLI" job).
+`bun run test:golden` (CI runs it in the "Smoke test CLI" job). A module-level helper in
+core with a common name (`words`, `round`) makes the bundler rename locals inside that
+string, and the page-script snapshot fails. Give helpers specific names.
+
+## Changing the website
+
+The pages are Hono JSX in `apps/web/functions/`. Some are files built ahead of time from
+`apps/web/pages/` and committed, because production serves `apps/web/public/` as it is:
+the home page, `/compare`, the 404, `docs.md`, `index.md` and `DESIGN.md`. Never edit
+those in `public/`.
+
+```bash
+bun run pages:build       # after a change to a page, a shared component or style, a rule in core, or DESIGN.md
+bun run specimen:build    # the marked-up example on the home page, and the link previews (og.png)
+bun apps/web/scripts/card-fonts.ts   # the typefaces inside the share cards
+```
+
+- Read [DESIGN.md](DESIGN.md) before you change how something looks. `design-md.test.js`
+  fails when a color or a corner in the styles is not in it.
+- Every page has to score Clean on our own scan (design 0, writing 0).
+- People read plain names ("Row of icon cards"), from `packages/core/src/plain-words.ts`.
+  Rule IDs go in the small print.
+- A score, grade or tier of someone else's site stays off `/score`, `/leaderboard`,
+  `/report` and the `/compare` form until its owner has opted in by email. The tests in
+  `language.test.js` and `security-edge-hardening.test.js` hold that line.
 
 ## Conventions
 
@@ -107,7 +131,7 @@ Page-eval note: both runners (`apps/web/functions/api/scan.ts` and
   (CLI) → `slop-detect-mcp`, on a `v*.*.*` tag. `apps/web` deploys to Cloudflare
   Pages after every green `ci` run on `main` (and on `v*` tags), so merging to main
   ships production.
-- The whole brand is deliberately anti-slop: light editorial-instrument paper (`#F4F5F2`), carbon ink (`#181815`), calibration green (`#1FA85E`), `Newsreader` + `Libre Franklin` + `JetBrains Mono` (with a dark `#16170F` continuity band), flat 1px borders, no gradients/glow/purple CTAs.
+- The whole brand is deliberately anti-slop: paper (`#F4F5F2`), ink (`#181815`), a deep green table (`#0C3B22`) under every page we look at, green, amber and red for results only, `Newsreader` + `Libre Franklin` + `JetBrains Mono`, flat 1px borders, no gradients/glow/purple CTAs. [DESIGN.md](DESIGN.md) has the rest.
 
 ## Roadmap and issues
 

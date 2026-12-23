@@ -75,7 +75,7 @@ const DASH_CSS = `
   .d-panel-go{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
   .d-ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;font-size:16px;line-height:1.5}
   .d-panel .d-msg{margin-top:0}
-  .btn-stop{background:var(--heavy-text);color:#FBFBF9}
+  .btn-stop{background:var(--heavy-text);color:var(--panel)}
   .btn-stop:hover{background:#8E2A1D}
 
   .d-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 72px;align-items:start}

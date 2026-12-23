@@ -561,7 +561,7 @@ export const CHART_CSS = `
   .ct-plot{position:relative;height:150px}
   .ct svg{position:absolute;width:100%;height:100%;overflow:visible}
   .ct path{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-  .ct .ct-grid{stroke:var(--border-2);stroke-width:1}
+  .ct .ct-grid{stroke:var(--border);stroke-width:1}
   .ct-y{position:absolute;right:100%;margin-right:10px;transform:translateY(-50%)}
   .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
   .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
@@ -583,7 +583,7 @@ export const RESULT_CSS = `
   .bs-private .bs-num{font-size:48px}
   .bs-num small{font-size:24px;font-weight:500;letter-spacing:0;color:var(--text-4);margin-left:6px}
   .bs-side{display:grid;gap:8px;justify-items:start}
-  .bs-side .stb-tier{font-size:15px;font-weight:700;line-height:1;letter-spacing:0.02em;color:#FBFBF9;padding:7px 10px 6px;border-radius:3px}
+  .bs-side .stb-tier{font-size:15px;font-weight:700;line-height:1;letter-spacing:0.02em;color:var(--panel);padding:7px 10px 6px;border-radius:3px}
   .bs-g{font-size:16px;line-height:1;color:var(--text-2)}
   .bs-grade{font-weight:700;color:var(--text)}
   .bs .scale{margin-top:32px}
@@ -611,7 +611,7 @@ export const RESULT_CSS = `
   .cbar-item:disabled{opacity:1;filter:none;cursor:default;color:var(--text-4)}
   .cbar-top{display:flex;justify-content:space-between;gap:8px;font-weight:600}
   .cbar-sub{font-weight:400;color:var(--text-4);font-variant-numeric:tabular-nums}
-  .cbar-track{display:block;height:6px;margin-top:11px;background:var(--track);border-radius:0 3px 3px 0}
+  .cbar-track{display:block;height:6px;margin-top:11px;background:var(--off);border-radius:0 3px 3px 0}
   .cbar-fill{display:block;height:6px;min-width:3px;background:var(--text);border-radius:0 3px 3px 0}
   .cbar-item:not(:disabled):hover .cbar-fill{background:var(--clean-text)}
   .cbar-item[aria-pressed=true] .cbar-name{text-decoration:underline;text-decoration-color:var(--clean);text-decoration-thickness:3px;text-underline-offset:5px}
@@ -623,7 +623,7 @@ export const RESULT_CSS = `
   .fl-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
   .fl-plain .f{grid-template-columns:minmax(0,1fr);padding:30px 0 34px}
   .f-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:baseline}
-  .f-n{min-width:28px;padding:0 7px;background:#A83223;color:#FBFBF9;font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
+  .f-n{min-width:28px;padding:0 7px;background:var(--heavy-text);color:var(--panel);font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
   .f-n::before{content:attr(data-n)}
   .f-t{font-size:23px;font-weight:600;line-height:1.25}
   .f-pts{font-size:16px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -672,7 +672,7 @@ export const RESULT_CSS = `
   .ck-more p+p,.ck-more .btn,#starter{margin-top:14px}
   .link-btn{font:inherit;background:none;border:0;padding:0;cursor:pointer}
   .aeo-list{margin-top:18px;font-size:15px}
-  .aeo-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;padding:7px 0;border-top:1px solid var(--row)}
+  .aeo-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;padding:7px 0;border-top:1px solid var(--border)}
   .aeo-mark{font-weight:700}
   .aeo-detail{display:block;color:var(--text-4)}
   .aeo-foot{margin-top:12px;font-size:15px;color:var(--text-4)}
@@ -681,7 +681,7 @@ export const RESULT_CSS = `
   .analytics{margin-top:34px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 64px}
   ${CHART_CSS}
   .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
-  .cv-track{position:relative;height:14px;background:var(--track);border-radius:0 4px 4px 0}
+  .cv-track{position:relative;height:14px;background:var(--off);border-radius:0 4px 4px 0}
   .cv-fill{position:absolute;inset:0 auto 0 0;background:var(--text);border-radius:0 4px 4px 0}
   .cv-avg{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--clean);outline:2px solid var(--bg)}
   .cv-n{text-align:right;font-variant-numeric:tabular-nums}
@@ -689,7 +689,7 @@ export const RESULT_CSS = `
   .cv-key i{display:inline-block;width:14px;height:12px;margin-right:7px;vertical-align:-1px;background:var(--text);border-radius:0 3px 3px 0}
   .cv-key i.is-avg{width:3px;border-radius:0;background:var(--clean)}
   .nb{margin-top:10px}
-  .nb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--row);font-size:16px}
+  .nb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--border);font-size:16px}
   .nb-row:hover .nb-name{text-decoration:underline;text-underline-offset:3px}
   .nb-rank{display:inline-block;min-width:34px;font-size:14px;color:var(--text-4);font-variant-numeric:tabular-nums}
   .nb-name{overflow-wrap:anywhere}
