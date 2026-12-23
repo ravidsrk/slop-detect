@@ -29,6 +29,9 @@ drift. The [dashboard](https://slop-detect.com/dashboard) (magic-link sign-in)
 shows every monitored domain on your email in one view, and each domain gets a
 print-friendly client report at `/report/<domain>`.
 
+Monitoring is on a waitlist for now. Your baseline is recorded when you register, and the
+daily checks and the emails start at launch.
+
 This is **not** feature-gating detection. Detection is and stays free. Monitoring
 charges for *continuity*, the same model as Snyk / Sentry / semgrep (free engine,
 paid history + collaboration + alerts). During the current validation phase it's

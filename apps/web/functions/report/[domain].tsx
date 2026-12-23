@@ -167,7 +167,7 @@ function Summary({ slim, view, watch }: { slim: any; view: any; watch: any }) {
         {by && since ? (
           <p class="rp-p">
             That is {many(Math.abs(by), 'point', 'points')} {by > 0 ? 'worse' : 'better'} than on{' '}
-            {since}, when daily checks began.
+            {since}, when we started watching it.
           </p>
         ) : null}
       </div>

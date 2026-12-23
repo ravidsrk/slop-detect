@@ -199,6 +199,9 @@ Start (or stop) monitoring a domain. Goes through the shared middleware, but is
 gated on the **cheap** (non-scan) rate limit and **does not require Turnstile**,
 so a signup form works without a captcha.
 
+Monitoring is on a waitlist for now: the baseline is recorded, `alertsActive` is `false`,
+and the daily sweep and the emails start at launch.
+
 **Subscribe** — body `{ "domain": "example.com", "email": "dev@startup.io" }`:
 
 | Field         | Type    | Required | Notes                                                        |
@@ -223,17 +226,28 @@ go to a verified (double-opt-in) address.
 {
   "domain": "example.com",
   "monitoring": true,
+  "listed": false,
+  "withheld": true,
   "plan": "trial",
-  "baseline": { "score": 6, "grade": "A", "tier": "Clean", "id": "r0", "at": "..." },
-  "last": { "score": 6, "grade": "A", "tier": "Clean", "id": "r0", "at": "..." },
+  "createdAt": "2026-12-23T20:33:54.427Z",
+  "baseline": null,
+  "last": null,
   "regressed": false,
+  "systemMonitoring": false,
+  "system": null,
   "history": [],
   "alreadyMonitored": false,
-  "note": "Monitoring active — we recorded the current score as your baseline."
+  "directoryUrl": null,
+  "alertsActive": false,
+  "verified": false,
+  "verificationSent": false,
+  "privacyPolicy": "https://slop-detect.com/privacy.md",
+  "note": "Monitoring active — we recorded the current score as your baseline. Regression-alert emails are not active yet — you are on the waitlist and your baseline is recorded. Unsubscribe anytime by POSTing { unsubscribe: true } with the same email."
 }
 ```
 
-The baseline is seeded from the domain's most recent scan if one exists;
+`withheld` is `true` until the address is confirmed: signing up is no proof that the domain
+is yours, so the scores stay empty (see below). The baseline is seeded from the domain's most recent scan if one exists;
 otherwise it's set on the next scan. **Subscribe is idempotent** — re-posting
 preserves an established baseline and updates the email.
 

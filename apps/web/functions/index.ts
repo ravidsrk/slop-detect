@@ -75,7 +75,7 @@ function agentView() {
         endpoint: `${ORIGIN}/api/watch`,
         body: { domain: 'example.com', email: 'you@company.com', system: true },
         description:
-          'Monitor a domain: daily re-scans, regression + DESIGN.md-drift email or HTTPS webhook alerts (double opt-in).',
+          'Join the monitoring waitlist: the current score is recorded as the baseline. Daily re-scans and regression + DESIGN.md-drift alerts by email or HTTPS webhook (double opt-in) start at launch; the response reports alertsActive.',
       },
       {
         name: 'fix_prompt',

@@ -520,7 +520,7 @@ const HOME_CSS = `
   .home-more .sec:last-child{padding-bottom:0}
   .home-more .f{padding:36px 0 0;border-top:0}
   .prompt{margin-top:72px;display:grid;grid-template-columns:minmax(0,620px) minmax(0,1fr);gap:32px 64px;align-items:center}
-  .prompt .cb code{font-size:13px;line-height:1.65}
+  .prompt .cb{font-size:13px;line-height:1.65}
   .prompt-h{font-family:var(--serif);font-weight:500;font-size:30px;line-height:1.16;letter-spacing:-0.015em}
 
   .score-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:32px 64px;align-items:end}

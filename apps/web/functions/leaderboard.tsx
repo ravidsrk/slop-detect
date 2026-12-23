@@ -58,12 +58,13 @@ const PAGE_CSS = `
   /* one bar per habit */
   .prev{columns:2;column-gap:64px;margin-top:32px;list-style:none;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
   .prev li{break-inside:avoid;display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr) 72px;gap:0 16px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
-  .prev a,.prev-end a{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
-  .prev a:hover,.prev-end a:hover{text-decoration-color:var(--text)}
+  .prev a,.prev-end a,.kinds li>.lr-dom{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
+  .prev a:hover,.prev-end a:hover,.kinds li>.lr-dom:hover{text-decoration-color:var(--text)}
   .prev code{display:block;font-family:var(--mono);font-size:14px;color:var(--text-4)}
   .prev b{text-align:right;font-weight:400;white-space:nowrap}
-  .prev i{display:block;height:12px;min-width:3px;background:var(--text-4);border-radius:0 3px 3px 0}
-  .prev li:hover i{background:var(--text)}
+  .prev i{display:block;height:12px;background:var(--off);border-radius:0 3px 3px 0}
+  .prev i::before{content:'';display:block;height:100%;width:var(--of);min-width:3px;background:var(--text-4);border-radius:0 3px 3px 0}
+  .prev li:hover i::before{background:var(--text)}
   .prev-end a{white-space:nowrap}
   .prev-end{margin-top:22px;max-width:72ch;font-size:16px;line-height:1.55;color:var(--text-3)}
 
@@ -87,7 +88,6 @@ const PAGE_CSS = `
   .kinds ol{list-style:none}
   .kinds .lr-rank{display:none}
   .kinds .lr-dom{overflow-wrap:normal}
-  .kinds li .lr-dom:hover{text-decoration:underline;text-underline-offset:3px}
   .kinds li>.lr-score{color:var(--text-4)}
 
   @media(max-width:1000px){
@@ -183,7 +183,7 @@ function Habits({ sites, scored, data }: { sites: any[]; scored: number; data: a
         {flagged.length
           ? `On average, ${Number(mean.toFixed(1))} of our ${PATTERNS.length} patterns triggered per page. ${none || 'None'} of the ${scored} pages had none. `
           : ''}
-        The bars show how many pages have each habit.
+        A full bar would mean that every page has the habit.
       </p>
       <ol class="prev">
         {shown.map((r) => (
@@ -192,7 +192,7 @@ function Habits({ sites, scored, data }: { sites: any[]; scored: number; data: a
               <a href={`/docs#rule-${r.id}`}>{r.name}</a>
               <code>{r.id}</code>
             </span>
-            <i style={`width:${((r.pages / Math.max(1, scored)) * 100).toFixed(1)}%`} />
+            <i style={`--of:${((r.pages / Math.max(1, scored)) * 100).toFixed(1)}%`} />
             <b>
               {r.pages} {r.pages === 1 ? 'page' : 'pages'}
             </b>

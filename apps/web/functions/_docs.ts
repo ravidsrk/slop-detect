@@ -409,6 +409,8 @@ jobs:
   "patterns": [
     {
       "id": "gradient_text",
+      "name": "Gradient text",
+      "found": "One piece of text is filled with a gradient.",
       "weight": 6,
       "triggered": true,
       "locations": [{ "selector": "span.grad" }]
@@ -447,9 +449,11 @@ export const COMMANDS: Rows = [
   ],
   ['slop-detect init', 'Set up the agent tools, hooks and CI in a project'],
   ['slop-detect doctor', 'Find out why a scan won’t start'],
+  ['slop-detect rules', 'List every rule with its ID and points'],
   ['slop-detect diff <a> <b>', 'Compare two saved scans'],
 ];
 export const OPTIONS: Rows = [
+  ['--verbose', 'Show where each finding is and how to fix it'],
   ['--fix', 'Print a prompt for your coding tool'],
   ['--axes all', 'Check the writing and the usability basics too'],
   ['--aeo', 'Check AI readability too'],

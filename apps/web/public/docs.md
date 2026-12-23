@@ -264,10 +264,12 @@ npm install --global slop-detect
 | `slop-detect verify <url or folder>` | Check the site you are working on, and compare it with `.slop/baseline.json` when there is one |
 | `slop-detect init` | Set up the agent tools, hooks and CI in a project |
 | `slop-detect doctor` | Find out why a scan won’t start |
+| `slop-detect rules` | List every rule with its ID and points |
 | `slop-detect diff <a> <b>` | Compare two saved scans |
 
 | Add | To |
 | --- | --- |
+| `--verbose` | Show where each finding is and how to fix it |
 | `--fix` | Print a prompt for your coding tool |
 | `--axes all` | Check the writing and the usability basics too |
 | `--aeo` | Check AI readability too |
@@ -371,6 +373,8 @@ curl -X POST https://slop-detect.com/api/scan \
   "patterns": [
     {
       "id": "gradient_text",
+      "name": "Gradient text",
+      "found": "One piece of text is filled with a gradient.",
       "weight": 6,
       "triggered": true,
       "locations": [{ "selector": "span.grad" }]

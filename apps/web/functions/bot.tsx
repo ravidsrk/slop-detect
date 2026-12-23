@@ -98,9 +98,9 @@ export async function onRequestGet({ request }: { request?: { url: string } } = 
               through the API, or from their own computer, where the tool sends the same names.
             </p>
             <p class="sec-p">
-              Some visits are scheduled. We check a page every day if somebody watches it, and a
-              short list of well-known sites once a month, for the leaderboard and to test the
-              scanner.
+              Some visits are scheduled. Once a month we open a short list of well-known sites, for
+              the leaderboard and to test the scanner. When monitoring launches, we will also open
+              each watched page once a day.
             </p>
             <p class="sec-p">
               What we keep, and for how long, is in the{' '}

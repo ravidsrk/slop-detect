@@ -481,6 +481,8 @@ export function placeTags(
     const c = clipRect(a, b);
     return c ? c[2] * c[3] : 0;
   };
+  // How much of `b` disappears under `a`, from 0 to 1.
+  const hides = (a: Rect, b: Rect) => cover(a, b) / Math.max(1, b[2] * b[3]);
   return marks.map(({ rect: [x, y, w, h], lines }, i) => {
     const tw = Math.max(...lines.map((l) => l.length)) * 7.1 + 16;
     const th = lines.length * 19 + 5;
@@ -505,11 +507,12 @@ export function placeTags(
       const box: Rect = [sx, sy, tw, th];
       if (sx < 3 || sy < 3 || sx + tw > W - 3 || sy + th > H - 3) return;
       if (taken.some((t) => hit(t, box, 3))) return;
-      // Prefer not to cover words, or what the other marks point at.
+      // Prefer not to cover words, or what the other marks point at. A short word that
+      // disappears counts more than its size does, and a name may lie on a background.
       const cost =
         order * 60 +
-        marks.reduce((n, m, j) => (j === i ? n : n + cover(box, m.rect) * 0.2), 0) +
-        text.reduce((n, t) => n + cover(box, t) * 0.5, 0);
+        marks.reduce((n, m, j) => (j === i ? n : n + hides(box, m.rect) * 600), 0) +
+        text.reduce((n, t) => n + cover(box, t) * 0.5 + hides(box, t) * 120, 0);
       if (!best || cost < best.cost) best = { box, right, bottom, cost };
     });
     if (!best) return null;
