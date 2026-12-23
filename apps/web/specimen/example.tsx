@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { sideOf } from '../functions/_compare.js';
 import type { Side } from '../functions/_compare.js';
 import { slimResult } from '../functions/_data.js';
-import { bracketPath } from '../functions/_pagemap.js';
+import { bracketPath, nameWidth } from '../functions/_pagemap.js';
 import type { Rect } from '../functions/_pagemap.js';
 import { FindingItem, assembleFixPrompt, buildResultView } from '../functions/_result.js';
 import { Scale } from '../functions/_ui.js';
@@ -41,8 +41,37 @@ function tagAt(m: any): string {
   }
 }
 
-// The frames and labels for one width of the picture.
-export function Marked({ view, cls, arm }: { view: View; cls: string; arm: number }) {
+// Habits in one place share a label: side by side where that fits next to the frame, else
+// one below the other. `from` is the narrowest the picture is shown, in pixels.
+function lineClass(m: any, from: number): string {
+  if (m.habits.length < 2) return '';
+  const end = m.left + m.width;
+  const room =
+    m.tag === 'before'
+      ? m.left
+      : m.tag === 'after'
+        ? 100 - end
+        : m.tag.endsWith('-end')
+          ? end
+          : 100 - m.left;
+  const line = m.habits.map((h: any) => `${h.label} ${h.points}`).join('');
+  const needs = nameWidth(line) + (m.habits.length - 1) * 17 + 8;
+  const fits = (width: number) => (room / 100) * width >= needs;
+  return fits(from) ? 'is-line' : fits(560) ? 'is-line-560' : '';
+}
+
+// The frames and labels for one version of the picture.
+export function Marked({
+  view,
+  cls,
+  arm,
+  from,
+}: {
+  view: View;
+  cls: string;
+  arm: number;
+  from: number;
+}) {
   // Frames sit just outside what they mark, but never leave the picture.
   const pad = arm * 0.22;
   const d = view.marks
@@ -61,7 +90,7 @@ export function Marked({ view, cls, arm }: { view: View; cls: string; arm: numbe
         <path class="mk-line" d={d} />
       </svg>
       {view.marks.map((m) => (
-        <span class="mk-tag" style={tagAt(m)}>
+        <span class={`mk-tag ${lineClass(m, from)}`.trim()} style={tagAt(m)}>
           {m.habits.map((h: any) => (
             <span>
               {h.label} {h.points}
@@ -118,8 +147,8 @@ export function HeroExample() {
           lazy
           alt="The same product after the fixes: its own typeface, one flat color, and the product itself instead of icon cards."
         />
-        <Marked view={views.desktop} cls="is-wide" arm={26} />
-        <Marked view={views.phone} cls="is-narrow" arm={15} />
+        <Marked view={views.desktop} cls="is-wide" arm={26} from={430} />
+        <Marked view={views.phone} cls="is-narrow" arm={15} from={280} />
       </div>
       <div class="ex-bar">
         <div class="ex-seg">
@@ -210,14 +239,18 @@ export function examplePrompt(rule: string): string {
 
 export const EXAMPLE_CSS = `
   .ex{border:0;min-width:0;position:relative}
-  .ex-pic{aspect-ratio:${spec.views.desktop.width}/${spec.views.desktop.height}}
+  .ex-pic{container-type:inline-size;aspect-ratio:${spec.views.desktop.width}/${spec.views.desktop.height}}
   .ex-pic picture{position:absolute;inset:0}
   .ex-pic img{display:block;width:100%;height:100%;object-fit:cover}
   .ex-marks{position:absolute;inset:0}
   .ex-marks .mks{position:absolute;inset:0;width:100%;height:100%}
   .ex-marks.is-narrow{display:none}
-  .is-wide .mk-tag span{display:inline}
-  .is-wide .mk-tag span+span{margin-left:8px;padding-left:8px;border-left:1px solid rgba(251,251,249,0.45)}
+  .is-line span,.is-line-560 span{display:inline}
+  .is-line span+span,.is-line-560 span+span{margin-left:8px;padding-left:8px;border-left:1px solid rgba(251,251,249,0.45)}
+  @container (max-width:559px){
+    .is-line-560 span{display:block}
+    .is-line-560 span+span{margin-left:0;padding-left:0;border-left:0}
+  }
   .ex-after{visibility:hidden}
   p.ex-after{display:none}
   .ex-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-top:18px}

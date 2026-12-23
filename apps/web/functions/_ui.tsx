@@ -182,7 +182,19 @@ export const MARK_CSS = `
   .mk-line{stroke:var(--heavy);stroke-width:3}
   .mk-tag{position:absolute;display:block;background:var(--heavy-text);color:var(--panel);font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .mk-tag span{display:block}
-  .tags-s{display:none}
+  /* names keep their size when the picture shrinks: small names, then only numbers */
+  .ov-fit .pic{container-type:inline-size}
+  .tags-m,.tags-s{display:none}
+  .tags-s .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+  @container (max-width:519px){
+    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+    .tags-l{display:none}
+    .tags-m{display:block}
+  }
+  @container (max-width:379px){
+    .tags-m{display:none}
+    .tags-s{display:block}
+  }
   .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
 `;
 
@@ -249,7 +261,7 @@ export const UI_CSS = `
   .scan-monitor .scan-prefix{color:var(--d-text-4)}
   .scan-monitor .scan-go{background:var(--clean);color:var(--on-clean)}
   .scan-monitor .scan-go:hover{background:var(--clean-dark)}
-  .nav .scan-rescan{width:min(340px,34vw)}
+  .nav .scan-rescan{width:340px}
 
   /* buttons */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--sans);font-size:16px;font-weight:600;line-height:1.2;border:1px solid transparent;border-radius:6px;padding:13px 22px;cursor:pointer;text-align:center;transition:background-color var(--t),border-color var(--t)}
@@ -301,10 +313,10 @@ export const UI_CSS = `
 
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
-  .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
-  .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split{--gut:clamp(32px,4vw,48px);display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
+  .split-text{grid-column:2;min-width:0;padding:56px var(--gut) 56px 0}
   .split-text .lead{margin-top:20px}
-  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
+  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px var(--gut);display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
   .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
   .is-full .split-text{align-self:center;padding-top:84px;padding-bottom:84px}
@@ -370,6 +382,16 @@ export const UI_CSS = `
   .t-key{color:#7FB5E6}
   .t-kw{color:#C77DBB}
 
+  /* the same shares on a small laptop */
+  @media(max-width:1199px){
+    .split{grid-template-columns:var(--pad-x) minmax(0,500fr) minmax(0,636fr) var(--pad-x)}
+  }
+  /* a top bar with a scan box folds its links sooner, and keeps the box while it fits */
+  @media(max-width:1100px){
+    .nav-scan .nav-links{display:none}
+    .nav-scan .nav-menu{display:block}
+  }
+  @media(max-width:680px){.nav .scan-rescan{display:none}}
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
@@ -377,7 +399,6 @@ export const UI_CSS = `
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
     .nav-menu{display:block}
-    .nav .scan-rescan{display:none}
     .ft-inner{grid-template-columns:repeat(3,minmax(0,1fr))}
     .ft-id{grid-column:1/-1}
     .mon{padding:36px 28px}
@@ -387,9 +408,6 @@ export const UI_CSS = `
     .frame{padding:34px 28px}
     .cb-box:not(.has-lang)>.cb{padding-top:56px} /* the copy button gets its own line */
     .frame-name{font-size:clamp(21px,calc((100vw - 100px)/(var(--n)*0.5)),46px)}
-    .tags-l{display:none}
-    .tags-s{display:block}
-    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
     .nav-inner{min-height:60px}
     .ft-inner{grid-template-columns:1fr 1fr}
     .ft-links a{padding:8px 0}
@@ -581,8 +599,8 @@ const MENU_LINKS = [
 
 // Navigation bar. `current` is the active path (e.g. '/leaderboard'); its link is
 // marked aria-current. `rescan` adds the compact scan box (the result pages).
-// `origin` prefixes the hrefs. Below 900px the links move into a <details> menu, so
-// the bar stays one line and works without JavaScript.
+// `origin` prefixes the hrefs. Below 900px (1100px next to the scan box) the links move
+// into a <details> menu, so the bar stays one line and works without JavaScript.
 export function Nav({ origin = '', current = '', rescan = false }) {
   const link = (l: { href: string; label: string }, cls?: string) => {
     const active = current === l.href;
@@ -597,7 +615,7 @@ export function Nav({ origin = '', current = '', rescan = false }) {
     );
   };
   return (
-    <nav class="nav" aria-label="Primary">
+    <nav class={rescan ? 'nav nav-scan' : 'nav'} aria-label="Primary">
       <div class="nav-inner">
         <LogoLockup href={`${origin}/`} />
         {rescan ? <ScanInput variant="rescan" id="nav-rescan" label="Scan" /> : null}

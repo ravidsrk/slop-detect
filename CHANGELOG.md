@@ -13,6 +13,7 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 - **Leaderboard, docs, blog, brand, directory, dashboard, client report, email-link pages, 404 and emails** are redrawn in the same system. Unknown posts and mistyped domains get a real page instead of a line of text.
 - **The dashboard can change things.** The DESIGN.md check, the directory listing and the webhook can be changed per domain, and a watch can be stopped. The signed-in owner sees their own full report without making it public.
 - **[DESIGN.md](DESIGN.md) describes the design we have.** One palette, one file, and a test that fails when a color or a corner in the styles isn't in it.
+- **Every page fits every screen.** A test opens all of them at 17 widths, from 320 to 1920 pixels, and fails when something sticks out or a name on a picture is cut off or covered.
 - The HTML pages in `apps/web/public/` are built from `apps/web/pages/` with `bun run pages:build`, and a test fails when they are out of date.
 
 ### Command line, MCP and GitHub Action

@@ -11,7 +11,7 @@ import { example, examplePair } from './example.js';
 const CSS = `
   body{grid-template-columns:568px 632px}
   .c-field{padding:0 48px}
-  .ov{width:383px;zoom:1.4}
+  .ov{width:420px;zoom:1.276}
   .s-h{margin-top:62px;font-family:var(--serif);font-weight:500;font-size:64px;line-height:1.06;letter-spacing:-0.022em}
   .s-p{margin-top:26px;font-size:28px;line-height:1.42;color:var(--text-2)}
 `;
@@ -41,7 +41,14 @@ export function siteCard(): string {
             </g>
           </defs>
         </svg>
-        <Overview slim={a.slim} findings={a.findings} sheet="photo" caption={false} width={383} />
+        <Overview
+          slim={a.slim}
+          findings={a.findings}
+          sheet="photo"
+          caption={false}
+          numbered={false}
+          width={420}
+        />
       </>
     ),
     foot: 'slop-detect.com',

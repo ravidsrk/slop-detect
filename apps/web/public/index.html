@@ -183,7 +183,7 @@
   .scan-monitor .scan-prefix{color:var(--d-text-4)}
   .scan-monitor .scan-go{background:var(--clean);color:var(--on-clean)}
   .scan-monitor .scan-go:hover{background:var(--clean-dark)}
-  .nav .scan-rescan{width:min(340px,34vw)}
+  .nav .scan-rescan{width:340px}
 
   /* buttons */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--sans);font-size:16px;font-weight:600;line-height:1.2;border:1px solid transparent;border-radius:6px;padding:13px 22px;cursor:pointer;text-align:center;transition:background-color var(--t),border-color var(--t)}
@@ -261,10 +261,10 @@
 
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
-  .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
-  .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split{--gut:clamp(32px,4vw,48px);display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
+  .split-text{grid-column:2;min-width:0;padding:56px var(--gut) 56px 0}
   .split-text .lead{margin-top:20px}
-  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
+  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px var(--gut);display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
   .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
   .is-full .split-text{align-self:center;padding-top:84px;padding-bottom:84px}
@@ -296,7 +296,19 @@
   .mk-line{stroke:var(--heavy);stroke-width:3}
   .mk-tag{position:absolute;display:block;background:var(--heavy-text);color:var(--panel);font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .mk-tag span{display:block}
-  .tags-s{display:none}
+  /* names keep their size when the picture shrinks: small names, then only numbers */
+  .ov-fit .pic{container-type:inline-size}
+  .tags-m,.tags-s{display:none}
+  .tags-s .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+  @container (max-width:519px){
+    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+    .tags-l{display:none}
+    .tags-m{display:block}
+  }
+  @container (max-width:379px){
+    .tags-m{display:none}
+    .tags-s{display:block}
+  }
   .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
 
   /* live badge: the only element with a shadow */
@@ -342,6 +354,16 @@
   .t-key{color:#7FB5E6}
   .t-kw{color:#C77DBB}
 
+  /* the same shares on a small laptop */
+  @media(max-width:1199px){
+    .split{grid-template-columns:var(--pad-x) minmax(0,500fr) minmax(0,636fr) var(--pad-x)}
+  }
+  /* a top bar with a scan box folds its links sooner, and keeps the box while it fits */
+  @media(max-width:1100px){
+    .nav-scan .nav-links{display:none}
+    .nav-scan .nav-menu{display:block}
+  }
+  @media(max-width:680px){.nav .scan-rescan{display:none}}
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
@@ -349,7 +371,6 @@
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
     .nav-menu{display:block}
-    .nav .scan-rescan{display:none}
     .ft-inner{grid-template-columns:repeat(3,minmax(0,1fr))}
     .ft-id{grid-column:1/-1}
     .mon{padding:36px 28px}
@@ -359,9 +380,6 @@
     .frame{padding:34px 28px}
     .cb-box:not(.has-lang)>.cb{padding-top:56px} /* the copy button gets its own line */
     .frame-name{font-size:clamp(21px,calc((100vw - 100px)/(var(--n)*0.5)),46px)}
-    .tags-l{display:none}
-    .tags-s{display:block}
-    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
     .nav-inner{min-height:60px}
     .ft-inner{grid-template-columns:1fr 1fr}
     .ft-links a{padding:8px 0}
@@ -396,8 +414,8 @@
 
   /* the green table: the marked-up page, or why there is none */
   .ov .pic>svg{width:100%;height:auto}
-  .tags-l a{display:block;color:inherit}
-  .tags-l a:hover{text-decoration:underline;text-underline-offset:2px}
+  .mk-tag a{display:block;color:inherit}
+  .mk-tag a:hover{text-decoration:underline;text-underline-offset:2px}
   .mk-tag [data-n]::before{content:attr(data-n);margin-right:7px}
   .tags-s [data-n]::before{margin-right:0}
   .ov-note{max-width:440px}
@@ -493,7 +511,6 @@
   .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
   .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
   .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
-  @media screen and (max-width:640px){.ct-x{margin-right:-30px}}
 
   .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
   .cv-track{position:relative;height:14px;background:var(--off);border-radius:0 4px 4px 0}
@@ -526,6 +543,7 @@
 
   .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
 
+  @media(max-width:820px){.cbar-top{flex-direction:column;gap:2px}}
   @media(max-width:1000px){
     .fl-plain{grid-template-columns:minmax(0,1fr)}
     .f{grid-template-columns:minmax(0,1fr);padding:36px 0}
@@ -540,6 +558,7 @@
     .analytics{grid-template-columns:minmax(0,1fr)}
     .cbars{grid-template-columns:minmax(0,1fr);gap:2px}
     .cbar-item{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;padding:9px 0}
+    .cbar-top{flex-direction:row;gap:8px}
     .cbar-track{margin-top:0}
     .f-t{font-size:21px}
     .f-found{font-size:17px}
@@ -549,14 +568,18 @@
   }
 
   .ex{border:0;min-width:0;position:relative}
-  .ex-pic{aspect-ratio:1280/1118}
+  .ex-pic{container-type:inline-size;aspect-ratio:1280/1118}
   .ex-pic picture{position:absolute;inset:0}
   .ex-pic img{display:block;width:100%;height:100%;object-fit:cover}
   .ex-marks{position:absolute;inset:0}
   .ex-marks .mks{position:absolute;inset:0;width:100%;height:100%}
   .ex-marks.is-narrow{display:none}
-  .is-wide .mk-tag span{display:inline}
-  .is-wide .mk-tag span+span{margin-left:8px;padding-left:8px;border-left:1px solid rgba(251,251,249,0.45)}
+  .is-line span,.is-line-560 span{display:inline}
+  .is-line span+span,.is-line-560 span+span{margin-left:8px;padding-left:8px;border-left:1px solid rgba(251,251,249,0.45)}
+  @container (max-width:559px){
+    .is-line-560 span{display:block}
+    .is-line-560 span+span{margin-left:0;padding-left:0;border-left:0}
+  }
   .ex-after{visibility:hidden}
   p.ex-after{display:none}
   .ex-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-top:18px}
@@ -736,9 +759,9 @@
 <div class="split-field">
 <div class="hero-idle">
 <fieldset class="ex" id="example"><legend class="sr-only">An example page, before and after the fixes</legend><input class="sr-only" type="radio" name="example" id="exBefore" checked=""/><input class="sr-only" type="radio" name="example" id="exAfter"/>
-<div class="pic ex-pic"><picture class="ex-before"><source media="(max-width:640px)" srcset="/specimen/before-phone.webp" width="390" height="640"/><img src="/specimen/before-desktop.webp" width="1280" height="1118" alt="An example landing page with 9 habits marked: default font (8), beta pill (5), sparkle (3), gradient headline (6), gradient background (4), purple button (4), glow (4), icon cards (4), stat row (3)." decoding="async"/></picture><picture class="ex-after"><source media="(max-width:640px)" srcset="/specimen/after-phone.webp" width="390" height="640"/><img src="/specimen/after-desktop.webp" width="1280" height="1118" alt="The same product after the fixes: its own typeface, one flat color, and the product itself instead of icon cards." loading="lazy" decoding="async"/></picture>
-<div class="ex-marks is-wide" aria-hidden="true"><svg class="mks" viewBox="0 0 1280 1118"><path class="mk-halo" d="M889.1 28.3V18.8H915.1M1203.8 18.8H1229.8V28.3M1229.8 39.7V49.2H1203.8M915.1 49.2H889.1V39.7M561.2 149.4V134.3H587.2M692.9 134.3H718.9V149.4M718.9 167.6V182.7H692.9M587.2 182.7H561.2V167.6M315.2 291.7V265.7H341.2M939 265.7H965V291.7M965 333.1V359.1H939M341.2 359.1H315.2V333.1M4 88.3V62.3H30M1250 62.3H1276V88.3M1276 577.5V603.5H1250M30 603.5H4V577.5M439.5 484.6V464.2H465.5M637.6 464.2H663.6V484.6M663.6 509.2V529.6H637.6M465.5 529.6H439.5V509.2M50.3 684.1V658.1H76.3M1203.8 658.1H1229.8V684.1M1229.8 852.2V878.2H1203.8M76.3 878.2H50.3V852.2M50.3 1001.9V980.8H76.3M1203.8 980.8H1229.8V1001.9M1229.8 1027.2V1048.3H1203.8M76.3 1048.3H50.3V1027.2"></path><path class="mk-line" d="M889.1 28.3V18.8H915.1M1203.8 18.8H1229.8V28.3M1229.8 39.7V49.2H1203.8M915.1 49.2H889.1V39.7M561.2 149.4V134.3H587.2M692.9 134.3H718.9V149.4M718.9 167.6V182.7H692.9M587.2 182.7H561.2V167.6M315.2 291.7V265.7H341.2M939 265.7H965V291.7M965 333.1V359.1H939M341.2 359.1H315.2V333.1M4 88.3V62.3H30M1250 62.3H1276V88.3M1276 577.5V603.5H1250M30 603.5H4V577.5M439.5 484.6V464.2H465.5M637.6 464.2H663.6V484.6M663.6 509.2V529.6H637.6M465.5 529.6H439.5V509.2M50.3 684.1V658.1H76.3M1203.8 658.1H1229.8V684.1M1229.8 852.2V878.2H1203.8M76.3 878.2H50.3V852.2M50.3 1001.9V980.8H76.3M1203.8 980.8H1229.8V1001.9M1229.8 1027.2V1048.3H1203.8M76.3 1048.3H50.3V1027.2"></path></svg><span class="mk-tag" style="right:4.3700000000000045%;top:3.8899999999999997%;margin:8px 0 0"><span>Default font 8</span></span><span class="mk-tag" style="left:55.72%;top:12.52%;margin:0 0 0 8px"><span>Beta pill 5</span><span>Sparkle 3</span></span><span class="mk-tag" style="left:74.94%;top:24.28%;margin:0 0 0 8px"><span>Gradient headline 6</span></span><span class="mk-tag" style="left:0%;top:6.08%;margin:12px 0 0 12px"><span>Gradient background 4</span></span><span class="mk-tag" style="right:65.22%;top:42.03%;margin:0 8px 0 0"><span>Purple button 4</span><span>Glow 4</span></span><span class="mk-tag" style="left:4.38%;bottom:40.62%;margin:0 0 8px"><span>Icon cards 4</span></span><span class="mk-tag" style="left:4.38%;bottom:11.760000000000005%;margin:0 0 8px"><span>Stat row 3</span></span></div>
-<div class="ex-marks is-narrow" aria-hidden="true"><svg class="mks" viewBox="0 0 390 640"><path class="mk-halo" d="M16.7 23.5V12.7H31.7M133.8 12.7H148.8V23.5M148.8 36.5V47.3H133.8M31.7 47.3H16.7V36.5M118.6 114.3V100.7H133.6M256.4 100.7H271.4V114.3M271.4 130.7V144.3H256.4M133.6 144.3H118.6V130.7M98.8 221V206H113.8M332.8 206H347.8V221M347.8 294V309H332.8M113.8 309H98.8V294M4 71.7V56.7H19M371 56.7H386V71.7M386 542.4V557.4H371M19 557.4H4V542.4M85.3 465.8V450.8H100.3M289.7 450.8H304.7V465.8M304.7 494.4V509.4H289.7M100.3 509.4H85.3V494.4M16.7 597.8V582.8H31.7M358.3 582.8H373.3V597.8M373.3 621V636H358.3M31.7 636H16.7V621"></path><path class="mk-line" d="M16.7 23.5V12.7H31.7M133.8 12.7H148.8V23.5M148.8 36.5V47.3H133.8M31.7 47.3H16.7V36.5M118.6 114.3V100.7H133.6M256.4 100.7H271.4V114.3M271.4 130.7V144.3H256.4M133.6 144.3H118.6V130.7M98.8 221V206H113.8M332.8 206H347.8V221M347.8 294V309H332.8M113.8 309H98.8V294M4 71.7V56.7H19M371 56.7H386V71.7M386 542.4V557.4H371M19 557.4H4V542.4M85.3 465.8V450.8H100.3M289.7 450.8H304.7V465.8M304.7 494.4V509.4H289.7M100.3 509.4H85.3V494.4M16.7 597.8V582.8H31.7M358.3 582.8H373.3V597.8M373.3 621V636H358.3M31.7 636H16.7V621"></path></svg><span class="mk-tag" style="left:37.31%;top:2.5%;margin:0 0 0 8px"><span>Default font 8</span></span><span class="mk-tag" style="left:68.75%;top:16.25%;margin:0 0 0 8px"><span>Beta pill 5</span><span>Sparkle 3</span></span><span class="mk-tag" style="left:26.19%;top:47.77%;margin:8px 0 0"><span>Gradient headline 6</span></span><span class="mk-tag" style="left:0%;top:9.38%;margin:12px 0 0 12px"><span>Gradient background 4</span></span><span class="mk-tag" style="left:22.72%;top:79.08%;margin:8px 0 0"><span>Purple button 4</span><span>Glow 4</span></span><span class="mk-tag" style="left:5.13%;bottom:8.420000000000002%;margin:0 0 8px"><span>Icon cards 4</span></span></div></div>
+<div class="pic ex-pic"><picture class="ex-before"><source media="(max-width:640px)" srcset="/specimen/before-phone.webp" width="390" height="640"/><img src="/specimen/before-desktop.webp" width="1280" height="1118" alt="An example landing page with 9 habits marked: default font (8), beta pill (5), sparkle (3), gradient text (6), gradient background (4), purple button (4), glow (4), icon cards (4), stat row (3)." decoding="async"/></picture><picture class="ex-after"><source media="(max-width:640px)" srcset="/specimen/after-phone.webp" width="390" height="640"/><img src="/specimen/after-desktop.webp" width="1280" height="1118" alt="The same product after the fixes: its own typeface, one flat color, and the product itself instead of icon cards." loading="lazy" decoding="async"/></picture>
+<div class="ex-marks is-wide" aria-hidden="true"><svg class="mks" viewBox="0 0 1280 1118"><path class="mk-halo" d="M889.1 28.3V18.8H915.1M1203.8 18.8H1229.8V28.3M1229.8 39.7V49.2H1203.8M915.1 49.2H889.1V39.7M561.2 149.4V134.3H587.2M692.9 134.3H718.9V149.4M718.9 167.6V182.7H692.9M587.2 182.7H561.2V167.6M315.2 291.7V265.7H341.2M939 265.7H965V291.7M965 333.1V359.1H939M341.2 359.1H315.2V333.1M4 88.3V62.3H30M1250 62.3H1276V88.3M1276 577.5V603.5H1250M30 603.5H4V577.5M439.5 484.6V464.2H465.5M637.6 464.2H663.6V484.6M663.6 509.2V529.6H637.6M465.5 529.6H439.5V509.2M50.3 684.1V658.1H76.3M1203.8 658.1H1229.8V684.1M1229.8 852.2V878.2H1203.8M76.3 878.2H50.3V852.2M50.3 1001.9V980.8H76.3M1203.8 980.8H1229.8V1001.9M1229.8 1027.2V1048.3H1203.8M76.3 1048.3H50.3V1027.2"></path><path class="mk-line" d="M889.1 28.3V18.8H915.1M1203.8 18.8H1229.8V28.3M1229.8 39.7V49.2H1203.8M915.1 49.2H889.1V39.7M561.2 149.4V134.3H587.2M692.9 134.3H718.9V149.4M718.9 167.6V182.7H692.9M587.2 182.7H561.2V167.6M315.2 291.7V265.7H341.2M939 265.7H965V291.7M965 333.1V359.1H939M341.2 359.1H315.2V333.1M4 88.3V62.3H30M1250 62.3H1276V88.3M1276 577.5V603.5H1250M30 603.5H4V577.5M439.5 484.6V464.2H465.5M637.6 464.2H663.6V484.6M663.6 509.2V529.6H637.6M465.5 529.6H439.5V509.2M50.3 684.1V658.1H76.3M1203.8 658.1H1229.8V684.1M1229.8 852.2V878.2H1203.8M76.3 878.2H50.3V852.2M50.3 1001.9V980.8H76.3M1203.8 980.8H1229.8V1001.9M1229.8 1027.2V1048.3H1203.8M76.3 1048.3H50.3V1027.2"></path></svg><span class="mk-tag" style="right:4.3700000000000045%;top:3.8899999999999997%;margin:8px 0 0"><span>Default font 8</span></span><span class="mk-tag is-line" style="left:55.72%;top:12.52%;margin:0 0 0 8px"><span>Beta pill 5</span><span>Sparkle 3</span></span><span class="mk-tag" style="left:74.94%;top:24.28%;margin:0 0 0 8px"><span>Gradient text 6</span></span><span class="mk-tag" style="left:0%;top:6.08%;margin:12px 0 0 12px"><span>Gradient background 4</span></span><span class="mk-tag is-line-560" style="right:65.22%;top:42.03%;margin:0 8px 0 0"><span>Purple button 4</span><span>Glow 4</span></span><span class="mk-tag" style="left:4.38%;bottom:40.62%;margin:0 0 8px"><span>Icon cards 4</span></span><span class="mk-tag" style="left:4.38%;bottom:11.760000000000005%;margin:0 0 8px"><span>Stat row 3</span></span></div>
+<div class="ex-marks is-narrow" aria-hidden="true"><svg class="mks" viewBox="0 0 390 640"><path class="mk-halo" d="M16.7 23.5V12.7H31.7M133.8 12.7H148.8V23.5M148.8 36.5V47.3H133.8M31.7 47.3H16.7V36.5M118.6 114.3V100.7H133.6M256.4 100.7H271.4V114.3M271.4 130.7V144.3H256.4M133.6 144.3H118.6V130.7M98.8 221V206H113.8M332.8 206H347.8V221M347.8 294V309H332.8M113.8 309H98.8V294M4 71.7V56.7H19M371 56.7H386V71.7M386 542.4V557.4H371M19 557.4H4V542.4M85.3 465.8V450.8H100.3M289.7 450.8H304.7V465.8M304.7 494.4V509.4H289.7M100.3 509.4H85.3V494.4M16.7 597.8V582.8H31.7M358.3 582.8H373.3V597.8M373.3 621V636H358.3M31.7 636H16.7V621"></path><path class="mk-line" d="M16.7 23.5V12.7H31.7M133.8 12.7H148.8V23.5M148.8 36.5V47.3H133.8M31.7 47.3H16.7V36.5M118.6 114.3V100.7H133.6M256.4 100.7H271.4V114.3M271.4 130.7V144.3H256.4M133.6 144.3H118.6V130.7M98.8 221V206H113.8M332.8 206H347.8V221M347.8 294V309H332.8M113.8 309H98.8V294M4 71.7V56.7H19M371 56.7H386V71.7M386 542.4V557.4H371M19 557.4H4V542.4M85.3 465.8V450.8H100.3M289.7 450.8H304.7V465.8M304.7 494.4V509.4H289.7M100.3 509.4H85.3V494.4M16.7 597.8V582.8H31.7M358.3 582.8H373.3V597.8M373.3 621V636H358.3M31.7 636H16.7V621"></path></svg><span class="mk-tag" style="left:37.31%;top:2.5%;margin:0 0 0 8px"><span>Default font 8</span></span><span class="mk-tag is-line-560" style="left:68.75%;top:16.25%;margin:0 0 0 8px"><span>Beta pill 5</span><span>Sparkle 3</span></span><span class="mk-tag" style="left:26.19%;top:47.77%;margin:8px 0 0"><span>Gradient text 6</span></span><span class="mk-tag" style="left:0%;top:9.38%;margin:12px 0 0 12px"><span>Gradient background 4</span></span><span class="mk-tag is-line" style="left:22.72%;top:79.08%;margin:8px 0 0"><span>Purple button 4</span><span>Glow 4</span></span><span class="mk-tag" style="left:5.13%;bottom:8.420000000000002%;margin:0 0 8px"><span>Icon cards 4</span></span></div></div>
 <div class="ex-bar">
 <div class="ex-seg"><label for="exBefore">Before</label><label for="exAfter">After the fixes</label></div>
 <p class="ex-num ex-before"><b>41</b>/100, Heavy</p>

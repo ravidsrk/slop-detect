@@ -73,7 +73,7 @@ const RESULT_CARD_CSS = `
   .c-text .sc-track i{height:16px}
   .c-text .sc-pin{height:35px;width:4px;margin-left:-2px}
   .c-tier{margin-top:22px;font-size:34px;font-weight:600;line-height:1.25}
-  .ov{width:360px;zoom:1.6333}
+  .ov{width:420px;zoom:1.4}
   .c-list{width:100%;border-collapse:collapse;font-size:30px;line-height:1.25}
   .c-list th,.c-list td{padding:15px 0;border-bottom:1px solid rgba(244,245,242,0.25);text-align:left;font-weight:400}
   .c-list thead th{padding-top:0;font-size:22px;color:var(--f-text-2)}
@@ -136,7 +136,7 @@ export function cardHtml(slim: any): string {
     ) : slim.page ? (
       <>
         <PageSheet page={slim.page} />
-        <Overview slim={slim} findings={findings} caption={false} width={360} />
+        <Overview slim={slim} findings={findings} caption={false} numbered={false} width={420} />
       </>
     ) : (
       <table class="c-list">

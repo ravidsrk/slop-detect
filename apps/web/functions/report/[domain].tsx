@@ -20,6 +20,7 @@ import {
   isEmailVerifiedListing,
 } from '../_shared.js';
 import { BRAND_FONTS_HEAD, BRAND_CSS } from '../_brand.js';
+import { emailConfigured } from '../_email.js';
 import {
   Beta,
   CHART_CSS,
@@ -61,7 +62,7 @@ const REPORT_CSS = `
   .rp .ct-dot{border-color:var(--panel)}
   .rp-cap{margin-top:12px;font-size:15px;line-height:1.5;color:var(--text-4)}
   .sheet{position:absolute}
-  .tags-l a{display:block;color:inherit}
+  .mk-tag a{display:block;color:inherit}
   .rp [data-n]::before{content:attr(data-n)}
   .rp .mk-tag [data-n]::before{margin-right:7px}
   .rp .tags-s [data-n]::before{margin-right:0}
@@ -361,6 +362,8 @@ export async function onRequestGet({ params, request, env }) {
     signedIn && signedIn.toLowerCase() === String(watch.email || '').toLowerCase()
   );
   const open = isPublic || isOwner;
+  // The daily checks start with the emails: the same condition as `alertsActive` in the API.
+  const watched = open && Boolean(watch?.verified) && emailConfigured(env);
 
   const pub = watch ? publicWatch(watch, history, { includeScores: isOwner }) : null;
   const points = (history || []).filter((h) => typeof h.score === 'number');
@@ -418,7 +421,7 @@ export async function onRequestGet({ params, request, env }) {
               {checked ? (
                 <p class="rp-p">
                   We checked <span style="overflow-wrap:anywhere">{address}</span> on {checked}
-                  {watch?.verified && open ? ' and check it again every day' : ''}.
+                  {watched ? ' and check it again every day' : ''}.
                 </p>
               ) : null}
               {open ? (

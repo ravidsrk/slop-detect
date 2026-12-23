@@ -76,7 +76,7 @@ function Hero() {
     <div class="rp-hero">
       <div class="pic ex-pic">
         <img src="/specimen/before-desktop.webp" alt="" />
-        <Marked view={views.desktop} cls="is-wide" arm={26} />
+        <Marked view={views.desktop} cls="is-wide" arm={26} from={630} />
       </div>
       <div class="rp-side">
         <p class="rp-num">

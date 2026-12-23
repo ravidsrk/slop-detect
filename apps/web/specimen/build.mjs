@@ -58,7 +58,7 @@ const LABELS = {
   slop_fonts: 'Default font',
   hero_eyebrow_pill: 'Beta pill',
   ai_sparkle_badges: 'Sparkle',
-  gradient_text: 'Gradient headline',
+  gradient_text: 'Gradient text',
   gradient_backgrounds: 'Gradient background',
   purple_accent: 'Purple button',
   colored_glows: 'Glow',

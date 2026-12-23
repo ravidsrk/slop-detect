@@ -568,3 +568,34 @@ test('/report lists only the days something changed', async () => {
   const rows = [...(await res.text()).matchAll(/<tr><td>([^<]+)<\/td>/g)].map((m) => m[1]);
   expect(rows).toEqual(['4 June 2026', '1 June 2026']);
 });
+
+// Monitoring starts with the emails. Until then a confirmed site is on a waitlist.
+test('/report says it checks every day only when the daily checks run', async () => {
+  const MAIL = { RESEND_API_KEY: 'k', ALERT_FROM: 'a@slop-detect.com' };
+  const open = async (watch, mail) => {
+    const kv = makeKv({
+      'd:example.com': 'r9',
+      'r:r9': JSON.stringify({
+        id: 'r9',
+        domain: 'example.com',
+        score: 12,
+        tier: 'Mild',
+        triggered: [],
+        createdAt: '2026-06-04T00:00:00Z',
+      }),
+      'w:example.com': JSON.stringify({ domain: 'example.com', ...watch }),
+    });
+    const res = await reportGet({
+      params: { domain: 'example.com' },
+      request: { url: 'https://slop-detect.com/report/example.com' },
+      env: { RESULTS: kv, ...mail },
+    });
+    const html = await res.text();
+    expect(html).toContain('on 4 June 2026');
+    return html.includes('check it again every day');
+  };
+  const confirmed = { listed: true, verified: true };
+  expect(await open(confirmed, MAIL)).toBe(true);
+  expect(await open(confirmed, {})).toBe(false);
+  expect(await open({ listed: true, verified: false }, MAIL)).toBe(false);
+});

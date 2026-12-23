@@ -1,8 +1,9 @@
-// The "How it compares" blocks: groups against the average, and category neighbors.
+// The "How it compares" blocks: groups against the average, category neighbors, and the
+// score over time.
 // Rendered to strings — no browser.
 
 import { test, expect } from 'vitest';
-import { Analytics, buildResultView } from '../functions/_result.tsx';
+import { Analytics, ScoreOverTime, buildResultView } from '../functions/_result.tsx';
 
 const r = (node) => node.toString();
 
@@ -81,4 +82,15 @@ test('neighbors tile omitted when data absent', () => {
   const html = r(Analytics({ slim, categories, origin: 'https://slop-detect.com' }));
   expect(html).not.toMatch(/class="nb-row/);
   expect(html).not.toMatch(/ neighbors<\//);
+});
+
+test('the score over time names two days, or two times when both scans are from one day', () => {
+  const chart = (...times) =>
+    r(ScoreOverTime({ points: times.map((t, i) => ({ t, score: [41, 0][i] })) }));
+  const days = chart('2026-08-30T17:22:00Z', '2026-12-23T18:13:00Z');
+  expect(days).toContain('<span>30 Aug 2026</span><span>23 Dec 2026</span>');
+  expect(days).toContain('41 on 30 August 2026, 0 on 23 December 2026');
+  const oneDay = chart('2026-12-23T17:22:00Z', '2026-12-23T18:13:00Z');
+  expect(oneDay).toContain('<span>23 Dec 2026, 17:22 UTC</span><span>18:13 UTC</span>');
+  expect(oneDay).toContain('0 on 23 December 2026, 18:13 UTC');
 });

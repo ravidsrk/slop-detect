@@ -463,35 +463,56 @@ export function cropViews(
 
 export type Tag = { left?: number; right?: number; top?: number; bottom?: number };
 
+// The two sizes a name comes in, in pixels: the letters, the space left and right of them,
+// a line, and the space above and below the lines. The same numbers are in MARK_CSS.
+export const TAG = { font: 13, sides: 16, line: 19, ends: 5 };
+export const TAG_SMALL = { font: 12, sides: 12, line: 17, ends: 3 };
+
+// How wide a name is, in pixels. Telling three kinds of letter apart is close enough: for
+// the names of our rules it comes out up to 11% wider than they are, and never narrower.
+export function nameWidth(name: string, size = TAG): number {
+  let ems = 0;
+  for (const c of name) ems += /[ -/:;ijlfrtI|]/.test(c) ? 0.35 : /[mwMW]/.test(c) ? 0.93 : 0.61;
+  return ems * size.font + size.sides;
+}
+
+// A place for a name, and how bad it is: see `spots` in placeTags.
+type Spot = { box: Rect; right: boolean; bottom: boolean; cost: number };
+// How bad it is to leave a name out. A place that costs more, such as one across the
+// headline of the page, is never taken: then the mark goes without its name.
+const NO_NAME = 1100;
+
 // Where to put the name of each mark on a figure `W` x `H` CSS pixels large, so names
 // stay inside it and off each other, and off the page's own text where there is room.
-// `marks` and `text` are in the same pixels, marks with the most important first; a mark
-// whose name fits nowhere keeps its brackets and gets null.
+// They stay so on a larger figure too, because the places are kept as a share of it.
+// `marks` and `text` are in the same pixels, and text of kind 'h' is a headline. A mark
+// whose name has no good place keeps its brackets and gets null.
 export function placeTags(
   marks: { rect: Rect; lines: string[] }[],
   W: number,
   H: number,
-  text: Rect[] = []
+  text: [...Rect, kind?: string][] = [],
+  size = TAG
 ): (Tag | null)[] {
-  const taken: Rect[] = [];
-  const hit = (a: Rect, b: Rect, gap: number) =>
-    a[0] < b[0] + b[2] + gap &&
-    b[0] < a[0] + a[2] + gap &&
-    a[1] < b[1] + b[3] + gap &&
-    b[1] < a[1] + a[3] + gap;
   const cover = (a: Rect, b: Rect) => {
     const c = clipRect(a, b);
     return c ? c[2] * c[3] : 0;
   };
   // How much of `b` disappears under `a`, from 0 to 1.
   const hides = (a: Rect, b: Rect) => cover(a, b) / Math.max(1, b[2] * b[3]);
-  return marks.map(({ rect: [x, y, w, h], lines }, i) => {
-    const tw = Math.max(...lines.map((l) => l.length)) * 7.1 + 16;
-    const th = lines.length * 19 + 5;
+  const words = text.map(([x, y, w, h, kind]) => ({
+    rect: [x, y, w, h] as Rect,
+    weight: kind === 'h' ? 1.5 : 0.5,
+  }));
+
+  // Every place for one name that lies inside the figure, best first.
+  const spots = ({ rect: [x, y, w, h], lines }: (typeof marks)[number]): Spot[] => {
+    const tw = Math.max(...lines.map((l) => nameWidth(l, size)));
+    const th = lines.length * size.line + size.ends;
     const end = x + w - tw;
     const beside = h < th ? y + (h - th) / 2 : y;
-    // Every place next to the frame, then the corners inside it, best first.
-    const spots: [number, number, boolean, boolean][] = [
+    // Next to the frame, then the corners inside it, in the order we like them.
+    const around: [number, number, boolean, boolean][] = [
       // x, y, anchored to the right edge, anchored to the bottom edge
       [x, y - th - 4, false, true],
       [x + w + 4, beside, false, false],
@@ -504,26 +525,64 @@ export function placeTags(
       [x + 7, y + h - th - 7, false, true],
       [end - 7, y + h - th - 7, true, true],
     ];
-    let best: { box: Rect; right: boolean; bottom: boolean; cost: number } | null = null;
-    spots.forEach(([sx, sy, right, bottom], order) => {
-      const box: Rect = [sx, sy, tw, th];
-      if (sx < 3 || sy < 3 || sx + tw > W - 3 || sy + th > H - 3) return;
-      if (taken.some((t) => hit(t, box, 3))) return;
-      // Prefer not to cover words, or what the other marks point at. A short word that
-      // disappears counts more than its size does, and a name may lie on a background.
-      const cost =
-        order * 60 +
-        marks.reduce((n, m, j) => (j === i ? n : n + hides(box, m.rect) * 600), 0) +
-        text.reduce((n, t) => n + cover(box, t) * 0.5 + hides(box, t) * 120, 0);
-      if (!best || cost < best.cost) best = { box, right, bottom, cost };
-    });
-    if (!best) return null;
-    const { box, right, bottom } = best as { box: Rect; right: boolean; bottom: boolean };
-    taken.push(box);
-    const pct = (n: number, of: number) => +((n / of) * 100).toFixed(2);
+    return around
+      .map(([sx, sy, right, bottom], order) => {
+        const box: Rect = [sx, sy, tw, th];
+        // Better not to cover words, or what the marks point at, its own included. A short
+        // word that disappears counts more than its size does, and a name may lie on a
+        // background.
+        const cost =
+          order * 60 +
+          marks.reduce((n, m) => n + hides(box, m.rect) * 600, 0) +
+          words.reduce((n, t) => n + cover(box, t.rect) * t.weight + hides(box, t.rect) * 120, 0);
+        return { box, right, bottom, cost };
+      })
+      .filter(({ box: [sx, sy], cost }) => {
+        const inside = sx >= 2 && sy >= 2 && sx + tw <= W - 2 && sy + th <= H - 2;
+        return inside && cost < NO_NAME;
+      })
+      .sort((a, b) => a.cost - b.cost);
+  };
+
+  // The cheapest way to name them all without two names touching: try the places in order
+  // and turn back as soon as a try can't beat the best one. `least[i]` is what the names
+  // from i on cost at the very least. The limit is for pages with a great many marks.
+  const options = marks.map(spots);
+  const least = options.reduceRight<number[]>(
+    (sums, o) => [sums[0] + (o[0]?.cost ?? NO_NAME), ...sums],
+    [0]
+  );
+  let best: { cost: number; picks: (Spot | null)[] } = { cost: Infinity, picks: [] };
+  let steps = 0;
+  const free = ({ box: a }: Spot, picks: (Spot | null)[]) =>
+    !picks.some(
+      (p) =>
+        p &&
+        a[0] < p.box[0] + p.box[2] + 3 &&
+        p.box[0] < a[0] + a[2] + 3 &&
+        a[1] < p.box[1] + p.box[3] + 3 &&
+        p.box[1] < a[1] + a[3] + 3
+    );
+  const search = (picks: (Spot | null)[], cost: number) => {
+    const i = picks.length;
+    if (cost + least[i] >= best.cost || ++steps > 20000) return;
+    if (i === marks.length) {
+      best = { cost, picks };
+      return;
+    }
+    for (const spot of options[i])
+      if (free(spot, picks)) search([...picks, spot], cost + spot.cost);
+    search([...picks, null], cost + NO_NAME);
+  };
+  search([], 0);
+
+  const pct = (n: number, of: number) => +((n / of) * 100).toFixed(2);
+  return best.picks.map((pick) => {
+    if (!pick) return null;
+    const [x, y, w, h] = pick.box;
     return {
-      ...(right ? { right: pct(W - box[0] - box[2], W) } : { left: pct(box[0], W) }),
-      ...(bottom ? { bottom: pct(H - box[1] - box[3], H) } : { top: pct(box[1], H) }),
+      ...(pick.right ? { right: pct(W - x - w, W) } : { left: pct(x, W) }),
+      ...(pick.bottom ? { bottom: pct(H - y - h, H) } : { top: pct(y, H) }),
     };
   });
 }
