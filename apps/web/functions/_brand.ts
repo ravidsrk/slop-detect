@@ -101,9 +101,11 @@ export const BRAND_CSS = `
   .h3{font-family:var(--sans);font-weight:600;font-size:18px;line-height:1.35;color:var(--text)}
   .link{color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
   .link:hover{color:var(--clean-text);text-decoration-thickness:2px}
+  .nowrap{white-space:nowrap}
   .serif{font-family:var(--serif)}
   .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .display-hero{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-hero);line-height:1.08;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
+  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
   .display{font-family:var(--serif);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:var(--text);text-wrap:balance}
   .score-numeral{font-family:var(--serif);font-weight:500;font-size:var(--fs-score);line-height:0.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
   .voice{font-family:var(--serif);font-style:italic;line-height:1.4}
@@ -138,7 +140,6 @@ export const BRAND_CSS = `
   @media (max-width:900px){
     .stack-900{grid-template-columns:1fr !important}
     .axes-900{grid-template-columns:1fr 1fr !important}
-    .nowrap{white-space:nowrap}
   }
   @media (max-width:640px){
     :root{--pad-x:20px}

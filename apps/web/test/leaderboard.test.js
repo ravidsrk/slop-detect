@@ -129,3 +129,29 @@ test('/leaderboard shows the live scan counter once enough scans exist', async (
     }
   );
 });
+
+test('/leaderboard gives no average for a group so small that it would reveal a score', async () => {
+  // The average of one site is that site's score, and those are withheld (FIX-04).
+  const secret = 73.5;
+  const data = {
+    ...SAMPLE,
+    stats: { avgScore: 17, slopShare: 33, cleanCount: 2, mildCount: 1, heavyCount: 0 },
+    scoreDistribution: [2, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+    byBuilder: { v0: { count: 1, avgScore: secret }, custom: { count: 2, avgScore: 7.25 } },
+    byCategory: {
+      'ai-builder': { count: 1, avgScore: secret },
+      saas: { count: 4, avgScore: 12.5 },
+    },
+    sites: SAMPLE.sites.map(({ score: _s, grade: _g, tier: _t, ...s }) => s),
+  };
+  await withFetch(
+    async () => new Response(JSON.stringify(data), { status: 200 }),
+    async () => {
+      const html = await (await onRequestGet({ request: req, env: {} })).text();
+      expect(html).not.toContain(String(secret));
+      expect(html).not.toContain('7.25');
+      expect(html, 'a group of four has an average').toContain('12.5');
+      expect(html).toMatch(/Fewer than 3 sites, so no average: [^<]*v0/);
+    }
+  );
+});
