@@ -30,7 +30,7 @@ export function Track({ check }: { check: Check }) {
 }
 export const TRACK_CSS = `
   .trk{display:flex;gap:2px;margin-top:6px}
-  .trk i{height:12px;background:#D3D5CC}
+  .trk i{height:12px;background:var(--off)}
   .trk i:first-child{border-radius:3px 0 0 3px}
   .trk i:last-child{border-radius:0 3px 3px 0;min-width:4px}
   .trk-lower i:first-child,.trk-higher i:last-child{background:var(--clean)}
@@ -236,7 +236,7 @@ export const FIGURE_CSS = `
   .fg-pts thead .fg-bar::before,.fg-pts thead .fg-bar::after{top:auto;height:6px}
   .fg-pts thead span:not(.sr-only){position:absolute;bottom:8px;left:var(--mild)}
   .fg-pts thead span+span{left:var(--heavy) !important}
-  .fg-bar i{position:absolute;top:9px;height:14px;background:#E05A47;border-radius:2px}
+  .fg-bar i{position:absolute;top:9px;height:14px;background:var(--heavy-dark);border-radius:2px}
   .fg-pts tfoot tr>*{padding:14px 0 0 !important;font-size:18px;font-weight:600}
   .fg-pts tfoot .fg-bar i{top:20px;background:var(--d-text)}
 

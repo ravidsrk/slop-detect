@@ -15,7 +15,7 @@ import { raw } from 'hono/html';
 import { BRAND_CSS, BRAND_FONTS_HEAD } from './_brand.js';
 import { highlight } from './_highlight.js';
 import type { Lang } from './_highlight.js';
-import { tierFill, tierText, badgeColors, avatarColor } from './_theme.js';
+import { tierText, badgeColors } from './_theme.js';
 
 const GITHUB = 'https://github.com/ravidsrk/slop-detect';
 
@@ -149,7 +149,7 @@ export const SCALE_CSS = `
   /* the 0-100 scale: three bands at their true widths. The active band is coloured and
      named in bold; green and amber look alike to red-green colour-blind readers, so
      position and the word always carry the tier. */
-  .scale{--off:#D3D5CC;position:relative;display:block;padding-top:13px}
+  .scale{position:relative;display:block;padding-top:13px}
   .sc-track{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px}
   .sc-track i{display:block;height:12px;background:var(--off)}
   .sc-track i:first-child{border-radius:3px 0 0 3px}
@@ -170,7 +170,7 @@ export const SCALE_CSS = `
   .scale-dark .sc-names{color:var(--d-text-3)}
   .scale-dark.scale-clean .sc-names span:nth-child(1),.scale-dark.scale-heavy .sc-names span:nth-child(3){color:var(--d-text)}
   .scale-dark.scale-clean i:nth-child(1){background:var(--clean-dark)}
-  .scale-dark.scale-heavy i:nth-child(3){background:#E05A47}
+  .scale-dark.scale-heavy i:nth-child(3){background:var(--heavy-dark)}
 `;
 export const MARK_CSS = `
   /* marks: red corner brackets around a place on a page, with the habit's name */
@@ -178,18 +178,17 @@ export const MARK_CSS = `
   .pic>svg,.pic>img,.pic>picture>img{display:block;width:100%;height:auto}
   .pic>.mks{position:absolute;inset:0;height:100%}
   .mk-halo,.mk-line{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:square}
-  .mk-halo{stroke:#FBFBF9;stroke-width:6}
-  .mk-line{stroke:#C9402E;stroke-width:3}
-  .mk-tag{position:absolute;display:block;background:#A83223;color:#FBFBF9;font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .mk-halo{stroke:var(--panel);stroke-width:6}
+  .mk-line{stroke:var(--heavy);stroke-width:3}
+  .mk-tag{position:absolute;display:block;background:var(--heavy-text);color:var(--panel);font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .mk-tag span{display:block}
   .tags-s{display:none}
   .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
 `;
 
 // ── component styles ───────────────────────────────────────────────────────────
-// Light-first; references the BRAND_CSS tokens so there is one source of truth.
-// Literal hexes appear only where a token does not exist (the translucent nav
-// fill, the live-badge segments, and the code-block syntax accents).
+// Colours come from the tokens in BRAND_CSS. The exceptions are the see-through nav, the
+// badge (a copy of an SVG that lives on other sites) and the accents in code.
 export const UI_CSS = `
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   .skip{position:absolute;left:-9999px;top:0;z-index:60;background:var(--text);color:var(--d-text);padding:12px 18px}
@@ -217,7 +216,7 @@ export const UI_CSS = `
   .nav-menu summary::-webkit-details-marker{display:none}
   .nav-menu[open] summary{background:var(--text);border-color:var(--text);color:var(--d-text)}
   .nav-sheet{position:absolute;left:0;right:0;top:100%;background:var(--panel);border-bottom:1px solid var(--border);padding:8px var(--pad-x) 20px}
-  .nav-sheet a{display:block;padding:14px 0;font-size:18px;font-weight:500;color:var(--text);border-bottom:1px solid var(--row)}
+  .nav-sheet a{display:block;padding:14px 0;font-size:18px;font-weight:500;color:var(--text);border-bottom:1px solid var(--border)}
   .nav-sheet a:last-child{border-bottom:0}
   .nav-sheet a[aria-current]{color:var(--clean-text)}
 
@@ -233,21 +232,22 @@ export const UI_CSS = `
 
   /* scan box: the primary action on the site */
   .scan{display:flex;align-items:stretch;background:var(--panel);border:1.5px solid var(--text);border-radius:8px}
-  .scan:focus-within{outline:2px solid var(--clean);outline-offset:3px}
-  .scan-prefix{display:inline-flex;align-items:center;font-family:var(--mono);font-size:16px;color:var(--text-5);padding-left:16px}
-  .scan-input{flex:1;min-width:0;border:0;background:transparent;font-family:var(--mono);font-size:16px;color:var(--text);padding:15px 12px 15px 2px}
-  .scan-input::placeholder{color:var(--text-5);opacity:1}
-  .scan-input:focus-visible{outline:none}
+  /* "https://" is printed on the field, 8 letters wide, so the focus ring goes around both */
+  .scan-field{position:relative;flex:1;min-width:0;display:flex}
+  .scan-prefix{position:absolute;top:0;bottom:0;left:16px;display:flex;align-items:center;pointer-events:none;font-family:var(--mono);font-size:16px;color:var(--text-4)}
+  .scan-input{flex:1;min-width:0;border:0;border-radius:6px 0 0 6px;background:transparent;font-family:var(--mono);font-size:16px;color:var(--text);padding:15px 12px 15px calc(18px + 8ch)}
+  .scan-field:last-child .scan-input{border-radius:6px}
+  .scan-input::placeholder{color:var(--text-4);opacity:1}
   .scan-go{border:0;cursor:pointer;background:var(--text);color:var(--d-text);font-family:var(--sans);font-size:16px;font-weight:600;padding:0 26px;white-space:nowrap;border-radius:0 6px 6px 0;transition:background-color var(--t)}
   .scan-go:hover{background:var(--clean-text)}
   .scan-rescan{border-width:1px;border-color:var(--border-btn);border-radius:6px}
-  .scan-rescan .scan-prefix{font-size:14px;padding-left:12px}
-  .scan-rescan .scan-input{font-size:14px;padding:9px 8px 9px 2px}
+  .scan-rescan .scan-prefix{font-size:14px;left:12px}
+  .scan-rescan .scan-input{font-size:14px;padding:9px 8px 9px calc(14px + 8ch);border-radius:5px 0 0 5px}
   .scan-rescan .scan-go{font-size:14px;padding:0 16px;border-radius:0 5px 5px 0}
-  .scan-monitor{background:var(--ink-deeper);border-color:var(--d-border-2)}
+  .scan-monitor{background:var(--ink-deeper);border-color:var(--d-border)}
   .scan-monitor .scan-input{color:var(--d-text)}
   .scan-monitor .scan-prefix{color:var(--d-text-4)}
-  .scan-monitor .scan-go{background:var(--clean);color:#0A2A18}
+  .scan-monitor .scan-go{background:var(--clean);color:var(--on-clean)}
   .scan-monitor .scan-go:hover{background:var(--clean-dark)}
   .nav .scan-rescan{width:min(340px,34vw)}
 
@@ -257,35 +257,27 @@ export const UI_CSS = `
   .btn-primary:hover{background:var(--clean-text)}
   .btn-outline{background:transparent;color:var(--text);border-color:var(--border-btn)}
   .btn-outline:hover{border-color:var(--text)}
-  .btn-monitor{background:var(--clean);color:#0A2A18}
+  .btn-monitor{background:var(--clean);color:var(--on-clean)}
   .btn-monitor:hover{background:var(--clean-dark)}
   .btn-sm{font-size:14px;padding:9px 14px}
   .btn-full{width:100%}
 
-  /* sample chip */
-  .chip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:14px;color:var(--text-2);border:1px solid var(--border-chip);border-radius:var(--r-pill);padding:5px 13px}
-  .chip:hover{border-color:var(--text)}
-  .chip-dot{width:7px;height:7px;border-radius:var(--r-round);flex:none}
-
-  /* letter-avatar chip */
-  .av{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--panel);font-weight:600;border-radius:5px}
-
   /* leaderboard row */
-  .lr{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:10px;padding:10px 8px;border-bottom:1px solid var(--row)}
+  .lr{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:10px;padding:10px 8px;border-bottom:1px solid var(--border)}
   a.lr:hover{background:var(--bg-2)}
-  .lr-rank{font-size:14px;color:var(--text-6);text-align:right;font-variant-numeric:tabular-nums}
-  .lr-name{display:flex;align-items:center;gap:9px;min-width:0}
+  .lr-rank{font-size:14px;color:var(--text-4);text-align:right;font-variant-numeric:tabular-nums}
+  .lr-name{min-width:0}
   .lr-dom{overflow-wrap:anywhere;line-height:1.3;color:var(--text)}
   .lr-score{display:inline-flex;align-items:baseline;gap:10px;font-size:15px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .lr-grade{font-weight:600;min-width:24px;text-align:center}
+  .lr-grade{font-weight:600;min-width:24px;text-align:right}
 
   ${SCALE_CSS}
   /* a histogram standing on the same 0-100 scale */
-  .hist{--off:#D3D5CC;position:relative}
+  .hist{position:relative}
   .hist.is-marked{padding-top:26px}
   .hist.has-counts .hist-bars{margin-top:22px}
   .hist-bars{display:flex;align-items:flex-end;gap:2px;height:120px;margin-bottom:3px}
-  .hist-bars i{position:relative;flex:1;min-width:0;background:#9A9B8E;border-radius:3px 3px 0 0}
+  .hist-bars i{position:relative;flex:1;min-width:0;background:var(--d-text-4);border-radius:3px 3px 0 0}
   .hist-bars b{position:absolute;left:0;right:0;bottom:100%;margin-bottom:5px;text-align:center;font-style:normal;font-size:15px;font-weight:600;line-height:1}
   .hist-bars i:hover{background:var(--text)}
   .hist .sc-track i{height:8px}
@@ -347,7 +339,7 @@ export const UI_CSS = `
   .mon-body{margin-top:14px;font-size:16px;line-height:1.6;color:var(--d-text-2)}
   .mon-form{display:grid;gap:14px}
   .mon-field label{display:block;font-size:14px;font-weight:600;color:var(--d-text);margin-bottom:6px}
-  .mon-field input{width:100%;background:var(--ink-deeper);border:1px solid var(--d-border-2);border-radius:6px;color:var(--d-text);font-size:16px;padding:12px 14px}
+  .mon-field input{width:100%;background:var(--ink-deeper);border:1px solid var(--d-border);border-radius:6px;color:var(--d-text);font-size:16px;padding:12px 14px}
   .mon-field input::placeholder{color:var(--d-text-4);opacity:1}
   .mon-field input:hover{border-color:var(--d-text-4)}
   .mon-opts{display:grid;gap:8px;font-size:15px;color:var(--d-text-2)}
@@ -363,18 +355,17 @@ export const UI_CSS = `
 
   /* code block: dark, with the named syntax accents and a copy button */
   .cb-box{position:relative}
-  .cb-copy{position:absolute;top:10px;right:10px;font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;color:var(--d-text-2);background:#28291F;border:1px solid var(--d-border-2);border-radius:5px;padding:8px 11px;cursor:pointer}
+  .cb-copy{position:absolute;top:10px;right:10px;font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;color:var(--d-text-2);background:var(--ink-raised);border:1px solid var(--d-border);border-radius:5px;padding:8px 11px;cursor:pointer}
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
   .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
-  .cb code{font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
+  .cb code{font-size:14px;line-height:1.7;color:var(--d-text-2);white-space:pre}
   .cb-box .cb{padding-right:84px}
   .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
   .has-lang .cb{padding:48px 22px 20px}
   .cb-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
   @media (max-width:640px){.lang-bash code{white-space:pre-wrap;overflow-wrap:anywhere}}
-  .t-cmt{--legacy-cmt:#6E6F63;color:#949688}
-  .t-cmt2{color:#9E9F91}
-  .t-cmd{color:#3FBE7A}
+  .t-cmt{color:var(--d-text-4)}
+  .t-cmd{color:var(--clean-dark)}
   .t-str{color:#E5B05A}
   .t-key{color:#7FB5E6}
   .t-kw{color:#C77DBB}
@@ -404,7 +395,9 @@ export const UI_CSS = `
     .ft-links a{padding:8px 0}
     .mon{padding:30px 20px;border-radius:8px}
     .scan-hero,.scan-leaderboard{flex-wrap:wrap}
+    .scan-hero .scan-field,.scan-leaderboard .scan-field{flex:1 0 100%}
     .scan-hero .scan-go,.scan-leaderboard .scan-go{flex:1 0 100%;padding:15px;border-radius:0 0 6px 6px}
+    .scan-hero .scan-input,.scan-leaderboard .scan-input{border-radius:6px 6px 0 0}
   }
 `;
 
@@ -697,6 +690,28 @@ export function Footer({
   );
 }
 
+// The field for a web address, with "https://" printed on it.
+export function AddressField(props: Record<string, any>) {
+  return (
+    <span class="scan-field">
+      <span class="scan-prefix" aria-hidden="true">
+        https://
+      </span>
+      <input
+        class="scan-input"
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck={false}
+        inputmode="url"
+        required
+        {...props}
+      />
+    </span>
+  );
+}
+
 // Scan box. Variants: 'hero' (default), 'rescan' (compact, in the result nav),
 // 'leaderboard' (closing calls to action), and 'monitor' (inverted for a dark card).
 // Without JavaScript it GETs /score; with it, SHELL_SCRIPT starts a scan directly.
@@ -736,26 +751,15 @@ export function ScanInput({
       role="search"
       aria-label="Scan a domain for default-template habits"
     >
-      <span class="scan-prefix" aria-hidden="true">
-        https://
-      </span>
       <label class="sr-only" for={inputId}>
         Page to scan
       </label>
-      <input
+      <AddressField
         id={inputId}
-        class="scan-input"
         name={name}
-        type="text"
         value={value}
         placeholder={placeholder}
-        autocomplete="off"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck={false}
-        inputmode="url"
         aria-describedby={describedBy}
-        required
       />
       <button class="scan-go" type="submit" id={buttonId}>
         {label}
@@ -904,36 +908,23 @@ export function Button({
   );
 }
 
-// Sample chip: a pill with a tier dot + a `domain · grade` label, linking to a
-// Result. Pass an explicit `label` to override the composed one.
-export function SampleChip({ href = '#', domain, grade, tier = 'Clean', label }) {
-  return (
-    <a class="chip" href={href}>
-      <span class="chip-dot" style={`background:${tierFill(tier)}`} aria-hidden="true" />
-      <span>{label || `${domain} · ${grade}`}</span>
-    </a>
-  );
-}
-
-// Letter-avatar chip: a rounded square whose background is chosen deterministically
-// from the six-color chip palette by name hash (avatarColor). Decorative: the
-// name is always rendered as text alongside it.
-export function LetterAvatar({ name = '', size = 20 }) {
-  const initial = String(name).trim().charAt(0).toUpperCase() || '·';
-  return (
-    <span
-      class="av"
-      style={`background:${avatarColor(name)};width:${size}px;height:${size}px;font-size:${Math.max(12, Math.round(size * 0.6))}px`}
-      aria-hidden="true"
-    >
-      {initial}
-    </span>
-  );
-}
-
-// Leaderboard row: a `16px 1fr auto` grid link: rank, name (avatar + domain),
-// score then grade in its tier text color.
-export function LeaderboardRow({ rank, domain, score, grade, tier = 'Clean', href = '#' }) {
+// Leaderboard row: a link with the rank, the domain, and the score with its grade in the
+// colour of the tier. An owner can opt in before the first scan; then there is no score.
+export function LeaderboardRow({
+  rank,
+  domain,
+  score,
+  grade,
+  tier = 'Clean',
+  href = '#',
+}: {
+  rank: number | null;
+  domain: string;
+  score?: number | null;
+  grade?: string | null;
+  tier?: string;
+  href?: string;
+}) {
   return (
     <a class="lr" href={href}>
       <span class="lr-rank">
@@ -947,15 +938,18 @@ export function LeaderboardRow({ rank, domain, score, grade, tier = 'Clean', hre
         )}
       </span>
       <span class="lr-name">
-        <LetterAvatar name={domain} size={20} />
         <span class="lr-dom">{domain}</span>
       </span>
-      <span class="lr-score">
-        <span>{score}</span>{' '}
-        <span class="lr-grade" style={`color:${tierText(tier)}`}>
-          {grade}
+      {score == null ? (
+        <span class="lr-score">score pending</span>
+      ) : (
+        <span class="lr-score">
+          <span>{score}</span>{' '}
+          <span class="lr-grade" style={`color:${tierText(tier)}`}>
+            {grade}
+          </span>
         </span>
-      </span>
+      )}
     </a>
   );
 }

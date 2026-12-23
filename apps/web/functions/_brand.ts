@@ -23,25 +23,25 @@ export const BRAND_FONTS_HEAD = `
 export const BRAND_CSS = `
   :root{
     color-scheme:light;
-    /* surfaces */
+    /* paper, the well sunk into it and the sheet lying on it */
     --bg:#F4F5F2; --bg-2:#EEF0EB; --panel:#FBFBF9;
-    --ink-deep:#16170F; --ink-deeper:#0F0F0B;
     /* the green table a marked-up page lies on: the one large area of colour */
     --field:#0C3B22; --f-text-2:#BAD6C4; --f-text-3:#A8C8B3;
-    /* lines */
-    --border:#DBDDD6; --border-2:#E4E6DF; --row:#E7E8E2;
-    --border-btn:#C9CBC3; --border-chip:#D7D9D2; --track:#E2E4DD;
+    /* the dark band: footer, code, sign-up */
+    --ink-deep:#16170F; --ink-deeper:#0F0F0B; --ink-raised:#28291F; --d-border:#3A3B30;
+    /* lines, then the part of a bar that is not filled */
+    --border:#DBDDD6; --border-btn:#C9CBC3; --off:#D3D5CC;
     /* text on light, strongest first. All of them clear 4.5:1 on the paper and on the
        tinted panels, because our own low-contrast rule looks at every page here. */
     --text:#181815; --text-2:#3A3B33; --text-3:#46473F; --text-4:#565750;
-    --text-5:#595A52; --text-6:#595A52;
-    /* the three tiers: fills, then the darker shades for words */
+    /* text on the dark band, strongest first */
+    --d-text:#F4F5F2; --d-text-2:#C9CABF; --d-text-3:#B6B7AC; --d-text-4:#9A9B8E;
+    /* the three tiers: fills, darker shades for words, lighter fills for dark ground */
     --clean:#1FA85E; --mild:#D89A2E; --heavy:#C9402E;
     --clean-text:#0E6B3A; --mild-text:#78520A; --heavy-text:#A83223;
-    --clean-dark:#3FBE7A;
-    /* text and lines on the dark bands */
-    --d-text:#F4F5F2; --d-text-2:#C9CABF; --d-text-3:#B6B7AC; --d-text-4:#9A9B8E;
-    --d-border-2:#3A3B30;
+    --clean-dark:#3FBE7A; --heavy-dark:#E05A47;
+    /* words on the green fill, and the wash behind a good result */
+    --on-clean:#0A2A18; --clean-wash:#E6F9EE;
     --serif:'Newsreader',Georgia,'Times New Roman',serif;
     --sans:'Libre Franklin',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
@@ -49,7 +49,6 @@ export const BRAND_CSS = `
        share the same left edge on every page. */
     --maxw:1200px; --pad-x:32px;
     --section:clamp(64px,8vw,112px);
-    --r-pill:999px; --r-round:50%;
     /* type sizes */
     --fs-display-hero:clamp(38px,4.6vw,62px);
     --fs-display-1:clamp(34px,4.2vw,54px);
@@ -74,7 +73,7 @@ export const BRAND_CSS = `
   code,pre,kbd,samp{font-family:var(--mono);font-variant-ligatures:none}
   code,kbd,samp{font-size:0.9em}
   pre code{font-size:inherit}
-  ::selection{background:#1FA85E;color:#fff}
+  ::selection{background:var(--clean);color:var(--on-clean)}
 
   /* ── the page column ────────────────────────────────────────────────────── */
   .wrap{width:100%;max-width:var(--maxw);margin-left:auto;margin-right:auto;padding-left:var(--pad-x);padding-right:var(--pad-x)}

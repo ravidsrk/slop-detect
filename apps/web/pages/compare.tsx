@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { raw } from 'hono/html';
 import { COMPARE_CSS, PairPictures, PairScale } from '../functions/_compare.js';
 import { RESULT_CSS } from '../functions/_result.js';
-import { Page } from '../functions/_ui.js';
+import { AddressField, Page } from '../functions/_ui.js';
 import { ExampleSheets, examplePair, exampleSheets } from '../specimen/example.js';
 import { SCAN_CLIENT, SCAN_CSS, TurnstileTag, WaitSheet } from './scan.js';
 
@@ -31,23 +31,12 @@ function Field({ side, label, hint }: { side: 'A' | 'B'; label: string; hint: st
         {label}
       </label>
       <div class={`scan cmp-f${side}`}>
-        <span class="scan-prefix" aria-hidden="true">
-          https://
-        </span>
-        <input
+        <AddressField
           id={id}
-          class="scan-input"
           name={side.toLowerCase()}
-          type="text"
           placeholder={hint}
           list="corpusDomains"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck={false}
-          inputmode="url"
           aria-describedby={`card${side}`}
-          required
         />
       </div>
       <p class={`cmp-c cmp-c${side}`} id={`card${side}`} aria-live="polite" />

@@ -18,7 +18,7 @@ const FRAME_CSS = `
   ${SCALE_CSS}
   ${MARK_CSS}
   html,body{width:1200px;height:630px;overflow:hidden}
-  body{min-height:0;background:#F4F5F2;display:grid;grid-template-columns:500px 700px}
+  body{min-height:0;background:var(--bg);display:grid;grid-template-columns:500px 700px}
   .c-text{display:flex;flex-direction:column;min-width:0;padding:44px 46px 42px 56px}
   .c-field{--d-text-2:var(--f-text-2);display:flex;flex-direction:column;justify-content:center;min-width:0;padding:0 56px;background:var(--field);color:var(--d-text)}
   .c-logo{display:flex;align-items:center;gap:13px;font-family:var(--mono);font-weight:700;font-size:28px;line-height:1;letter-spacing:-0.01em;white-space:nowrap}

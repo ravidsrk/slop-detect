@@ -319,7 +319,6 @@ export function PairChecks({ pair }: { pair: Pair }) {
 
 export const COMPARE_CSS = `
   /* both pages on one scale: the first above it, the second below */
-  .ps{--off:#D3D5CC}
   .ps .sc-track i{height:16px}
   .ps-row{position:relative}
   .ps-a{padding-bottom:20px}
@@ -339,7 +338,7 @@ export const COMPARE_CSS = `
 
   /* both pages on the green table */
   .field-band{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);background:var(--field);color:var(--d-text-2);padding:52px 0 56px}
-  .field-band .ps{--off:rgba(244,245,242,0.2);--text:var(--d-text);--text-3:var(--d-text-2);--heavy:#E05A47;--clean:var(--clean-dark)}
+  .field-band .ps{--off:rgba(244,245,242,0.2);--text:var(--d-text);--text-3:var(--d-text-2);--heavy:var(--heavy-dark);--clean:var(--clean-dark)}
   .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px}
   .pair-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px 20px;margin-bottom:14px;color:var(--d-text)}
   .pair-n{font-family:var(--sans);font-size:20px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}

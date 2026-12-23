@@ -76,7 +76,7 @@ export const SCAN_CSS = `
   #waitName{min-height:1.06em}
   #waitName:focus{outline:none}
   .wait-sheet{aspect-ratio:1280/1100}
-  .wait-sheet i{position:absolute;background:#E4E6DF;border-radius:3px}
+  .wait-sheet i{position:absolute;background:var(--border);border-radius:3px}
   @keyframes look{${LOOK}}
   .wait-frame{position:absolute;left:3%;top:13.4%;width:44.8%;height:9.6%;animation:look ${STOPS.length * 2}s cubic-bezier(0.3,0,0.2,1) infinite}
   .wait-frame b{position:absolute;width:22px;height:22px;max-width:40%;max-height:40%;border:solid var(--heavy);border-width:3px 0 0 3px;top:0;left:0}

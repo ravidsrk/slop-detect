@@ -54,7 +54,7 @@ test('the card is flat paper: no gradients, no default fonts, no purple', () => 
   const html = cardHtml(slim());
   expect(html).not.toMatch(/(?:radial|linear|conic)-gradient/i);
   expect(html).not.toMatch(/background-clip:\s*text/i);
-  expect(html).toMatch(/background:#F4F5F2/);
+  expect(html).toMatch(/body\{min-height:0;background:var\(--bg\)/);
   expect(html).not.toMatch(/font-family:[^;}]*(?:Inter|Geist|Space\s*Grotesk)/i);
   expect(html).not.toMatch(/7A4D9A/i);
 });

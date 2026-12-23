@@ -15,15 +15,13 @@ import {
   LogoLockup,
   ScanInput,
   Button,
-  SampleChip,
-  LetterAvatar,
   LeaderboardRow,
   LiveBadge,
   MonitorCard,
   CodeBlock,
 } from '../functions/_ui.tsx';
 import { BRAND_CSS, BRAND_FONTS_HEAD } from '../functions/_brand.ts';
-import { tierFill, tierText, badgeColors, avatarColor } from '../functions/_theme.ts';
+import { tierText, badgeColors } from '../functions/_theme.ts';
 
 const r = (node) => node.toString();
 const SHEET = BRAND_CSS + UI_CSS;
@@ -154,24 +152,6 @@ test('Button renders <a> with href and <button> without', () => {
   expect(r(Button({ label: 'x' })).startsWith('<button ')).toBe(true);
 });
 
-// ── sample chip ──────────────────────────────────────────────────────────────
-test('SampleChip shows a tier dot and a domain · grade label', () => {
-  const c = r(
-    SampleChip({ href: '/score/bolt.new', domain: 'bolt.new', grade: 'D+', tier: 'Heavy' })
-  );
-  expect(c).toContain('bolt.new · D+');
-  expect(c).toContain(tierFill('Heavy')); // #C9402E dot
-  expect(c).toMatch(/class="chip"/);
-});
-
-// ── letter-avatar ────────────────────────────────────────────────────────────
-test('LetterAvatar is deterministic from the _theme palette', () => {
-  const a = r(LetterAvatar({ name: 'bolt.new' }));
-  expect(a).toBe(r(LetterAvatar({ name: 'bolt.new' }))); // stable per name
-  expect(a).toContain(avatarColor('bolt.new'));
-  expect(a).toContain('>B<'); // initial, uppercased
-});
-
 // ── leaderboard row ──────────────────────────────────────────────────────────
 test('LeaderboardRow is a 16px 1fr auto grid with the grade in its tier color', () => {
   const row = r(
@@ -188,6 +168,12 @@ test('LeaderboardRow is a 16px 1fr auto grid with the grade in its tier color', 
   expect(row).toContain('lr-grade');
   expect(row).toContain(tierText('Clean'));
   expect(UI_CSS).toMatch(/grid-template-columns:16px 1fr auto/);
+});
+
+test('LeaderboardRow says so when an owner opted in before the first scan', () => {
+  const row = r(LeaderboardRow({ rank: null, domain: 'new.example', href: '/score/new.example' }));
+  expect(row).toContain('score pending');
+  expect(row).not.toContain('lr-grade');
 });
 
 // ── live badge ───────────────────────────────────────────────────────────────
@@ -245,8 +231,14 @@ test('CodeBlock is dark and ships the named syntax accents', () => {
   expect(cb).toContain('class="cb"');
   expect(cb).toContain('t-kw'); // pre-tokenized html passes through
   expect(UI_CSS).toMatch(/\.cb\{[^}]*background:#16170F/);
-  for (const hex of ['#3FBE7A', '#E5B05A', '#7FB5E6', '#C77DBB', '#6E6F63']) {
-    expect(UI_CSS, `accent ${hex}`).toContain(hex);
+  for (const accent of [
+    'cmt{color:var(--d-text-4)',
+    'cmd{color:var(--clean-dark)',
+    '#E5B05A',
+    '#7FB5E6',
+    '#C77DBB',
+  ]) {
+    expect(UI_CSS, `accent ${accent}`).toContain(accent);
   }
 });
 
@@ -264,8 +256,6 @@ test('no rendered component hardcodes a slop font or gradient text', () => {
     LogoLockup({}),
     ScanInput({}),
     Button({ label: 'x' }),
-    SampleChip({ domain: 'a.com', grade: 'A' }),
-    LetterAvatar({ name: 'a' }),
     LeaderboardRow({ rank: 1, domain: 'a.com', score: 1, grade: 'A' }),
     LiveBadge({ tier: 'Clean', grade: 'A', score: 1 }),
     MonitorCard({ domain: 'a.com' }),

@@ -68,9 +68,9 @@ const REPORT_CSS = `
 
   /* what to fix */
   .rp-list{list-style:none;margin-top:12px}
-  .rp-list>li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px 16px;padding:22px 0;border-bottom:1px solid var(--border-2);break-inside:avoid}
+  .rp-list>li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px 16px;padding:22px 0;border-bottom:1px solid var(--border);break-inside:avoid}
   .rp-list>li:last-child{border-bottom:0;padding-bottom:0}
-  .rp-n{height:28px;background:#A83223;color:#FBFBF9;font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
+  .rp-n{height:28px;background:var(--heavy-text);color:var(--panel);font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
   .rp-t{font-size:20px;font-weight:600;line-height:1.4}
   .rp-pts{font-size:16px;font-weight:600;line-height:28px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .rp-d{grid-column:2/-1;max-width:68ch;font-size:16px;line-height:1.55;color:var(--text-2)}
@@ -85,7 +85,7 @@ const REPORT_CSS = `
   .rp-tb{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
   .rp-tb th,.rp-tb td{white-space:nowrap}
   .rp-tb th{padding:0 12px 8px 0;border-bottom:1px solid var(--text);font-size:15px;font-weight:600;text-align:left}
-  .rp-tb td{padding:9px 12px 9px 0;border-bottom:1px solid var(--border-2);color:var(--text-2);vertical-align:top}
+  .rp-tb td{padding:9px 12px 9px 0;border-bottom:1px solid var(--border);color:var(--text-2);vertical-align:top}
   .rp-tb th:last-child,.rp-tb td:last-child{padding-right:0;text-align:right}
   .rp-go{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
   .rp code{font-family:var(--mono);font-size:0.94em}

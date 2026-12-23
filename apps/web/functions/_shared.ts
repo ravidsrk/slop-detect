@@ -7,7 +7,7 @@
 //   _util.js    — ids, domain normalization, email check, tier ranking
 //   _ssrf.js    — the scan-URL SSRF guard (private/loopback/internal blocking)
 //   _data.js    — RESULTS KV: results, watches, tokens, history, stats, listings
-//   _render.js  — HTML/XML escaping + the tier color resolver (from _theme)
+//   _render.js  — HTML/XML escaping, and JSON for a <script>
 //   _badge.js   — the self-rendered badge SVG
 //   _card.js    — the share-card HTML rasterized by /og
 //

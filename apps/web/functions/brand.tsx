@@ -5,6 +5,7 @@
 
 import { raw } from 'hono/html';
 import { bracketPath } from './_pagemap.js';
+import { tierText } from './_theme.js';
 import { CodeBlock, LiveBadge, LogoLockup, Page, ScanEnd } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
@@ -109,19 +110,16 @@ const COLORS = [
 const VOICE = [
   {
     tier: 'Clean',
-    text: '#15824A',
     quote:
       'Clean. Real type, honest spacing, a layout that knows what it is for. Nothing to fix here.',
   },
   {
     tier: 'Mild',
-    text: '#9A6B12',
     quote:
       'Mild. Mostly considered, but the gradient hero and the three icon cards are reflexes, not decisions.',
   },
   {
     tier: 'Heavy',
-    text: '#B23A2A',
     quote:
       'Heavy. A default sans, a glowing call-to-action, an aurora blob, a centered headline. It reads like the tool that made it, not the company that shipped it.',
   },
@@ -389,7 +387,7 @@ export async function onRequestGet({ request }) {
         >
           {VOICE.map((v) => (
             <div class="voice-s">
-              <span class="voice-tier" style={`color:${v.text}`}>
+              <span class="voice-tier" style={`color:${tierText(v.tier)}`}>
                 {v.tier}
               </span>
               <p class="voice-q">{v.quote}</p>
