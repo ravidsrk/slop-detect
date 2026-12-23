@@ -107,14 +107,17 @@ branch push deploys nothing):
 
 ```bash
 git checkout -qb rehearse/rollback-$(date +%F) && \
-  echo "<!-- rollback rehearsal $(date -u +%FT%TZ) -->" >> apps/web/public/index.html && \
+  echo "<!-- rollback rehearsal $(date -u +%FT%TZ) -->" >> apps/web/public/terms.md && \
   git commit -am "rehearse: rollback marker (reverted same session)" && \
   git push -u origin HEAD && \
   gh pr create --draft --title "rehearse: rollback marker" --body "Rollback rehearsal — closes unmerged."
 ```
 
-Then: confirm `preview.yml` goes green and the preview loads the
-marker (record URL + time); confirm preview `/api/health` is 200;
+(`terms.md`, because the HTML pages are generated and a test fails when
+one of them is edited by hand.)
+
+Then: confirm `preview.yml` goes green and the preview's `/terms.md`
+ends with the marker (record URL + time); confirm preview `/api/health` is 200;
 revert-push (`git revert HEAD`, push — Path C in miniature) and
 confirm the marker is gone; close the PR unmerged, delete the branch;
 confirm production `/api/health` + one scan untouched and production

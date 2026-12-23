@@ -238,7 +238,8 @@ test('links inside the page, and links to it from other pages, lead somewhere', 
     '../public/index.md',
     '../public/compare/index.html',
   ]) {
-    for (const [, id] of read(file).matchAll(/\/docs#([a-z][\w-]*)/g)) {
+    // `rule-${id}` is filled in later, from the catalogue the test above checks.
+    for (const [, id] of read(file).matchAll(/\/docs#(?!rule-\$)([a-z][\w-]*)/g)) {
       expect(ids.has(id), `${file} links to /docs#${id}`).toBe(true);
     }
   }

@@ -186,10 +186,12 @@ function pageMapScript(spots: unknown[], wake: boolean): string {
 })(${JSON.stringify(spots)}, ${wake ? 'true' : 'false'})`;
 }
 
-const int = (v: unknown, max: number) => {
+const int = (v: unknown, max: number, min = 0) => {
   const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : 0;
 };
+// A position can be negative: decoration often starts above or left of the page.
+const place = (v: unknown, max: number) => int(v, max, -max);
 
 // The page can answer with anything, so rebuild the outline from numbers only.
 export function cleanOutline(raw: any): Outline | null {
@@ -233,8 +235,8 @@ export async function mapPage(
   }
   const spots = locs.map((l) => [
     sanitizeUntrustedScalar(l.selector, 300),
-    int(l.rect.x, 20000),
-    int(l.rect.y, 200000),
+    place(l.rect.x, 20000),
+    place(l.rect.y, 200000),
     int(l.rect.width, 20000),
     int(l.rect.height, 200000),
   ]);
@@ -252,8 +254,8 @@ export async function mapPage(
       (raw as any).spots.forEach((s: any, i: number) => {
         if (!Array.isArray(s) || int(s[2], 20000) < 1 || int(s[3], 200000) < 1) return;
         locs[i].rect = {
-          x: int(s[0], 20000),
-          y: int(s[1], 200000),
+          x: place(s[0], 20000),
+          y: place(s[1], 200000),
           width: int(s[2], 20000),
           height: int(s[3], 200000),
         };

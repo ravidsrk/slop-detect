@@ -1296,6 +1296,7 @@
         "evidence": {
           "emojiHits": 1,
           "svgHits": 0,
+          "count": 1,
           "samples": [
             "✨ Now in beta"
           ],

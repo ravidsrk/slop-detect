@@ -2076,9 +2076,10 @@
 
     try {
       signals["aurora_mesh_gradient"] = ((ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       let blobs = 0;
       const samples = [];
+      const locs = [];
       const vw = window.innerWidth, vh = window.innerHeight;
       for (const el of visible) {
         const cs = getComputedStyle(el);
@@ -2099,9 +2100,10 @@
         } else if (positioned && orby && big && /(radial|conic)-gradient/.test(bgImg)) {
           blobs++;
         } else continue;
+        if (typeof addLoc === "function") addLoc(locs, el);
         if (samples.length < 3) samples.push({ blur: Math.round(blur), radius: cs.borderRadius });
       }
-      return { blobs, samples, triggered: blobs >= 2 };
+      return { blobs, samples, locations: locs, triggered: blobs >= 2 };
     })(ctx);
     } catch (e) {
       signals["aurora_mesh_gradient"] = { triggered: false, error: e.message };
@@ -2112,13 +2114,14 @@
       const { visible, addLoc } = ctx;
       const sparkleEmoji = /[\u2728\u2729\u2734\u2735]|\uD83C\uDF1F|\uD83E\uDE84/;
       const magicWord = /\b(ai|magic|generate|powered by ai|with ai|smart)\b/i;
-      let emojiHits = 0, svgHits = 0;
+      let emojiHits = 0, svgHits = 0, count = 0;
       const samples = [];
       const locs = [];
       for (const el of visible) {
         const txt = (el.textContent || "").trim();
         if (txt && txt.length <= 40 && sparkleEmoji.test(txt) && el.children.length <= 1) {
           emojiHits++;
+          count++;
           if (typeof addLoc === "function") addLoc(locs, el);
           if (samples.length < 3) samples.push(txt.slice(0, 30));
           continue;
@@ -2127,6 +2130,7 @@
         if (/sparkle|sparkles|magic-wand|wand-sparkles/.test(attrs)) {
           const near = (el.closest('button, a, label, [role="button"]') || el).textContent || "";
           svgHits += magicWord.test(near) ? 1 : 0.5;
+          count++;
           if (typeof addLoc === "function") addLoc(locs, el);
         }
       }
@@ -2134,6 +2138,7 @@
       return {
         emojiHits,
         svgHits,
+        count,
         samples,
         locations: locs,
         triggered: total >= 1 && (emojiHits >= 1 || svgHits >= 1)

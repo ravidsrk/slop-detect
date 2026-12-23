@@ -434,6 +434,8 @@
   .f-disc{margin-top:12px;font-size:15px;color:var(--text-4)}
   .f-rule{margin-top:18px;font-size:14px;line-height:1.5;color:var(--text-4)}
   .f-rule code{font-family:var(--mono);font-size:13px}
+  .f-rule a{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
+  .f-rule a:hover{color:var(--text);text-decoration-color:var(--text)}
   .f-places{margin-top:12px;list-style:none;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--text-4);overflow-wrap:anywhere}
   .f-sum{display:flex;justify-content:space-between;gap:16px;max-width:512px;padding:14px 0 0;font-size:16px;font-variant-numeric:tabular-nums}
   .f-end{border-top:1px solid var(--border);padding-top:10px}
@@ -761,9 +763,9 @@
 <p class="f-found">One piece of text is filled with a gradient.</p>
 <p class="f-why">Gradient lettering is a stock effect, and parts of it are always hard to read.</p>
 <p class="f-fix"><b>Fix:</b> Fill the text with one solid color. For emphasis, set one phrase in a heavier weight.</p>
-<p class="f-rule">Rule <code>gradient_text</code>, &quot;Hero gradient text (background-clip:text)&quot;</p></div>
+<p class="f-rule">Rule <a href="/docs#rule-gradient_text"><code>gradient_text</code></a>, &quot;Hero gradient text (background-clip:text)&quot;</p></div>
 <figure class="mat">
-<div class="pic"><svg viewBox="225 105 829 415" role="img" aria-label="Gradient text: where it is on the page"><use href="#pg-example"></use><path class="mk-halo" d="M321 296.6V271H358.3M921.7 271H959V296.6M959 327.4V353H921.7M358.3 353H321V327.4"></path><path class="mk-line" d="M321 296.6V271H358.3M921.7 271H959V296.6M959 327.4V353H921.7M358.3 353H321V327.4"></path></svg></div><figcaption class="crop-bar"><span class="crop-sel">span.grad</span></figcaption></figure></div>
+<div class="pic"><svg viewBox="225 105 829 415" role="img" aria-label="Where it is on the page"><use href="#pg-example"></use><path class="mk-halo" d="M321 296.6V271H358.3M921.7 271H959V296.6M959 327.4V353H921.7M358.3 353H321V327.4"></path><path class="mk-line" d="M321 296.6V271H358.3M921.7 271H959V296.6M959 327.4V353H921.7M358.3 353H321V327.4"></path></svg></div><figcaption class="crop-bar"><span class="crop-sel">span.grad</span></figcaption></figure></div>
 <div class="prompt">
 <pre class="cb cb-wrap" aria-label="Part of a fix prompt"><code>### 2. Hero gradient text (background-clip:text) (+6)
 

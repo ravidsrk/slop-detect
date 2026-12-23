@@ -21,6 +21,7 @@ import {
   ShareEmbed,
   assembleFixPrompt,
   buildResultView,
+  hasFixes,
   resultScript,
 } from '../_result.js';
 
@@ -85,7 +86,7 @@ export async function onRequestGet({ params, env, request }) {
     `${slim.patternsFlagged}/${slim.patternsTotal} AI-design-slop patterns triggered.`;
   const target = slim.finalUrl || slim.url || domain;
   const prompt = assembleFixPrompt(slim, view);
-  const canFix = view.fixes.length > 0 || (slim.system?.drift || []).length > 0;
+  const canFix = hasFixes(slim, view);
 
   const script = resultScript({
     shareText: `${domain} scored ${slim.grade} (${slim.score}/100) on the AI-design-slop detector. ${slim.verdict || ''}`,
