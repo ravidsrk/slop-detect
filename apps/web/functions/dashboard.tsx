@@ -1,26 +1,17 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /dashboard — the agency multi-domain view (Roadmap v2 P2b), re-skinned to
-// the light editorial-instrument system (parity-spec build task 08, GAP-FILL).
+// GET /dashboard: every domain an address watches, on one page.
 //
-// One email, many client domains: every watch owned by the signed-in address,
-// with slop grade, design-system drift, status flags, and a per-domain client
-// report link. Auth is the magic-link flow: /api/dashboard/link emails a
-// single-use token; landing here with ?token= exchanges it for an HMAC-signed
-// HttpOnly cookie (_session). No cookie → a login form. ?logout=1 → cookie
-// cleared. No SESSION_SECRET → a 503 "not configured" page.
+// Signing in is by emailed link: /api/dashboard/link sends a single-use token, and landing
+// here with ?token= trades it for a signed HttpOnly cookie (_session). No cookie shows the
+// sign-in form, POST ?logout=1 clears it, and a server without SESSION_SECRET answers 503.
 //
-// Re-skin only: it reuses the shared foundation (Nav, Footer, SectionLedger,
-// LetterAvatar from _ui; the tier resolver from _theme; the light tokens from
-// _brand) — no net-new visual patterns. The login form rides the ScanInput
-// `.scan` row + ink→green `.scan-go` button vocabulary; the domain list rides
-// the LeaderboardRow vocabulary (avatar chip + mono + tier-colored grade). The
-// data/auth seam (listWatchesByEmail, consumeDashboardToken, the _session
-// helpers) is reused unchanged (MNR-17).
+// Domains that need a look come first, with the reason in words. Everything an owner can
+// change goes through /api/watch, which checks the same session (#382): the directory
+// listing, the DESIGN.md check, the webhook, and stopping altogether.
 //
-// Privacy: the page shows only the signed-in owner's own email and domains —
-// never anyone else's. noindex, no-store.
+// Privacy: only the signed-in address and its own domains, never anyone else's. noindex,
+// no-store.
 
-import { raw } from 'hono/html';
 import { listWatchesByEmail, consumeDashboardToken, deferFlowBump } from './_shared.js';
 import {
   signSession,
@@ -30,177 +21,208 @@ import {
   revokeSessionsForEmail,
   isForeignOrigin,
 } from './_session.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { UI_CSS, Nav, Footer, SectionLedger, LetterAvatar } from './_ui.js';
-import { tierText } from './_theme.js';
+import { longDate } from './_result.js';
+import { Button, Frame, Page, Scale } from './_ui.js';
 
-// Page-local layout only (the foundation gate forbids editing _ui/_theme/_brand,
-// and this screen is design-silent GAP-FILL). Every value references a brand
-// token; the login row and the domain rows reuse the shared `.scan`/avatar atoms.
+const SETUP_GUIDE =
+  'https://github.com/ravidsrk/slop-detect/blob/main/docs/operations/PRODUCTION.md';
+
 const DASH_CSS = `
-  .dash-wrap{max-width:960px;margin:0 auto;padding:56px var(--pad-x) 80px}
-  .dash-head{margin-bottom:24px}
-  .dash-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-c);line-height:1.18;letter-spacing:-0.02em;color:var(--text);margin-top:14px}
-  .dash-sub{margin-top:12px;max-width:62ch}
+  /* signing in */
+  .d-hero .split-text{padding-top:84px;padding-bottom:84px}
+  .d-in{display:flex;gap:10px;margin-top:28px}
+  .d-in input,.d-f input{width:100%;min-width:0;font-size:16px;line-height:1.3;padding:12px 14px;background:var(--panel);color:var(--text);border:1px solid var(--border-btn);border-radius:6px}
+  .d-in input:hover,.d-f input:hover{border-color:var(--text)}
+  .d-in .btn{flex:none}
+  .d-note{margin-top:22px;font-size:16px;line-height:1.55;color:var(--text-3)}
+  .d-msg{margin-top:14px;font-size:16px;line-height:1.5;color:var(--text-2)}
+  .d-msg:empty{display:none}
+  .d-msg.ok{color:var(--clean-text)}
+  .d-msg.err{color:var(--heavy-text)}
+  .d-go{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 
-  /* signed-in: the meta bar */
-  .dash-bar{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px 18px;
-    font-family:var(--mono);font-size:13px;color:var(--text-4);margin:18px 0 2px}
-  .dash-bar b{color:var(--text);font-weight:500}
-  .dash-bar .att{color:var(--heavy-text)}
-  .dash-signout{font-family:var(--mono);font-size:13px;color:var(--text-4);background:transparent;border:0;border-bottom:1px solid var(--border-btn);padding:0 0 1px;cursor:pointer}
-  .dash-signout:hover{color:var(--text);border-color:var(--text)}
-  .dash-add{margin-top:24px;padding:16px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
-  .dash-add-h{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px}
-  .dash-add-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .dash-add-in{flex:1 1 200px;font-family:var(--mono);font-size:13px;padding:8px 10px;border:1px solid var(--border-btn);border-radius:3px;background:var(--bg);color:var(--text)}
-  .dash-add-chk{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px;color:var(--text-3);cursor:pointer}
-  .dash-add-go{font-family:var(--mono);font-size:12px;padding:8px 14px;border:0;border-radius:3px;background:var(--text);color:#F4F5F2;cursor:pointer}
-  .dash-add-go:hover{background:var(--clean-text)}
+  /* what it looks like, on the green table */
+  .d-pre{list-style:none;color:var(--d-text);font-size:17px;line-height:1.35}
+  .d-pre li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;padding:18px 0;border-bottom:1px solid rgba(244,245,242,0.25)}
+  .d-pre li:first-child{padding-top:0}
+  .d-pre b{font-size:20px;font-weight:600}
+  .d-pre b+b{text-align:right;font-variant-numeric:tabular-nums}
+  .d-pre .scale,.d-pre span{grid-column:1/-1}
+  .d-pre>li>span{margin-top:5px;color:var(--d-text-2)}
 
-  /* login: the ScanInput row, email variant (no https:// prefix) */
-  .scan-login{max-width:440px;margin-top:6px}
-  .scan-login:focus-within{border-color:var(--clean-text)}
-  .scan-login .scan-input{font-size:14px}
-  .scan-login .scan-go{font-size:13px}
-  .dash-msg{display:none;margin-top:14px;font-size:13px;color:var(--text-3);line-height:1.55;max-width:52ch}
-  .dash-msg.show{display:block}
-  .dash-msg.ok{color:var(--clean-text)}
-  .dash-msg.err{color:var(--heavy-text)}
-  .dash-note{display:block;margin-top:20px;font-family:var(--mono);font-size:12px;color:var(--text-4);line-height:1.7;max-width:58ch}
-  .dash-note a{color:var(--text-3);border-bottom:1px solid var(--border-btn)}
-  .dash-note a:hover{color:var(--text)}
+  /* signed in */
+  .d-page{padding-top:56px}
+  .d-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 32px}
+  .d-who{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;font-size:16px;color:var(--text-3);overflow-wrap:anywhere}
+  .d-sum{margin-top:12px;font-size:19px;line-height:1.5;color:var(--text-2)}
+  .d-list{list-style:none;margin-top:36px;border-top:1.5px solid var(--text)}
+  .d-row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 150px auto;gap:10px 40px;align-items:start;padding:24px 0;border-bottom:1px solid var(--border)}
+  .d-name{font-size:20px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+  .d-name a:hover{text-decoration:underline;text-underline-offset:4px}
+  .d-say{margin-top:6px;font-size:16px;line-height:1.5;color:var(--text-3)}
+  .d-say.is-bad{color:var(--heavy-text);font-weight:600}
+  .d-row .scale{margin-top:-4px}
+  .d-num p{margin-top:9px;font-size:16px;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .d-num b{color:var(--text)}
+  .d-rules{font-size:16px;line-height:1.5;color:var(--text)}
+  .d-rules small{display:block;font-size:15px;color:var(--text-3)}
+  .d-act{display:flex;flex-direction:column;align-items:flex-end;gap:10px;font-size:16px}
+  .d-more{display:inline-flex;align-items:center;gap:8px;font:inherit;color:var(--text);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--border-btn);text-underline-offset:4px}
+  .d-more:hover{text-decoration-color:var(--text)}
 
-  /* signed-in: the domain list — LeaderboardRow-like rows */
-  .dlist{list-style:none;margin-top:8px;border-top:1px solid var(--row)}
-  .drow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:14px 2px;border-bottom:1px solid var(--row)}
-  .drow:hover{background:var(--bg-2)}
-  .drow-id{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 220px}
-  .drow-dom{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .drow-id:hover .drow-dom{color:var(--clean-text)}
-  .drow-metric{font-family:var(--mono);font-size:13px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .drow-grade{font-weight:700}
-  .drow-sys{font-family:var(--mono);font-size:12px;white-space:nowrap}
-  .drow-flags{display:flex;gap:9px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  .drow-flags .bad{color:var(--heavy-text)}
-  .drow-check{font-family:var(--mono);font-size:12px;color:var(--text-6);white-space:nowrap}
-  .drow-rep{font-family:var(--mono);font-size:12px;color:var(--text-4);white-space:nowrap;margin-left:auto}
-  .drow-rep:hover{color:var(--text)}
-  .dash-empty{padding:26px 2px;color:var(--text-3);border-top:1px solid var(--row)}
-  .dash-empty a{color:var(--text);border-bottom:1px solid var(--border-btn)}
-  .dash-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
-  .dash-kpi{border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:12px 14px;font-family:var(--mono)}
-  .dash-kpi-k{font-size:12px;color:var(--text-4);display:block}
-  .dash-kpi-v{font-family:var(--serif);font-size:28px;font-weight:500;color:var(--text);line-height:1.15;margin-top:4px;display:block;font-variant-numeric:tabular-nums}
-  .dash-rights{margin-top:28px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  .dash-rights-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-  .dash-export{color:var(--clean-text);border-bottom:1px solid var(--border-btn);padding-bottom:1px}
-  .dash-export:hover{color:var(--text);border-color:var(--text)}
-  .dash-erase{font-family:var(--mono);font-size:12px;color:var(--heavy-text);background:transparent;border:1px solid var(--border-btn);border-radius:4px;padding:4px 10px;cursor:pointer}
-  .dash-erase:hover{border-color:var(--heavy-text)}
-  .dash-fine{margin-top:24px;font-family:var(--mono);font-size:12px;color:var(--text-4);line-height:1.7;max-width:66ch}
+  .d-panel{grid-column:1/-1;display:grid;gap:14px;max-width:620px;padding-top:14px}
+  .d-opt{display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.4;cursor:pointer}
+  .d-opt input{width:18px;height:18px;flex:none;accent-color:var(--clean-text)}
+  .d-f label{display:block;margin-bottom:6px;font-size:15px;font-weight:600}
+  .d-hint{margin-top:6px;font-size:15px;line-height:1.5;color:var(--text-3)}
+  .d-panel-go{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
+  .d-ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;font-size:16px;line-height:1.5}
+  .d-panel .d-msg{margin-top:0}
+  .btn-stop{background:var(--heavy-text);color:#FBFBF9}
+  .btn-stop:hover{background:#8E2A1D}
 
-  @media (max-width:640px){
-    .dash-wrap{padding-left:20px;padding-right:20px;padding-top:40px}
-    .drow-check{display:none}
-    .drow-rep{margin-left:0}
-    .dash-kpis{grid-template-columns:1fr 1fr}
+  .d-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 72px;align-items:start}
+  .d-add{display:grid;gap:16px;margin-top:22px;max-width:520px}
+
+  @media(max-width:900px){
+    .d-hero .split-text{padding-top:44px;padding-bottom:40px}
+    .d-page{padding-top:36px}
+    .d-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px}
+    .d-act{flex-direction:row;justify-content:flex-start;gap:24px}
+    .d-two{grid-template-columns:minmax(0,1fr)}
+  }
+  @media(max-width:640px){
+    .d-in{flex-direction:column}
+    .d-row{grid-template-columns:minmax(0,1fr)}
   }
 `;
 
-// Inline progressive-enhancement script for the login form. Kept as a raw string
-// (its `=>` arrows and `+` concatenation must not be HTML-escaped). Posts the
-// email to /api/dashboard/link, which is anti-enumeration: the response is
-// identical whether or not the address owns any watches. Guarded for syntactic
-// validity by inline-scripts.test.js (Cursor Bugbot, PR #26).
-const LOGIN_SCRIPT = `
-  const f=document.getElementById('loginForm'),b=document.getElementById('loginGo'),m=document.getElementById('loginMsg');
-  f.addEventListener('submit',async(e)=>{e.preventDefault();
-    b.disabled=true;b.textContent='Sending…';m.className='dash-msg mono show';m.textContent='Requesting link…';
-    try{
-      const r=await fetch('/api/dashboard/link',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({email:document.getElementById('loginEmail').value.trim()})});
-      const d=await r.json();
-      if(!r.ok)throw new Error(d.message||d.error||('HTTP '+r.status));
-      m.className='dash-msg mono show ok';m.textContent=d.message;
-    }catch(err){m.className='dash-msg mono show err';m.textContent='✗ '+err.message;}
-    finally{b.disabled=false;b.textContent='Email me a link';}
+// Shared by both scripts below: send JSON, and turn any failure into a sentence.
+const SEND = `
+  function send(path,body){
+    return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .catch(function(){throw new Error('We could not reach the server. Check your connection and try again.');})
+      .then(function(r){return r.json().catch(function(){return {};}).then(function(d){
+        if(!r.ok)throw new Error(d.message||d.error||'That did not work. Try again in a minute.');
+        return d;});});
+  }
+  function say(el,text,kind){el.textContent=text;el.className='d-msg'+(kind?' '+kind:'');}
+`;
+
+// The answer is the same whether or not the address watches anything (anti-enumeration),
+// so the message comes from the server and says nothing more.
+const LOGIN_SCRIPT = `(function(){${SEND}
+  var f=document.getElementById('loginForm'),b=document.getElementById('loginGo'),m=document.getElementById('loginMsg');
+  if(!f)return;
+  f.addEventListener('submit',function(e){
+    e.preventDefault();b.disabled=true;say(m,'Sending the link.');
+    send('/api/dashboard/link',{email:document.getElementById('loginEmail').value.trim()})
+      .then(function(d){say(m,d.message,'ok');},function(err){say(m,err.message,'err');})
+      .then(function(){b.disabled=false;});
   });
-`;
+})();`;
 
-const ERASE_SCRIPT = `
-  const eb=document.getElementById('dashEraseBtn');
-  if(eb){eb.addEventListener('click',async()=>{
-    if(!window.confirm('Erase all monitored domains and email records for this account?'))return;
-    eb.disabled=true;eb.textContent='Erasing…';
-    try{
-      const r=await fetch('/api/me/erase',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({email:eb.getAttribute('data-email')||''})});
-      if(r.ok)window.location.href='/dashboard';
-      else{eb.disabled=false;eb.textContent='erase my data';}
-    }catch(_){eb.disabled=false;eb.textContent='erase my data';}
-  });}
-  const af=document.getElementById('dashAddForm'),am=document.getElementById('dashAddMsg');
-  if(af&&am){af.addEventListener('submit',async(e)=>{e.preventDefault();
-    const dom=(document.getElementById('dashAddDom')?.value||'').trim();
-    const hook=(document.getElementById('dashAddHook')?.value||'').trim();
-    const sys=!!document.getElementById('dashAddSys')?.checked;
-    const em=af.getAttribute('data-email')||'';
-    if(!dom)return;
-    am.className='dash-msg mono show';am.textContent='Adding monitor…';
-    try{
-      const body={domain:dom,email:em,system:sys};
-      if(hook)body.webhookUrl=hook;
-      const r=await fetch('/api/watch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const d=await r.json();
-      if(!r.ok)throw new Error(d.error||d.message||('HTTP '+r.status));
-      am.className='dash-msg mono show ok';
-      am.textContent='✓ Added '+d.domain+(d.verified?' (active)':' (check inbox to confirm)')+'. Reloading…';
-      setTimeout(()=>window.location.reload(),900);
-    }catch(err){am.className='dash-msg mono show err';am.textContent='✗ '+err.message;}
-  });}
-`;
+const OWNER_SCRIPT = `(function(){${SEND}
+  var list=document.querySelector('[data-email]'),email=list?list.getAttribute('data-email'):'';
 
-// System (DESIGN.md) axis tier → a brand text hue. The watch stores a tier label
-// (Aligned / Drifting / Off-system), not a numeric score, so this maps the label
-// onto the existing verdict tokens rather than re-deriving a color.
-function systemTierColor(tier) {
-  if (tier === 'Aligned') return 'var(--clean-text)';
-  if (tier === 'Drifting') return 'var(--mild-text)';
-  if (tier === 'Off-system') return 'var(--heavy-text)';
-  return 'var(--text-4)';
-}
+  // Settings of one domain.
+  document.querySelectorAll('.d-more[aria-controls]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var p=document.getElementById(b.getAttribute('aria-controls')),open=p.hidden;
+      p.hidden=!open;b.setAttribute('aria-expanded',String(open));
+    });
+  });
+  document.querySelectorAll('.d-panel').forEach(function(f){
+    var domain=f.getAttribute('data-domain'),m=f.querySelector('.d-msg'),go=f.querySelector('[type=submit]');
+    f.addEventListener('submit',function(e){
+      e.preventDefault();go.disabled=true;say(m,'Saving.');
+      send('/api/watch',{domain:domain,email:email,list:f.elements.list.checked,system:f.elements.system.checked,webhookUrl:f.elements.webhook.value.trim()})
+        .then(function(d){
+          var row=f.closest('.d-row'),rules=row.querySelector('[data-rules]');
+          row.querySelector('[data-listed]').hidden=!d.listed;
+          rules.textContent=d.systemMonitoring?rules.getAttribute('data-rules'):'Not checked';
+          say(m,'Saved.','ok');
+        },function(err){say(m,err.message,'err');})
+        .then(function(){go.disabled=false;});
+    });
+    ask(f.querySelector('.d-stop'),f.querySelector('.d-ask'),m,function(){
+      return send('/api/watch',{domain:domain,email:email,unsubscribe:true}).then(function(){location.reload();});
+    });
+  });
 
-function Layout({ origin, title, children }) {
-  return (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{`${title} · slop-detect`}</title>
-        <meta name="robots" content="noindex, nofollow" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + DASH_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} />
-        {children}
-        <Footer origin={origin} />
-      </body>
-    </html>
+  // Something that can't be undone: the first press asks, the second does it.
+  function ask(btn,box,m,run){
+    if(!btn||!box)return;
+    var yes=box.querySelector('[data-yes]'),no=box.querySelector('[data-no]');
+    btn.addEventListener('click',function(){btn.hidden=true;box.hidden=false;no.focus();});
+    no.addEventListener('click',function(){box.hidden=true;btn.hidden=false;btn.focus();});
+    yes.addEventListener('click',function(){
+      yes.disabled=true;
+      run().catch(function(err){say(m,err.message,'err');yes.disabled=false;});
+    });
+  }
+  ask(document.getElementById('dashEraseBtn'),document.getElementById('dashEraseAsk'),document.getElementById('dashEraseMsg'),function(){
+    return send('/api/me/erase',{email:email}).then(function(){location.href='/dashboard';});
+  });
+
+  // One more domain.
+  var a=document.getElementById('dashAddForm'),am=document.getElementById('dashAddMsg');
+  if(a)a.addEventListener('submit',function(e){
+    e.preventDefault();
+    var go=a.querySelector('[type=submit]'),hook=document.getElementById('dashAddHook').value.trim();
+    var body={domain:document.getElementById('dashAddDom').value.trim(),email:email,system:document.getElementById('dashAddSys').checked};
+    if(hook)body.webhookUrl=hook;
+    go.disabled=true;say(am,'Adding it.');
+    send('/api/watch',body).then(function(d){
+      if(d.verified)return location.reload();
+      a.reset();
+      say(am,d.verificationSent?'We sent a link to '+email+'. '+d.domain+' shows up here once you open it.':d.domain+' is recorded. It shows up here once its address is confirmed.','ok');
+    }).catch(function(err){say(am,err.message,'err');}).then(function(){go.disabled=false;});
+  });
+})();`;
+
+type Watch = {
+  domain: string;
+  verified?: boolean;
+  listed?: boolean;
+  system?: boolean;
+  webhookUrl?: string | null;
+  webhookDisabled?: boolean;
+  regressed?: boolean;
+  systemRegressed?: boolean;
+  baselineScore?: number | null;
+  baselineAt?: string | null;
+  lastScore?: number | null;
+  lastGrade?: string | null;
+  lastTier?: string | null;
+  lastSystemTier?: string | null;
+  lastCheckedAt?: string | null;
+};
+
+function page(
+  origin,
+  title,
+  inner,
+  { status = 200, headers = {}, script = null, mainClass = 'is-full' } = {} as any
+) {
+  const doc = (
+    <Page
+      origin={origin}
+      current="/dashboard"
+      css={DASH_CSS}
+      mainClass={mainClass}
+      script={script}
+      head={
+        <>
+          <title>{`${title} · slop-detect`}</title>
+          <meta name="robots" content="noindex, nofollow" />
+        </>
+      }
+    >
+      {inner}
+    </Page>
   );
-}
-
-function page(origin, title, inner, { status = 200, headers = {} } = {}) {
-  const html =
-    '<!doctype html>' +
-    (
-      <Layout origin={origin} title={title}>
-        {inner}
-      </Layout>
-    ).toString();
-  return new Response(html, {
+  return new Response('<!doctype html>' + doc.toString(), {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -210,239 +232,371 @@ function page(origin, title, inner, { status = 200, headers = {} } = {}) {
   });
 }
 
-function NotConfiguredView() {
+// What the page looks like with something on it, for people who are not signed in.
+const SAMPLE = [
+  { name: 'shop.loafbook.example', score: 31, tier: 'Heavy', say: 'Slipped from 8 since Tuesday' },
+  { name: 'docs.loafbook.example', score: 4, tier: 'Clean', say: 'Drifted from its DESIGN.md' },
+  { name: 'loafbook.example', score: 0, tier: 'Clean', say: 'No change since March' },
+];
+function Preview() {
   return (
-    <main class="dash-wrap" id="main">
-      <div class="dash-head">
-        <SectionLedger label="dashboard" />
-        <h1 class="dash-h">Dashboard not configured</h1>
-      </div>
-      <p class="dash-sub lead">
-        Sign-in needs SESSION_SECRET and an email provider set in the environment (see
-        PRODUCTION.md). Monitoring itself works without it.
-      </p>
-    </main>
+    <figure>
+      <ul class="d-pre">
+        {SAMPLE.map((s) => (
+          <li>
+            <b>{s.name}</b>
+            <b>{s.score}</b>
+            <Scale score={s.score} tier={s.tier} dark bare />
+            <span>{s.say}</span>
+          </li>
+        ))}
+      </ul>
+      <figcaption class="pic-cap">What you see once you are in, with made-up sites.</figcaption>
+    </figure>
   );
 }
 
-function LoginView({ origin, note }) {
+function Hero({ heading, field, children }: { heading: string; field?: any; children: any }) {
   return (
-    <main class="dash-wrap" id="main">
-      <div class="dash-head">
-        <SectionLedger label="dashboard" />
-        <h1 class="dash-h">Sign in to your dashboard</h1>
+    <div class="split d-hero">
+      <div class="split-text">
+        <h1 class="display-page">{heading}</h1>
+        {children}
       </div>
-      <p class="dash-sub lead">
-        One view across every domain you monitor: slop grade, design-system drift, and client
-        reports. We email a single-use link, no password.
+      <div class="split-field">{field || <Preview />}</div>
+    </div>
+  );
+}
+
+function NotConfiguredView({ origin }) {
+  return (
+    <Hero
+      heading="No dashboard on this server"
+      field={
+        <Frame>
+          <p class="frame-h">Nothing to show here.</p>
+          <p class="frame-p">Scanning, comparing and the leaderboard work as usual.</p>
+        </Frame>
+      }
+    >
+      <p class="lead">Signing in is not configured on this copy of slop-detect.</p>
+      <p class="d-go">
+        <Button variant="primary" href={`${origin}/`} label="Scan a page" />
+        <Button variant="outline" href={`${origin}/#monitor`} label="Watch a domain" />
       </p>
-      {note ? (
-        <p class="dash-msg show err" style="max-width:440px">
-          {note}
-        </p>
-      ) : null}
-      {/* ScanInput `.scan` row, email variant: ink-bordered field + ink→green submit. */}
-      <form class="scan scan-login" id="loginForm">
+      <p class="d-note">
+        Is this your server? The{' '}
+        <a class="link" href={SETUP_GUIDE}>
+          setup guide
+        </a>{' '}
+        says what to add.
+      </p>
+    </Hero>
+  );
+}
+
+function LoginView({
+  origin,
+  heading = 'Sign in to your dashboard',
+  lead = 'Every domain you watch on one page: what it scores, whether it got worse, and a report you can hand to a client.',
+}: {
+  origin: string;
+  heading?: string;
+  lead?: string;
+}) {
+  return (
+    <Hero heading={heading}>
+      <p class="lead">{lead}</p>
+      <form class="d-in" id="loginForm">
         <label class="sr-only" for="loginEmail">
           Email address
         </label>
         <input
           id="loginEmail"
-          class="scan-input"
           type="email"
           placeholder="you@company.com"
           autocomplete="email"
           inputmode="email"
-          spellcheck="false"
+          spellcheck={false}
           required
         />
-        <button class="scan-go" type="submit" id="loginGo">
+        <button class="btn btn-primary" type="submit" id="loginGo">
           Email me a link
         </button>
       </form>
-      <p class="dash-msg mono" id="loginMsg" role="status" aria-live="polite" />
-      <p class="dash-note">
-        Not monitoring anything yet? <a href={`${origin}/#monitor`}>Start with one domain</a>. It
-        takes an email and a domain name.
+      <p class="d-msg" id="loginMsg" role="status" aria-live="polite" />
+      <p class="d-note">
+        There is no password. The link goes to addresses that watch at least one domain, so if you
+        are new here,{' '}
+        <a class="link" href={`${origin}/#monitor`}>
+          start with one domain
+        </a>
+        .
       </p>
-      <script>{raw(LOGIN_SCRIPT)}</script>
-    </main>
+    </Hero>
   );
 }
 
-function Row({ w, origin }) {
-  const checked = w.lastCheckedAt ? String(w.lastCheckedAt).slice(0, 10) : '—';
-  const flags = [
-    w.regressed ? <span class="bad">regressed</span> : null,
-    w.systemRegressed ? <span class="bad">drifted</span> : null,
-    !w.verified ? <span>unconfirmed</span> : null,
-    w.listed ? <span>listed</span> : null,
-  ].filter(Boolean);
+function ConfirmView({ origin, token }) {
   return (
-    <li class="drow">
-      <a class="drow-id" href={`${origin}/score/${encodeURIComponent(w.domain)}`}>
-        <LetterAvatar name={w.domain} size={20} />
-        <span class="drow-dom">{w.domain}</span>
-      </a>
-      {w.lastScore == null ? (
-        <span class="drow-metric" style="color:var(--text-6)">
-          no scan yet
+    <Hero heading="Continue to your dashboard">
+      <p class="lead">One more press and you are in. The link in the email works once.</p>
+      <form
+        class="d-go"
+        method="post"
+        action={`${origin}/dashboard?token=${encodeURIComponent(token)}`}
+      >
+        <button type="submit" class="btn btn-primary">
+          Sign in
+        </button>
+      </form>
+    </Hero>
+  );
+}
+
+const needsLook = (w: Watch) => Boolean(w.regressed || w.systemRegressed);
+const pts = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+
+// What happened to a domain, in words, worst first.
+function news(w: Watch): { text: string; bad?: boolean }[] {
+  const out: { text: string; bad?: boolean }[] = [];
+  const since = longDate(w.baselineAt, false);
+  const from = w.baselineScore;
+  const now = w.lastScore;
+  if (w.regressed) {
+    const by = from != null && now != null && now > from ? ` from ${from} to ${now}` : '';
+    out.push({ text: `Slipped${by}${since ? ` since ${since}` : ''}`, bad: true });
+  }
+  if (w.systemRegressed) out.push({ text: 'Its design drifted from its DESIGN.md', bad: true });
+  if (!w.verified) out.push({ text: 'Waiting for you to confirm it by email' });
+  if (!out.length) {
+    if (now == null) out.push({ text: 'Not scanned yet' });
+    else if (from != null && now !== from) {
+      const than = since ? ` than on ${since}` : '';
+      out.push({
+        text:
+          now < from
+            ? `${pts(from - now)} better${than}`
+            : `${pts(now - from)} worse${than}, too little for an alert`,
+      });
+    } else out.push({ text: `No change${since ? ` since ${since}` : ''}` });
+  }
+  return out;
+}
+
+function Row({ w, i, origin }: { w: Watch; i: number; origin: string }) {
+  const path = encodeURIComponent(w.domain);
+  const checked = longDate(w.lastCheckedAt, false);
+  return (
+    <li class="d-row">
+      <div>
+        <h2 class="d-name">
+          <a href={`${origin}/score/${path}`}>{w.domain}</a>
+        </h2>
+        {news(w).map((n) => (
+          <p class={n.bad ? 'd-say is-bad' : 'd-say'}>{n.text}</p>
+        ))}
+        {checked ? <p class="d-say">Checked on {checked}</p> : null}
+        <p class="d-say" data-listed hidden={!w.listed}>
+          {w.verified ? 'Listed in the directory' : 'Joins the directory once confirmed'}
+        </p>
+      </div>
+      <div class="d-num">
+        {w.lastScore == null ? (
+          <a class="link" href={`${origin}/?url=${path}`}>
+            Scan it now
+          </a>
+        ) : (
+          <>
+            <Scale score={w.lastScore} tier={w.lastTier || ''} bare />
+            <p>
+              <b>{w.lastScore}</b>/100, {w.lastTier}
+              {w.lastGrade ? `, grade ${w.lastGrade}` : ''}
+            </p>
+          </>
+        )}
+      </div>
+      <p class="d-rules">
+        <small>Own design rules</small>
+        <span data-rules={w.lastSystemTier || 'First check to come'}>
+          {!w.system ? 'Not checked' : w.lastSystemTier || 'First check to come'}
         </span>
-      ) : (
-        <span class="drow-metric">
-          <span class="drow-grade" style={`color:${tierText(w.lastTier)}`}>
-            {w.lastGrade || '—'}
-          </span>{' '}
-          {w.lastScore}/100
-        </span>
-      )}
-      <span class="drow-sys" style={`color:${systemTierColor(w.lastSystemTier)}`}>
-        {w.lastSystemTier ? w.lastSystemTier : w.system ? 'awaiting sweep' : 'off'}
-      </span>
-      <span class="drow-flags">{flags.length ? flags : <span>ok</span>}</span>
-      <span class="drow-check">{checked}</span>
-      <a class="drow-rep" href={`${origin}/report/${encodeURIComponent(w.domain)}`}>
-        report →
-      </a>
+      </p>
+      <div class="d-act">
+        {w.lastScore == null ? null : (
+          <a class="link" href={`${origin}/report/${path}`}>
+            Client report
+          </a>
+        )}
+        <button class="d-more" type="button" aria-expanded="false" aria-controls={`set-${i}`}>
+          Settings<span class="sr-only"> of {w.domain}</span>
+        </button>
+      </div>
+      <form class="d-panel" id={`set-${i}`} data-domain={w.domain} hidden>
+        <label class="d-opt">
+          <input type="checkbox" name="list" checked={w.listed} />
+          Show it with its score in the public directory
+        </label>
+        <label class="d-opt">
+          <input type="checkbox" name="system" checked={w.system} />
+          Check it against its own DESIGN.md every day
+        </label>
+        <div class="d-f">
+          <label for={`hook-${i}`}>Webhook (optional)</label>
+          <input
+            id={`hook-${i}`}
+            name="webhook"
+            type="url"
+            value={w.webhookUrl || ''}
+            placeholder="https://hooks.example.com/slop"
+            autocomplete="off"
+            spellcheck={false}
+          />
+          <p class="d-hint">
+            {w.webhookDisabled
+              ? 'We stopped calling this address after five failed attempts. Save a different one to start again.'
+              : 'We call it when the domain gets worse, in addition to the email.'}
+          </p>
+        </div>
+        <div class="d-panel-go">
+          <button class="btn btn-primary btn-sm" type="submit">
+            Save
+          </button>
+          <button class="d-more d-stop" type="button">
+            Stop watching
+          </button>
+          <div class="d-ask" hidden>
+            <span>
+              Stop watching {w.domain}? We delete its starting score
+              {w.listed ? ' and take it off the directory' : ''}.
+            </span>
+            <button class="btn btn-stop btn-sm" type="button" data-yes>
+              Stop
+            </button>
+            <button class="btn btn-outline btn-sm" type="button" data-no>
+              Keep it
+            </button>
+          </div>
+        </div>
+        <p class="d-msg" role="status" aria-live="polite" />
+      </form>
     </li>
   );
 }
 
-function DashboardView({ origin, email, watches }) {
-  const drifted = watches.filter((w) => w.regressed || w.systemRegressed).length;
-  const cleanCount = watches.filter((w) => w.lastTier === 'Clean').length;
-  const alignedCount = watches.filter((w) => w.lastSystemTier === 'Aligned').length;
+function DashboardView({ origin, email, watches }: any) {
+  const n = watches.length;
+  const look = watches.filter(needsLook).length;
+  const waiting = watches.filter((w: Watch) => !w.verified).length;
+  const domains = `${n} ${n === 1 ? 'domain' : 'domains'}`;
   return (
-    <main class="dash-wrap" id="main">
-      <div class="dash-head">
-        <SectionLedger label="dashboard" />
-        <h1 class="dash-h">Your domains</h1>
-      </div>
-      <div class="dash-bar">
-        <span>
-          <b>{email}</b> · {watches.length} domain{watches.length === 1 ? '' : 's'}
-          {drifted ? (
-            <>
-              {' · '}
-              <span class="att">
-                {drifted} need{drifted === 1 ? 's' : ''} attention
-              </span>
-            </>
-          ) : null}
-        </span>
-        <form method="post" action={`${origin}/dashboard?logout=1`} style="display:inline">
-          <button type="submit" class="dash-signout">
-            sign out
+    <div class="wrap d-page" data-email={email}>
+      <div class="d-top">
+        <div>
+          <h1 class="display-page">Your domains</h1>
+          <p class="d-sum">
+            {!n
+              ? 'Nothing is being watched yet. Add the first domain below.'
+              : look
+                ? `${domains}. ${look} ${look === 1 ? 'needs' : 'need'} a look.`
+                : waiting
+                  ? `${domains}. ${waiting} ${waiting === 1 ? 'waits' : 'wait'} for your confirmation.`
+                  : `${domains}. Nothing needs a look today.`}
+          </p>
+        </div>
+        <form class="d-who" method="post" action={`${origin}/dashboard?logout=1`}>
+          <span>{email}</span>
+          <button type="submit" class="btn btn-outline btn-sm">
+            Sign out
           </button>
         </form>
       </div>
-      {watches.length ? (
-        <>
-          <div class="dash-kpis">
-            <div class="dash-kpi">
-              <span class="dash-kpi-k">monitored</span>
-              <span class="dash-kpi-v">{watches.length}</span>
+      {n ? (
+        <ul class="d-list" role="list">
+          {watches.map((w: Watch, i: number) => (
+            <Row w={w} i={i} origin={origin} />
+          ))}
+        </ul>
+      ) : null}
+
+      <div class="sec d-two">
+        <section aria-labelledby="add-h">
+          <h2 class="h2" id="add-h">
+            {n ? 'Watch another domain' : 'Watch a domain'}
+          </h2>
+          <p class="sec-p">
+            We scan it once a day and write to you when it gets worse, once per change.
+          </p>
+          <form class="d-add" id="dashAddForm">
+            <div class="d-f">
+              <label for="dashAddDom">Domain</label>
+              <input
+                id="dashAddDom"
+                type="text"
+                placeholder="yourdomain.com"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck={false}
+                inputmode="url"
+                required
+              />
             </div>
-            <div class="dash-kpi">
-              <span class="dash-kpi-k">clean tier</span>
-              <span class="dash-kpi-v" style="color:var(--clean-text)">
-                {cleanCount}
-              </span>
+            <div class="d-f">
+              <label for="dashAddHook">Webhook (optional)</label>
+              <input
+                id="dashAddHook"
+                type="url"
+                placeholder="https://hooks.example.com/slop"
+                autocomplete="off"
+                spellcheck={false}
+              />
             </div>
-            <div class="dash-kpi">
-              <span class="dash-kpi-k">DESIGN.md aligned</span>
-              <span class="dash-kpi-v" style="color:#2C6E8F">
-                {alignedCount}
-              </span>
+            <label class="d-opt">
+              <input id="dashAddSys" type="checkbox" checked />
+              Check it against its own DESIGN.md every day
+            </label>
+            <div>
+              <button type="submit" class="btn btn-primary">
+                Watch it
+              </button>
             </div>
-            <div class="dash-kpi">
-              <span class="dash-kpi-k">needs attention</span>
-              <span
-                class="dash-kpi-v"
-                style={`color:${drifted ? 'var(--heavy-text)' : 'var(--text-4)'}`}
-              >
-                {drifted}
+            <p class="d-msg" id="dashAddMsg" role="status" aria-live="polite" />
+          </form>
+        </section>
+        <section aria-labelledby="data-h">
+          <h2 class="h2" id="data-h">
+            Your data
+          </h2>
+          <p class="sec-p">
+            We keep this address and a record of each domain you watch. Take a copy whenever you
+            like, or have everything deleted. The{' '}
+            <a class="link" href="/privacy.md">
+              privacy policy
+            </a>{' '}
+            has the details.
+          </p>
+          <div class="d-go">
+            <Button variant="outline" href={`${origin}/api/me/export`} label="Download my data" />
+            <button type="button" class="btn btn-outline" id="dashEraseBtn">
+              Delete everything
+            </button>
+            <div class="d-ask" id="dashEraseAsk" hidden>
+              <span>
+                This stops watching {n ? domains : 'every domain'} and removes your address.
               </span>
+              <button class="btn btn-stop btn-sm" type="button" data-yes>
+                Delete everything
+              </button>
+              <button class="btn btn-outline btn-sm" type="button" data-no>
+                Keep it
+              </button>
             </div>
           </div>
-          <ul class="dlist" role="list">
-            {watches.map((w) => (
-              <Row w={w} origin={origin} />
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p class="dash-empty">No monitored domains on this address yet. Add the first one below.</p>
-      )}
-      <form class="dash-add" id="dashAddForm" data-email={email}>
-        <div class="dash-add-h">Add a domain to monitor</div>
-        <div class="dash-add-row">
-          <label class="sr-only" for="dashAddDom">
-            Domain
-          </label>
-          <input
-            id="dashAddDom"
-            class="dash-add-in"
-            type="text"
-            placeholder="your-site.com"
-            spellcheck="false"
-            required
-          />
-          <label class="sr-only" for="dashAddHook">
-            Optional HTTPS webhook URL
-          </label>
-          <input
-            id="dashAddHook"
-            class="dash-add-in"
-            type="url"
-            placeholder="https://hooks.example.com/slop (optional webhook)"
-            spellcheck="false"
-          />
-          <label class="dash-add-chk">
-            <input id="dashAddSys" type="checkbox" checked />
-            <span>DESIGN.md drift</span>
-          </label>
-          <button type="submit" class="dash-add-go">
-            Monitor domain
-          </button>
-        </div>
-        <p class="dash-msg mono" id="dashAddMsg" role="status" aria-live="polite" />
-      </form>
-      <div class="dash-rights">
-        <span>Data rights (GDPR / DPDP): self-serve export or immediate erasure</span>
-        <div class="dash-rights-actions">
-          <a
-            class="dash-export"
-            href={`${origin}/api/me/export`}
-            download="slop-detect-watches.json"
-          >
-            export JSON ↓
-          </a>
-          <button type="button" class="dash-erase" id="dashEraseBtn" data-email={email}>
-            erase my data
-          </button>
-        </div>
+          <p class="d-msg" id="dashEraseMsg" role="status" aria-live="polite" />
+        </section>
       </div>
-      <p class="dash-fine">
-        Daily sweeps re-scan each verified domain; drift and regression email you once per event.
-        Print any client report from its page.
-      </p>
-      <script>{raw(ERASE_SCRIPT)}</script>
-    </main>
+    </div>
   );
-}
-
-function isPrefetch(request) {
-  const hdrs = request?.headers;
-  if (!hdrs || typeof hdrs.get !== 'function') return false;
-  const purpose = (
-    hdrs.get('sec-purpose') ||
-    hdrs.get('purpose') ||
-    hdrs.get('x-purpose') ||
-    hdrs.get('x-moz') ||
-    ''
-  ).toLowerCase();
-  return purpose.includes('prefetch') || purpose.includes('preview');
 }
 
 async function exchangeMagicToken(origin, token, env, waitUntil) {
@@ -453,8 +607,10 @@ async function exchangeMagicToken(origin, token, env, waitUntil) {
       'Link expired',
       <LoginView
         origin={origin}
-        note="That sign-in link has expired or was already used. Request a fresh one."
-      />
+        heading="That link no longer works"
+        lead="It has expired or was already used. Enter your address and we will send you a new one."
+      />,
+      { script: LOGIN_SCRIPT }
     );
   }
   const session = await signSession(email, env.SESSION_SECRET);
@@ -473,7 +629,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const origin = url.origin;
   if (!env.SESSION_SECRET) {
-    return page(origin, 'Dashboard', <NotConfiguredView />, { status: 503 });
+    return page(origin, 'Dashboard', <NotConfiguredView origin={origin} />, { status: 503 });
   }
   if (isForeignOrigin(request)) {
     return new Response('Forbidden', { status: 403 });
@@ -483,9 +639,18 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (authed && env.RESULTS) {
       await revokeSessionsForEmail(env.RESULTS, authed);
     }
-    return page(origin, 'Signed out', <LoginView origin={origin} note="" />, {
-      headers: { 'Set-Cookie': clearSessionCookie(), 'Referrer-Policy': 'no-referrer' },
-    });
+    return page(
+      origin,
+      'Signed out',
+      <LoginView
+        origin={origin}
+        lead="You are signed out. Enter your address whenever you want back in."
+      />,
+      {
+        script: LOGIN_SCRIPT,
+        headers: { 'Set-Cookie': clearSessionCookie(), 'Referrer-Policy': 'no-referrer' },
+      }
+    );
   }
   const token = url.searchParams.get('token');
   if (token) {
@@ -501,42 +666,35 @@ export async function onRequestGet({ request, env }) {
   // Configured-off: no session secret ⇒ the dashboard can't mint sessions. 503,
   // same safe-off contract as /api/dashboard/link (MNR-17, floor states).
   if (!env.SESSION_SECRET) {
-    return page(origin, 'Dashboard', <NotConfiguredView />, { status: 503 });
+    return page(origin, 'Dashboard', <NotConfiguredView origin={origin} />, { status: 503 });
   }
 
   // Magic-link exchange is POST-only so mail security scanners and cross-site
   // GET navigations cannot burn tokens or perform Login CSRF (#382).
   const token = url.searchParams.get('token');
   if (token) {
-    return page(
-      origin,
-      'Confirm sign-in',
-      <main class="dash-wrap" id="main">
-        <div class="dash-head">
-          <SectionLedger label="dashboard" />
-          <h1 class="dash-h">Continue to your dashboard</h1>
-        </div>
-        <p class="dash-sub lead">Click below to complete sign-in with your magic link.</p>
-        <form method="post" action={`${origin}/dashboard?token=${encodeURIComponent(token)}`}>
-          <button type="submit" class="dash-add-go" style="margin-top:18px">
-            Sign in to dashboard →
-          </button>
-        </form>
-      </main>,
-      { headers: { 'Referrer-Policy': 'no-referrer' } }
-    );
+    return page(origin, 'Confirm sign-in', <ConfirmView origin={origin} token={token} />, {
+      headers: { 'Referrer-Policy': 'no-referrer' },
+    });
   }
 
   // Cookie session (checks KV revocation timestamp on logout/erase, #382).
   const email = await sessionEmail(request, env.SESSION_SECRET, env.RESULTS);
-  if (!email) return page(origin, 'Sign in', <LoginView origin={origin} note="" />);
+  if (!email) {
+    return page(origin, 'Sign in', <LoginView origin={origin} />, { script: LOGIN_SCRIPT });
+  }
 
   // Strict ownership isolation: only the domains owned by this email.
   const watches = env.RESULTS ? await listWatchesByEmail(env.RESULTS, email) : [];
-  watches.sort((a, b) => String(a.domain).localeCompare(String(b.domain)));
+  watches.sort(
+    (a, b) =>
+      Number(needsLook(b)) - Number(needsLook(a)) ||
+      String(a.domain).localeCompare(String(b.domain))
+  );
   return page(
     origin,
     'Dashboard',
-    <DashboardView origin={origin} email={email} watches={watches} />
+    <DashboardView origin={origin} email={email} watches={watches} />,
+    { script: OWNER_SCRIPT, mainClass: undefined }
   );
 }

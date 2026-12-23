@@ -193,6 +193,45 @@ test('/directory shows an empty state with a claim CTA when nothing is listed', 
   expect(html).toMatch(/claim it/i);
 });
 
+test('/directory lists the cleanest first, or the other way round, and features the cleanest', async () => {
+  const kv = makeKv();
+  await setListing(kv, slim({ domain: 'mild.com', score: 14, grade: 'B+', tier: 'Mild' }));
+  await setListing(kv, slim({ domain: 'clean.com', score: 3, grade: 'A', tier: 'Clean' }));
+  await setListing(kv, slim({ domain: 'heavy.com', score: 60, grade: 'F', tier: 'Heavy' }));
+  const page = async (query = '') => {
+    const res = await directoryGet({
+      request: { url: `https://slop-detect.com/directory${query}` },
+      env: { RESULTS: kv },
+    });
+    return res.text();
+  };
+  const rows = (html) =>
+    [...html.matchAll(/<th scope="row"><a href="https:\/\/([^"]+)"/g)].map((m) => m[1]);
+  const clean = await page();
+  expect(rows(clean)).toEqual(['clean.com', 'mild.com', 'heavy.com']);
+  expect(clean).toContain('3 sites on the list');
+  const slop = await page('?sort=slop');
+  expect(rows(slop)).toEqual(['heavy.com', 'mild.com', 'clean.com']);
+  for (const html of [clean, slop]) {
+    const frame = /<div class="frame[\s\S]*?<\/header>/.exec(html)[0];
+    expect(frame).toContain('clean.com');
+    expect(frame).toContain('3 out of 100, Clean, grade A');
+  }
+});
+
+test('/directory shows a listing with only an address by its address', async () => {
+  const kv = makeKv();
+  await setListing(kv, slim({ domain: 'plain.com', title: null }));
+  await setListing(kv, slim({ domain: 'wordy.com', title: 'word '.repeat(20) }));
+  const res = await directoryGet({
+    request: { url: 'https://slop-detect.com/directory' },
+    env: { RESULTS: kv },
+  });
+  const html = await res.text();
+  expect(html).toMatch(/rel="ugc nofollow noopener">plain\.com<\/a><\/th>/);
+  expect(html, 'a title that was cut says so').toMatch(/word…<\/a><small>wordy\.com<\/small>/);
+});
+
 // ── /api/watch list opt-in ───────────────────────────────────────────────────
 test('POST /api/watch { list:true } lists the domain; { list:false } delists it', async () => {
   // Seed a prior scan so the listing has a score.

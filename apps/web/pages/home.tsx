@@ -548,7 +548,6 @@ const HOME_CSS = `
 
   .tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,680px);gap:32px 64px;align-items:start}
   .tabs{margin-top:28px;display:grid}
-  .tabs[hidden]{display:none}
   .tabs button{font:inherit;font-size:18px;text-align:left;color:var(--text-3);background:none;border:0;border-top:1px solid var(--border);padding:13px 0;cursor:pointer}
   .tabs button:last-child{border-bottom:1px solid var(--border)}
   .tabs button:hover{color:var(--text)}
@@ -560,7 +559,6 @@ const HOME_CSS = `
   .is-tabbed .tool>.h3{display:none}
   .is-tabbed .tool .cb-box{margin-top:0}
   .is-tabbed .tool .cb{min-height:236px}
-  .is-tabbed .tool[hidden]{display:none}
 
   @media(max-width:1000px){
     .prompt,.score-top,.tools{grid-template-columns:minmax(0,1fr)}

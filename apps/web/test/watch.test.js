@@ -357,3 +357,22 @@ test('POST /api/watch stops emailing one address after the per-recipient cap', a
   expect(results).toEqual([true, true, true, false, false]);
   expect(sends, 'only 3 emails reach the victim, not 5').toBe(3);
 });
+
+test('every refusal carries a sentence a person can read next to the technical error', async () => {
+  const kv = makeKv();
+  const send = async (body) => {
+    const res = await onRequestPost({ request: makePostReq(body), env: { RESULTS: kv } });
+    return { status: res.status, body: await res.json() };
+  };
+  const bad = [
+    await send({ domain: 'not a domain', email: 'a@x.io' }),
+    await send({ domain: 'example.com', email: 'nope' }),
+    await send({ domain: 'example.com', email: 'a@x.io', webhookUrl: 'http://x.example/hook' }),
+    await send({ domain: 'example.com', email: 'a@x.io', webhookUrl: 'https://127.0.0.1/hook' }),
+  ];
+  for (const r of bad) {
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBeTruthy();
+    expect(r.body.message).toMatch(/^[A-Z][^`{}_]+\.$/);
+  }
+});

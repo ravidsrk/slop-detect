@@ -605,7 +605,6 @@ export const RESULT_CSS = `
   .f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:22px 64px;align-items:start;padding:44px 0;border-top:1px solid var(--border);scroll-margin-top:72px}
   .fl-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
   .fl-plain .f{grid-template-columns:minmax(0,1fr);padding:30px 0 34px}
-  .f[hidden]{display:none}
   .f-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:baseline}
   .f-n{min-width:28px;padding:0 7px;background:#A83223;color:#FBFBF9;font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
   .f-n::before{content:attr(data-n)}
@@ -628,7 +627,6 @@ export const RESULT_CSS = `
   .crop-sel{flex:1;min-width:0;font-family:var(--mono);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .crop-more{flex:none}
   .crop-nav{display:flex;align-items:center;gap:8px;flex:none;font-variant-numeric:tabular-nums}
-  .crop-nav[hidden]{display:none}
   .crop-nav button{font-family:inherit;font-size:14px;font-weight:600;line-height:1;color:var(--d-text);background:none;border:1px solid rgba(244,245,242,0.4);border-radius:5px;padding:8px 11px;cursor:pointer}
   .crop-nav button:hover{border-color:var(--d-text)}
 
@@ -656,12 +654,10 @@ export const RESULT_CSS = `
   .ck-list b{font-weight:600}
   .ck-more p+p,.ck-more .btn,#starter{margin-top:14px}
   .link-btn{font:inherit;background:none;border:0;padding:0;cursor:pointer}
-  .link-btn[hidden]{display:none}
   .aeo-list{margin-top:18px;font-size:15px}
   .aeo-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;padding:7px 0;border-top:1px solid var(--row)}
   .aeo-mark{font-weight:700}
   .aeo-detail{display:block;color:var(--text-4)}
-  .aeo-detail[hidden],.aeo-list[hidden]{display:none}
   .aeo-foot{margin-top:12px;font-size:15px;color:var(--text-4)}
 
   /* how the page compares */
