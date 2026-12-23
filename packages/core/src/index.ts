@@ -87,6 +87,7 @@ export {
   computeDesignTypicality,
 } from './calibration.js';
 export { FIXES, FIX_PROMPT_PASSING_LIST_CAP, buildFixPrompt, formatEvidence } from './fixes.js';
+export { aeoName, aeoProblem, plainFix, plainName, plainWhy } from './plain-words.js';
 export {
   AVOID_LIST_WORD_CAP,
   countWords,
@@ -269,6 +270,7 @@ export { SCAN_SCHEMA_VERSION, stampScanResult };
 
 export { SLOP_DETECT_VERSION } from './version.js';
 export {
+  DESIGN_MD_TEMPLATE,
   MCP_TOOL_NAMES,
   MCP_TOOLS,
   MCP_PROMPTS,
@@ -309,6 +311,12 @@ export {
   hostnameLabel,
   type FixPromptSource,
 } from './mcp-format.js';
+export {
+  MCP_SCORECARD_META,
+  MCP_SCORECARD_MIME,
+  MCP_SCORECARD_URI,
+  renderMcpScorecard,
+} from './mcp-card.js';
 import { SLOP_DETECT_VERSION } from './version.js';
 
 // Honest self-identification User-Agent strings (#294 A-08).

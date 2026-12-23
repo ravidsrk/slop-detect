@@ -806,7 +806,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'fonts.declared',
           'fail',
-          `font(s) in use but not in the system: ${undeclared.join(', ')}`,
+          `Fonts that DESIGN.md doesn’t list: ${undeclared.join(', ')}`,
           { undeclared, declared: tokens.fonts }
         );
       } else {
@@ -845,7 +845,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'colors.cta',
           'fail',
-          `${off.length}/${ctas.length} CTA color(s) not in the palette`,
+          `${off.length} of ${ctas.length} buttons use a color that isn’t in the palette`,
           {
             samples: off.slice(0, 4).map((c) => ({ bg: c.bg, text: c.text, deltaE: c.deltaE })),
           },
@@ -882,10 +882,15 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
       } else if (best.status === 'match') {
         push('colors.surface', 'pass', 'surface color matches the palette');
       } else {
-        push('colors.surface', 'fail', `surface ${obs.surface} is not in the palette`, {
-          surface: obs.surface,
-          deltaE: best.deltaE,
-        });
+        push(
+          'colors.surface',
+          'fail',
+          `The page background, ${obs.surface}, isn’t in the palette`,
+          {
+            surface: obs.surface,
+            deltaE: best.deltaE,
+          }
+        );
       }
     }
   }
@@ -918,7 +923,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'colors.headings',
           'fail',
-          `${off.length}/${hs.length} heading color(s) not in the palette`,
+          `${off.length} of ${hs.length} headings use a color that isn’t in the palette`,
           {
             samples: off.slice(0, 3).map((h) => ({ tag: h.tag, color: h.color, deltaE: h.deltaE })),
           },
@@ -945,7 +950,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'radii.scale',
           'fail',
-          `radii off the declared scale: ${off.slice(0, 5).join(', ')}px`,
+          `Corner sizes that aren’t on the scale: ${off.slice(0, 5).join(', ')}px`,
           { offScale: off.slice(0, 8), declared: tokens.radii }
         );
       } else {
@@ -969,7 +974,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'spacing.scale',
           'fail',
-          `spacing values off the declared scale: ${off.slice(0, 5).join(', ')}px`,
+          `Spacing that isn’t on the scale: ${off.slice(0, 5).join(', ')}px`,
           { offScale: off.slice(0, 8), declared: tokens.spacing }
         );
       } else {
@@ -1003,7 +1008,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'typography.scale',
           'fail',
-          `font sizes off the declared scale: ${off.slice(0, 5).join(', ')}px`,
+          `Font sizes that aren’t on the scale: ${off.slice(0, 5).join(', ')}px`,
           { offScale: off.slice(0, 8), declared: tokens.fontSizes, typeScaleInflation }
         );
       } else {
@@ -1051,7 +1056,7 @@ export function scoreSystemCompliance(parsed: any, observed: any) {
         push(
           'typography.styles',
           'fail',
-          `${unmatched.length}/${obsStyles.length} text styles do not match any declared composite typography tuple`,
+          `${unmatched.length} of ${obsStyles.length} text styles aren’t in DESIGN.md`,
           { samples: unmatched.slice(0, 4) }
         );
       } else {
