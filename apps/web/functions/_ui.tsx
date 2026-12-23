@@ -262,6 +262,8 @@ export const UI_CSS = `
   .sc-names{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px;margin-top:9px;font-size:14px;line-height:1.3;color:var(--text-4);white-space:nowrap}
   .sc-names span+span{text-align:center}
   .scale-clean .sc-names span:nth-child(1),.scale-mild .sc-names span:nth-child(2),.scale-heavy .sc-names span:nth-child(3){color:var(--text);font-weight:700}
+  .scale-bare .sc-track i{height:8px}
+  .scale-bare .sc-pin{height:23px}
   .scale-dark{--off:rgba(244,245,242,0.2)}
   .scale-dark .sc-pin{background:var(--d-text)}
   .scale-dark .sc-pin::before{border-top-color:var(--d-text)}
@@ -271,15 +273,28 @@ export const UI_CSS = `
   .scale-dark.scale-heavy i:nth-child(3){background:#E05A47}
 
   /* a histogram standing on the same 0-100 scale */
-  .hist{position:relative}
+  .hist{--off:#D3D5CC;position:relative}
+  .hist.is-marked{padding-top:26px}
+  .hist.has-counts .hist-bars{margin-top:22px}
   .hist-bars{display:flex;align-items:flex-end;gap:2px;height:120px;margin-bottom:3px}
-  .hist-bars i{flex:1;min-width:0;background:#9A9B8E;border-radius:3px 3px 0 0}
+  .hist-bars i{position:relative;flex:1;min-width:0;background:#9A9B8E;border-radius:3px 3px 0 0}
+  .hist-bars b{position:absolute;left:0;right:0;bottom:100%;margin-bottom:5px;text-align:center;font-style:normal;font-size:15px;font-weight:600;line-height:1}
   .hist-bars i:hover{background:var(--text)}
   .hist .sc-track i{height:8px}
   .hist .sc-names{margin-top:7px}
   .hist-pin{position:absolute;top:0;bottom:29px;left:calc(var(--at)*1%);width:2px;margin-left:-1px;background:var(--text)}
   .hist-pin b{position:absolute;top:-2px;left:8px;font-size:14px;line-height:1.2;white-space:nowrap}
   .hist-pin.is-far b{left:auto;right:8px}
+  .hist-dark{--off:rgba(244,245,242,0.2)}
+  .hist-dark .hist-bars i{background:var(--f-text-3)}
+  .hist-dark .hist-bars i:hover{background:var(--d-text)}
+  .hist-dark .hist-bars b{color:var(--d-text)}
+  .hist-dark .sc-names{color:var(--d-text-3)}
+
+  /* sections of a page */
+  .sec{padding-top:var(--section)}
+  .sec:last-child{padding-bottom:var(--section)}
+  .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
 
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
@@ -424,14 +439,26 @@ export function Page({
 
 // The 0-100 scale with a marker at `score`. The one drawing used for every slop score
 // on the site, so a visitor only has to learn it once.
-export function Scale({ score, tier, dark }: { score: number; tier: string; dark?: boolean }) {
+// `bare` leaves out the names of the bands, for rows of a table that explains them once.
+export function Scale({
+  score,
+  tier,
+  dark,
+  bare,
+}: {
+  score: number;
+  tier: string;
+  dark?: boolean;
+  bare?: boolean;
+}) {
   const at = Math.max(0, Math.min(100, Number(score) || 0));
+  const bands = 'Lower is better: Clean is 0 to 9, Mild is 10 to 27, Heavy is 28 and up.';
   return (
     <div
-      class={`scale scale-${String(tier).toLowerCase()}${dark ? ' scale-dark' : ''}`}
+      class={`scale scale-${String(tier).toLowerCase()}${dark ? ' scale-dark' : ''}${bare ? ' scale-bare' : ''}`}
       style={`--at:${at}`}
       role="img"
-      aria-label={`${at} out of 100, ${tier}. Lower is better: Clean is 0 to 9, Mild is 10 to 27, Heavy is 28 and up.`}
+      aria-label={`${at} out of 100, ${tier}.${bare ? '' : ` ${bands}`}`}
     >
       <span class="sc-track">
         <i />
@@ -439,29 +466,36 @@ export function Scale({ score, tier, dark }: { score: number; tier: string; dark
         <i />
       </span>
       <span class="sc-pin" />
-      <span class="sc-names" aria-hidden="true">
-        <span>Clean</span>
-        <span>Mild</span>
-        <span>Heavy</span>
-      </span>
+      {bare ? null : (
+        <span class="sc-names" aria-hidden="true">
+          <span>Clean</span>
+          <span>Mild</span>
+          <span>Heavy</span>
+        </span>
+      )}
     </div>
   );
 }
 
 // How scores are spread, drawn as columns standing on the 0-100 scale. `bins` are counts
-// for equal steps of `binSize` points from 0. Pass `score` to mark one page on it.
+// for equal steps of `binSize` points from 0. Pass `score` to mark one page on it, or
+// `counts` to write each number on its column.
 export function ScoreHistogram({
   bins,
   binSize,
   score = null,
   tier = null,
   noun = 'sites',
+  counts = false,
+  dark = false,
 }: {
   bins: number[];
   binSize: number;
   score?: number | null;
   tier?: string | null;
   noun?: string;
+  counts?: boolean;
+  dark?: boolean;
 }) {
   const most = Math.max(1, ...bins);
   const range = (i: number) => `${i * binSize} to ${Math.min(100, (i + 1) * binSize - 1)}`;
@@ -469,8 +503,7 @@ export function ScoreHistogram({
   const shown = bins.map((n, i) => (n ? `${range(i)}: ${n}` : '')).filter(Boolean);
   return (
     <div
-      class={`hist${marked && tier ? ` scale-${tier.toLowerCase()}` : ''}`}
-      style="--off:#D3D5CC"
+      class={`hist${marked ? ' is-marked' : ''}${counts ? ' has-counts' : ''}${dark ? ' hist-dark' : ''}${marked && tier ? ` scale-${tier.toLowerCase()}` : ''}`}
     >
       <div
         class="hist-bars"
@@ -481,7 +514,9 @@ export function ScoreHistogram({
           <i
             style={`height:${n ? Math.max(3, Math.round((n / most) * 100)) : 0}%`}
             title={`Score ${range(i)}: ${n} ${noun}`}
-          />
+          >
+            {counts && n ? <b>{n}</b> : null}
+          </i>
         ))}
       </div>
       <span class="sc-track" aria-hidden="true">

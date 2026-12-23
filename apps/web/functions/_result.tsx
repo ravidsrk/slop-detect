@@ -67,7 +67,7 @@ const WORDS = ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 
 const inWords = (n: number) => WORDS[n] || String(n);
 
 // "23 December 2026, 16:30 UTC"
-export function longDate(iso: unknown): string {
+export function longDate(iso: unknown, withTime = true): string {
   const d = new Date(String(iso || ''));
   if (Number.isNaN(d.getTime())) return '';
   const day = d.toLocaleDateString('en-GB', {
@@ -76,7 +76,7 @@ export function longDate(iso: unknown): string {
     year: 'numeric',
     timeZone: 'UTC',
   });
-  return `${day}, ${d.toISOString().slice(11, 16)} UTC`;
+  return withTime ? `${day}, ${d.toISOString().slice(11, 16)} UTC` : day;
 }
 
 const Beta = () => (
@@ -532,9 +532,6 @@ export function OverviewNote({
 // pages embed this block and must not contain them.
 export const RESULT_CSS = `
   .sheet{position:absolute}
-  .sec{padding-top:var(--section)}
-  .sec:last-child{padding-bottom:var(--section)}
-  .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
 
   /* what page this is, and how it did */
   .rh-dom{font-family:var(--serif);font-weight:500;font-size:clamp(32px,3.6vw,46px);line-height:1.06;letter-spacing:-0.02em;overflow-wrap:anywhere}
