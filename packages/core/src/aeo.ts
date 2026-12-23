@@ -7,6 +7,7 @@
 
 import { SCAN_SCHEMA_VERSION } from './scan-schema.js';
 import { DEFINITIONS_VERSION } from './definitions.js';
+import { aeoName, aeoProblem } from './plain-words.js';
 
 export const AEO_SCANNER_USER_AGENT = 'SlopDetector-AEO/1.0 (+https://slop-detect.com/bot)';
 
@@ -1750,6 +1751,8 @@ function makeCheckResult(
 ) {
   return {
     id: check.id,
+    name: aeoName(check),
+    ...(status === 'fail' ? { problem: aeoProblem(check) } : {}),
     label: check.label,
     severity: check.severity,
     weight: check.weight,

@@ -4,9 +4,8 @@
 
 import { test, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { DEFINITIONS_VERSION, PATTERNS } from '@slop-detect/core';
+import { DEFINITIONS_VERSION, PATTERNS, plainName } from '@slop-detect/core';
 import { staticPages } from '../pages/index.ts';
-import { plainName } from '../functions/_findings.ts';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 

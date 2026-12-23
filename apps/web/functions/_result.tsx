@@ -20,18 +20,16 @@ import {
   shellQuoteArg,
   UNTRUSTED_DATA_PREAMBLE,
   wrapUntrustedData,
-} from '@slop-detect/core';
-import { raw } from 'hono/html';
-import { categoryCleanFractions } from './_data.js';
-import {
   aeoName,
   discountText,
   heaviestFirst,
   plainFix,
   plainName,
   plainWhy,
-} from './_findings.js';
-import type { Spot } from './_findings.js';
+  type Spot,
+} from '@slop-detect/core';
+import { raw } from 'hono/html';
+import { categoryCleanFractions } from './_data.js';
 import {
   OVERVIEW_HEIGHT,
   bracketPath,
@@ -301,7 +299,7 @@ export function assembleFixPrompt(slim: any, view: any) {
   return lines.join('\n');
 }
 
-// What to do first, worked out by the engine (fixPath in _findings.ts).
+// What to do first, worked out by the engine (fixPath).
 export function nextStep(slim: any, count: number): string {
   const path: number[] = Array.isArray(slim.path) ? slim.path : [];
   const upTo = (limit: number) => path.findIndex((s) => typeof s === 'number' && s < limit) + 1;

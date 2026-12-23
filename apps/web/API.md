@@ -35,15 +35,24 @@ Run the detector against a URL inside a headless Chromium and return the score
 
 ```json
 {
-  "url": "https://example.com",
-  "finalUrl": "https://example.com/",
-  "title": "Example",
-  "h1": "Welcome",
-  "score": 42,
-  "tier": "...",
-  "patternsFlagged": 5,
+  "url": "https://loafbook.example",
+  "finalUrl": "https://loafbook.example/",
+  "title": "Loafbook",
+  "score": 41,
+  "tier": "Heavy",
+  "grade": "F",
+  "patternsFlagged": 11,
   "patterns": [
-    { "id": "purple-gradient", "label": "...", "category": "...", "weight": 3, "triggered": true, "evidence": { } }
+    {
+      "id": "purple_accent",
+      "name": "Purple buttons",
+      "found": "1 button is purple.",
+      "category": "colors",
+      "weight": 4,
+      "triggered": true,
+      "locations": [{ "selector": "a.go", "rect": { "x": 445, "y": 470, "width": 213, "height": 54 } }],
+      "evidence": { "filledCtas": 1 }
+    }
   ],
   "screenshot": null,
   "navMs": 5231,
@@ -55,6 +64,11 @@ Run the detector against a URL inside a headless Chromium and return the score
 - `score`: **0–100, lower is better.** Top-level fields are always the **design**
   axis (backward-compatible).
 - `id` / `resultUrl`: present only when the result was persisted (`share !== false` and KV available).
+- `patterns[].name` and `patterns[].found`: the plain name of the rule, and one sentence with
+  what was measured on this page. Both are meant for people. `found` is there when the rule
+  fired and has something to say. `label` is the longer technical name.
+- `patterns[].weight`: the points a rule can add. Two rules that see the same thing don't
+  both count, so `evidence[]` has the points each one really added (`scoreDelta`).
 - `patterns[].locations`: up to five places on the page, each a `selector` and a `rect`
   in page pixels at 1280 wide.
 - `unsaved`: only with `picture: true`, and only when nothing was stored. It holds the
@@ -115,8 +129,8 @@ Missing data is always *skipped*, never reported as drift.
 | `502`  | `{ "error", "code", "message", "hint", "requestId" }` | The page couldn't be opened. `code` is `address_not_found`, `bad_certificate`, `site_unreachable`, `page_timeout`, `browser_session_error` or `scan_failed`. |
 | `503`  | `{ "error", "code", "retryAfter", "requestId" }` | `scanner_busy` (try again in a minute) or `browser_quota_exhausted` (the day's browser time is used up). |
 
-`error` is the raw message, for a log. `message` and `hint` are sentences you can show to
-a person.
+You can show `message` and `hint` to a person. With a `422` that goes for `error` too. With a
+`502`, `error` is the browser's own message, for a log.
 
 Plus the middleware errors: `401 invalid_api_key`, `403 key_disabled`,
 `403 turnstile_required`, `429 rate_limited` (see [Error codes](#error-codes)).

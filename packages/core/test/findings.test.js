@@ -1,5 +1,6 @@
-// The plain-language side of a result (functions/_findings.ts): what a rule is called, what
-// was measured, where, what it costs, and what the page would score after each fix.
+// What people read about a finding, on the site, in the terminal and in the pull request
+// comment: its name, what was measured, where, what it costs, and what the page would
+// score after each fix.
 
 import { test, expect } from 'vitest';
 import {
@@ -7,9 +8,6 @@ import {
   COPY_PATTERNS,
   CRAFT_CHECKS,
   PATTERNS,
-  scorePatterns,
-} from '@slop-detect/core';
-import {
   aeoName,
   discountText,
   fixPath,
@@ -18,10 +16,11 @@ import {
   plainFix,
   plainName,
   plainWhy,
+  scorePatterns,
   slimFindings,
   whereFound,
-} from '../functions/_findings.ts';
-import specimen from '../specimen/specimen.json' with { type: 'json' };
+} from '@slop-detect/core';
+import specimen from '../../../apps/web/specimen/specimen.json' with { type: 'json' };
 
 const scan = specimen.scan;
 

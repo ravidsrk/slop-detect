@@ -953,6 +953,11 @@
             "type": "string",
             "example": "gradient_text"
           },
+          "name": {
+            "type": "string",
+            "description": "The plain name of the rule, for people.",
+            "example": "Gradient text"
+          },
           "label": {
             "type": "string"
           },
@@ -992,6 +997,11 @@
           "triggered": {
             "type": "boolean",
             "description": "Whether this pattern fired on the scanned page."
+          },
+          "found": {
+            "type": "string",
+            "description": "One sentence with what was measured on this page. Present when the rule fired and has something to say.",
+            "example": "One piece of text is filled with a gradient."
           },
           "locations": {
             "type": "array",
@@ -1130,6 +1140,16 @@
                 "id": {
                   "type": "string",
                   "example": "html.reachable"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "What the check looks for, for people.",
+                  "example": "There is a Markdown version"
+                },
+                "problem": {
+                  "type": "string",
+                  "description": "What is wrong, for people. Present when the check failed.",
+                  "example": "No Markdown version"
                 },
                 "label": {
                   "type": "string"

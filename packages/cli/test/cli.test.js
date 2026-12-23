@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AEO_CHECKS, COPY_PATTERNS, CRAFT_CHECKS, PATTERNS } from '@slop-detect/core';
 
 // The CLI is built to dist/; spawn the built binary (this test is an integration
 // check of the shipped artifact, run under plain node). `pretest` builds first.
@@ -28,14 +29,26 @@ test('--help documents that a scan which cannot run exits 2', () => {
   expect(r.stdout).toMatch(/not a Clean score/);
 });
 
-test('--help exits 0 and lists the dynamic pattern catalogue', () => {
+test('--help exits 0 and names every option the command accepts', () => {
   const r = run(['--help']);
   expect(r.status).toBe(0);
-  expect(r.stdout).toMatch(/AI-design-slop patterns \(defs/);
   expect(r.stdout).toMatch(/--fail-on <tier>/);
   expect(r.stdout).toMatch(/--timeout <ms>/);
-  // The list is generated from PATTERNS — it must contain a known short name.
-  expect(r.stdout).toMatch(/Slop fonts/);
+  const source = readFileSync(new URL('../bin/slop.ts', import.meta.url), 'utf8');
+  const accepted = new Set([...source.matchAll(/a === '(--[a-z0-9-]+)'/g)].map((m) => m[1]));
+  expect(accepted.size).toBeGreaterThan(40);
+  for (const flag of accepted) expect(r.stdout, flag).toContain(flag);
+  // Nothing wraps in a terminal of ordinary width.
+  for (const line of r.stdout.split('\n')) expect(line.length, line).toBeLessThanOrEqual(92);
+});
+
+test('rules lists every rule the engine has, with its ID', () => {
+  const r = run(['rules']);
+  expect(r.status).toBe(0);
+  for (const { id } of [...PATTERNS, ...COPY_PATTERNS, ...CRAFT_CHECKS, ...AEO_CHECKS]) {
+    expect(r.stdout, id).toContain(`  ${id} `);
+  }
+  expect(r.stdout).toContain(`${PATTERNS.length} rules`);
 });
 
 test('invalid --fail-on value exits 2 with a clear message', () => {

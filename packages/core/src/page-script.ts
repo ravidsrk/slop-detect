@@ -59,6 +59,11 @@ export interface DetectBlockedContext {
 }
 
 // ── Anti-bot / dead-page heuristics ─────────────────────────────────────────
+// People read `reason` and `hint` on the site, in the terminal and in chats, so both are
+// plain sentences. crates/slop-core has the same ones.
+const LET_US_IN =
+  'If it is your site, let our browser through (see slop-detect.com/bot) or scan a preview without that check.';
+
 // Reconciled from apps/web/functions/api/scan.ts (web copy): fuller comments,
 // patternsWithEvidence computed before empty-page check, richer user hints.
 export function detectBlocked(
@@ -89,8 +94,8 @@ export function detectBlocked(
   if (cfMarkers.some((m) => title.includes(m))) {
     return {
       code: 'cloudflare_challenge',
-      reason: 'Site is behind a Cloudflare bot challenge — cannot score automatically.',
-      hint: 'Try a different URL, or use the `slop-detect` CLI locally with a real browser session.',
+      reason: 'The site answered with a Cloudflare bot challenge instead of the page.',
+      hint: LET_US_IN,
     };
   }
 
@@ -98,8 +103,8 @@ export function detectBlocked(
   if (/access denied|forbidden|akamai/i.test(title) && visibleCount < 20) {
     return {
       code: 'access_blocked',
-      reason: `Site refused the scan (title: "${title.slice(0, 80)}")`,
-      hint: 'The target is blocking automated requests. Try the CLI from your machine.',
+      reason: `The site refused to show the page. It answered "${title.slice(0, 80)}".`,
+      hint: LET_US_IN,
     };
   }
 
@@ -120,14 +125,14 @@ export function detectBlocked(
     // or a dense page the fingerprint couldn't characterize (plenty of DOM,
     // too few pattern signals). Never claim "sparse" when the DOM is dense.
     const reason = noContent
-      ? 'Target page rendered no scannable content (no title, no H1, or empty DOM).'
+      ? 'The page came back empty (no title, no H1, nothing to see).'
       : thinDom
-        ? 'Target page rendered too little content to judge reliably (sparse DOM despite a title/H1).'
-        : 'Target page rendered content the detector could not characterize (too few pattern signals to judge reliably).';
+        ? 'There is too little content on that page to judge.'
+        : 'The page loaded, but our rules could not characterize it. Too few of them found something to measure.';
     return {
       code: 'empty_page',
       reason,
-      hint: 'The site likely requires sign-in, uses heavy client-side hydration, or blocks headless browsers. Try a public marketing URL instead.',
+      hint: 'It may need a sign-in, or draw its content with scripts that did not run. Try a public page, such as the home page.',
     };
   }
 

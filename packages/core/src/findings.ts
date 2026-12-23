@@ -1,105 +1,121 @@
-// What a visitor reads about one finding: a plain name, why it counts and how to fix it
-// (the words live in the engine, packages/core/src/plain-words.ts), one measured fact
-// about their page, and where it is.
+// What people read about one finding: one measured fact about their page, where it is,
+// how many points it adds and why it can add fewer than its weight. The name, the reason
+// and the fix of a rule are in plain-words.ts.
 //
-// slimFindings() runs at scan time, while the evidence still exists, and its short
-// output is stored with the result (see slimResult in _data.ts). It carries strings
-// from the scanned page, so everything here is sanitized and capped.
+// The site, the terminal and the pull request comment all use this. slimFindings() runs
+// at scan time, while the evidence still exists; the site stores its short output with the
+// result. It carries strings from the scanned page, so everything is sanitized and capped.
+//
+// This file ends up in the same bundle as the page script, so its helpers have names that
+// no rule uses for a local variable (see AGENTS.md).
 
-import { plainName, sanitizeUntrustedScalar, scorePatterns } from '@slop-detect/core';
-
-export { aeoName, plainFix, plainName, plainWhy } from '@slop-detect/core';
+import { scorePatterns } from './design-score.js';
+import { plainName } from './plain-words.js';
+import { sanitizeUntrustedScalar } from './sanitize.js';
 
 // ── measured facts ───────────────────────────────────────────────────────────
-const clean = (v: unknown, max = 60) => sanitizeUntrustedScalar(v, max);
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const many = (n: number, one: string, more: string) =>
+const factClean = (v: unknown, max = 60) => sanitizeUntrustedScalar(v, max);
+const factNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const factMany = (n: number, one: string, more: string) =>
   `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
-const pct = (v: unknown) => Math.round(num(v) * 100);
+const factPct = (v: unknown) => Math.round(factNum(v) * 100);
 // "Inter, sans-serif" → "Inter"
-const face = (v: unknown) =>
-  clean(
+const factFace = (v: unknown) =>
+  factClean(
     String(v ?? '')
       .split(',')[0]
       .replace(/["'`]/g, ''),
     40
   );
 
-const FACTS: Record<string, (e: any) => string | null> = {
+const RULE_FACTS: Record<string, (e: any) => string | null> = {
   slop_fonts: (e) => {
-    const share = pct(e.ratio);
+    const share = factPct(e.ratio);
     if (e.heroIsSlop && e.heroFam) {
       const rest = share >= 10 ? `, and so is ${share > 99 ? 'all' : `${share}%`} of the text` : '';
-      return `The headline is set in ${face(e.heroFam)}${rest}.`;
+      return `The headline is set in ${factFace(e.heroFam)}${rest}.`;
     }
     return share ? `${share}% of the text uses a default font.` : null;
   },
   purple_accent: (e) =>
-    num(e.filledCtas) ? `${many(e.filledCtas, 'button is', 'buttons are')} purple.` : null,
+    factNum(e.filledCtas) ? `${factMany(e.filledCtas, 'button is', 'buttons are')} purple.` : null,
   gradient_text: (e) =>
-    num(e.count) > 1
-      ? `${num(e.count)} pieces of text are filled with a gradient.`
+    factNum(e.count) > 1
+      ? `${factNum(e.count)} pieces of text are filled with a gradient.`
       : 'One piece of text is filled with a gradient.',
   gradient_backgrounds: (e) =>
-    num(e.bgElements)
-      ? `${many(e.bgElements, 'gradient', 'gradients')} across ${many(num(e.sections), 'section', 'sections')}.`
+    factNum(e.bgElements)
+      ? `${factMany(e.bgElements, 'gradient', 'gradients')} across ${factMany(factNum(e.sections), 'section', 'sections')}.`
       : null,
   accent_stripe: (e) =>
-    num(e.stripeCards)
-      ? `${many(e.stripeCards, 'card has', 'cards have')} a thick colored edge.`
+    factNum(e.stripeCards)
+      ? `${factMany(e.stripeCards, 'card has', 'cards have')} a thick colored edge.`
       : null,
   glassmorphism: (e) =>
-    num(e.glassCount) ? `${many(e.glassCount, 'see-through panel', 'see-through panels')}.` : null,
+    factNum(e.glassCount)
+      ? `${factMany(e.glassCount, 'see-through panel', 'see-through panels')}.`
+      : null,
   colored_glows: (e) =>
-    num(e.glowCount)
-      ? `${many(e.glowCount, 'element has', 'elements have')} a colored shadow.`
+    factNum(e.glowCount)
+      ? `${factMany(e.glowCount, 'element has', 'elements have')} a colored shadow.`
       : null,
   centered_hero: (e) =>
     e.fontSize
-      ? `A centered ${Math.round(num(e.fontSize))}px headline in ${face(e.family) || 'a default font'}.`
+      ? `A centered ${Math.round(factNum(e.fontSize))}px headline in ${factFace(e.family) || 'a default font'}.`
       : null,
-  hero_eyebrow_pill: (e) => (e.text ? `It says "${clean(e.text, 60)}".` : null),
+  hero_eyebrow_pill: (e) => (e.text ? `It says "${factClean(e.text, 60)}".` : null),
   perma_dark_mode: (e) =>
-    num(e.totalParas)
-      ? `${num(e.greyParas)} of ${num(e.totalParas)} paragraphs are mid-grey.`
+    factNum(e.totalParas)
+      ? `${factNum(e.greyParas)} of ${factNum(e.totalParas)} paragraphs are mid-grey.`
       : null,
   icon_card_grid: (e) =>
-    num(e.maxGroupSize) ? `${num(e.maxGroupSize)} matching cards, each with an icon.` : null,
-  numbered_steps: (e) => (num(e.bestRun) ? `${num(e.bestRun)} numbered steps in a row.` : null),
+    factNum(e.maxGroupSize)
+      ? `${factNum(e.maxGroupSize)} matching cards, each with an icon.`
+      : null,
+  numbered_steps: (e) =>
+    factNum(e.bestRun) ? `${factNum(e.bestRun)} numbered steps in a row.` : null,
   stat_banner: (e) =>
-    num(e.clusterSize) ? `${num(e.clusterSize)} oversized numbers side by side.` : null,
+    factNum(e.clusterSize) ? `${factNum(e.clusterSize)} oversized numbers side by side.` : null,
   faq_accordion: (e) =>
-    num(e.detailsCount)
-      ? `${many(e.detailsCount, 'fold-out question', 'fold-out questions')}.`
+    factNum(e.detailsCount)
+      ? `${factMany(e.detailsCount, 'fold-out question', 'fold-out questions')}.`
       : null,
   gradient_letter_avatars: (e) =>
-    num(e.count) ? `${num(e.count)} people are shown as initials on a circle.` : null,
-  bento_grid: (e) => (num(e.children) ? `${num(e.children)} rounded cards in mixed sizes.` : null),
+    factNum(e.count) ? `${factNum(e.count)} people are shown as initials on a circle.` : null,
+  bento_grid: (e) =>
+    factNum(e.children) ? `${factNum(e.children)} rounded cards in mixed sizes.` : null,
   aurora_mesh_gradient: (e) =>
-    num(e.blobs) ? `${many(e.blobs, 'blurred shape', 'blurred shapes')} behind the content.` : null,
+    factNum(e.blobs)
+      ? `${factMany(e.blobs, 'blurred shape', 'blurred shapes')} behind the content.`
+      : null,
   ai_sparkle_badges: (e) => {
-    const n = num(e.emojiHits) + num(e.svgHits);
-    return n ? `${many(n, 'sparkle', 'sparkles')} on the page.` : null;
+    const n = factNum(e.emojiHits) + factNum(e.svgHits);
+    return n ? `${factMany(n, 'sparkle', 'sparkles')} on the page.` : null;
   },
-  cream_default_bg: (e) => (e.surface ? `The page background is ${clean(e.surface, 24)}.` : null),
+  cream_default_bg: (e) =>
+    e.surface ? `The page background is ${factClean(e.surface, 24)}.` : null,
   low_contrast_text: (e) =>
-    num(e.fails)
-      ? `${num(e.fails)} of ${num(e.checked)} text blocks miss the minimum contrast.`
+    factNum(e.fails)
+      ? `${factNum(e.fails)} of ${factNum(e.checked)} text blocks miss the minimum contrast.`
       : null,
   crushed_tracking: (e) =>
-    num(e.count)
-      ? `${many(e.count, 'heading has its', 'headings have their')} letters pulled together.`
+    factNum(e.count)
+      ? `${factMany(e.count, 'heading has its', 'headings have their')} letters pulled together.`
       : null,
   oversized_hero_h1: (e) =>
-    e.fontSize ? `${num(e.chars)} characters set at ${Math.round(num(e.fontSize))}px.` : null,
+    e.fontSize
+      ? `${factNum(e.chars)} characters set at ${Math.round(factNum(e.fontSize))}px.`
+      : null,
   nested_cards: (e) =>
-    num(e.nested) ? `${many(e.nested, 'card sits', 'cards sit')} inside another card.` : null,
+    factNum(e.nested)
+      ? `${factMany(e.nested, 'card sits', 'cards sit')} inside another card.`
+      : null,
   flat_type_hierarchy: (e) =>
-    e.ratio ? `Every size falls between ${num(e.min)}px and ${num(e.max)}px.` : null,
+    e.ratio ? `Every size falls between ${factNum(e.min)}px and ${factNum(e.max)}px.` : null,
 };
 
 // Quoted examples for the writing checks ("leverage", "seamless").
-function quoted(e: any): string | null {
+function factQuotes(e: any): string | null {
   const list: unknown[] = Array.isArray(e?.topWords)
     ? e.topWords.map((w: any) => w?.word)
     : Array.isArray(e?.samples)
@@ -108,7 +124,7 @@ function quoted(e: any): string | null {
   const words = list
     .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
     .slice(0, 3)
-    .map((s) => `"${clean(s, 40)}"`);
+    .map((s) => `"${factClean(s, 40)}"`);
   return words.length ? `For example ${words.join(', ')}.` : null;
 }
 
@@ -117,9 +133,9 @@ function quoted(e: any): string | null {
 export function foundText(p: { id?: string; evidence?: any } | null): string | null {
   if (!p || !p.evidence || typeof p.evidence !== 'object') return null;
   try {
-    const fact = FACTS[p.id || ''];
-    const out = fact ? fact(p.evidence) : quoted(p.evidence);
-    return out ? clean(out, 160) : null;
+    const fact = RULE_FACTS[p.id || ''];
+    const out = fact ? fact(p.evidence) : factQuotes(p.evidence);
+    return out ? factClean(out, 160) : null;
   } catch {
     return null;
   }
@@ -129,7 +145,7 @@ export function foundText(p: { id?: string; evidence?: any } | null): string | n
 // s: selector · r: [x, y, width, height] in page pixels at the scan's 1280px width.
 export type Spot = { s: string; r?: [number, number, number, number] };
 
-const int = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(num(v))));
+const spotInt = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(factNum(v))));
 
 // Up to five places on the page.
 export function whereFound(p: { locations?: any[]; evidence?: any } | null): Spot[] {
@@ -143,10 +159,15 @@ export function whereFound(p: { locations?: any[]; evidence?: any } | null): Spo
     if (out.length >= 5) break;
     const s = typeof loc === 'string' ? loc : loc?.selector;
     if (typeof s !== 'string' || !s.trim()) continue;
-    const spot: Spot = { s: clean(s, 120) };
+    const spot: Spot = { s: factClean(s, 120) };
     const r = loc?.rect;
-    if (r && num(r.width) > 0 && num(r.height) > 0) {
-      spot.r = [int(r.x, 20000), int(r.y, 200000), int(r.width, 20000), int(r.height, 200000)];
+    if (r && factNum(r.width) > 0 && factNum(r.height) > 0) {
+      spot.r = [
+        spotInt(r.x, 20000),
+        spotInt(r.y, 200000),
+        spotInt(r.width, 20000),
+        spotInt(r.height, 200000),
+      ];
     }
     out.push(spot);
   }
@@ -156,9 +177,10 @@ export function whereFound(p: { locations?: any[]; evidence?: any } | null): Spo
 // ── points ───────────────────────────────────────────────────────────────────
 // Why a finding can count for less than its full weight. Keyed by the engine's
 // adjustment rule ids (packages/core/src/design-score.ts).
-const DISCOUNTS: Record<string, (other: string) => string> = {
+const POINT_DISCOUNTS: Record<string, (other: string) => string> = {
   slop_fonts_co_signal: () => 'On its own this adds no points.',
   purple_accent_co_signal: () => 'On its own this adds no points.',
+  copy_co_occurrence_gate: () => 'On its own this adds no points.',
   slop_fonts_centered_hero_cap: () => 'Counted together with the default font, 8 points at most.',
   overlapping_evidence_dedup: (other) =>
     other
@@ -168,7 +190,7 @@ const DISCOUNTS: Record<string, (other: string) => string> = {
 
 export function discountText(d: unknown): string | null {
   if (!Array.isArray(d) || typeof d[0] !== 'string') return null;
-  const say = DISCOUNTS[d[0]];
+  const say = POINT_DISCOUNTS[d[0]];
   return say ? say(typeof d[1] === 'string' ? plainName({ id: d[1] }) : '') : null;
 }
 
@@ -197,11 +219,11 @@ export type SlimFinding = {
 export function slimFindings(data: any): SlimFinding[] {
   const points = new Map<string, number>();
   for (const e of data?.evidence || []) {
-    if (e && typeof e.id === 'string') points.set(e.id, num(e.scoreDelta));
+    if (e && typeof e.id === 'string') points.set(e.id, factNum(e.scoreDelta));
   }
   const discounts = new Map<string, [string, string?]>();
   for (const a of data?.adjustments || []) {
-    if (!a || !(num(a.delta) < 0) || typeof a.targetPatternId !== 'string') continue;
+    if (!a || !(factNum(a.delta) < 0) || typeof a.targetPatternId !== 'string') continue;
     const other = (a.patternIds || []).find((id: any) => id !== a.targetPatternId);
     discounts.set(
       a.targetPatternId,

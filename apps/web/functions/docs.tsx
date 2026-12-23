@@ -6,7 +6,7 @@
 // file is the layout. Results, the leaderboard and comparisons link to single rules as
 // /docs#rule-<id>, so every rule in the catalogue keeps an element with that id.
 
-import { DEFINITIONS_VERSION } from '@slop-detect/core';
+import { DEFINITIONS_VERSION, aeoName } from '@slop-detect/core';
 import { raw } from 'hono/html';
 import specimen from '../specimen/specimen.json' with { type: 'json' };
 import {
@@ -33,7 +33,6 @@ import {
   WATCH_ENDPOINTS,
 } from './_docs.js';
 import { TRACK_CSS, Track } from './_figures.js';
-import { aeoName } from './_findings.js';
 import { bracketPath } from './_pagemap.js';
 import { jsonForScript } from './_render.js';
 import { tierFill } from './_theme.js';

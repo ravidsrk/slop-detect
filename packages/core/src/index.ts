@@ -89,6 +89,15 @@ export {
 export { FIXES, FIX_PROMPT_PASSING_LIST_CAP, buildFixPrompt, formatEvidence } from './fixes.js';
 export { aeoName, aeoProblem, plainFix, plainName, plainWhy } from './plain-words.js';
 export {
+  discountText,
+  fixPath,
+  foundText,
+  heaviestFirst,
+  slimFindings,
+  whereFound,
+} from './findings.js';
+export type { SlimFinding, Spot } from './findings.js';
+export {
   AVOID_LIST_WORD_CAP,
   countWords,
   scanCouldNotScore,
@@ -341,6 +350,8 @@ function tierFor(axis: string, score: number) {
 
 export { DEFINITIONS_VERSION } from './definitions.js';
 import { DEFINITIONS_VERSION } from './definitions.js';
+import { foundText } from './findings.js';
+import { plainName } from './plain-words.js';
 
 export {
   POST_PASS_RULES,
@@ -418,8 +429,10 @@ export function scoreCopy(textCtx: any, _opts: Record<string, any> = {}) {
           status = ev?.error ? 'unknown' : triggered ? (isReviewRule ? 'review' : 'fail') : 'pass';
         }
 
+        const found = triggered ? foundText({ id: p.id, evidence: ev }) : null;
         return {
           id: p.id,
+          name: plainName(p),
           label: p.label,
           short: p.short,
           axis: 'copy',

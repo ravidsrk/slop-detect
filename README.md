@@ -31,28 +31,37 @@ slop-detect opens a page in a real browser, marks the design habits that page bu
   <img src="apps/web/public/media/hero-optical-instrument.png" alt="An example landing page with each design habit marked in red, the points for each one, and where the total lands between Clean and Heavy" width="100%" />
 </p>
 
+The same example page in the terminal:
+
 ```text
-$ npx slop-detect https://bolt.new https://www.aura.build https://news.ycombinator.com
+$ npx slop-detect https://loafbook.example
 
-https://bolt.new
-What will you build today?
-  🟡 Mild  ·  score 24/100  ·  5 patterns triggered
-  ✗ AI-default font stack (Inter / Geist / Space Grotesk)       (+8)
-  ✗ Gradient-heavy backgrounds (5+ elements)                    (+4)
-  ✗ Big colored box-shadow glows (purple/blue/pink)             (+4)
-  ✗ Centered hero in generic sans (Inter-style)                 (+4)
-  ✗ Perma dark mode + medium-grey body text                     (+4)
+  https://loafbook.example
+  Loafbook
 
-https://www.aura.build
-Create beautiful designs
-  🟡 Mild  ·  score 20/100  ·  4 patterns triggered
-  ✗ AI-default font stack (Inter / Geist / Space Grotesk)       (+8)
-  ✗ Glassmorphism (backdrop-filter blur on translucent layers)  (+4)
-  ✗ Big colored box-shadow glows (purple/blue/pink)             (+4)
-  ✗ Centered hero in generic sans (Inter-style)                 (+4)
+  41 of 100, Heavy  grade F
 
-https://news.ycombinator.com
-  🟢 Clean  ·  score 3/100  ·  1 pattern triggered
+                        ▼
+  ━━━━━ ━━━━━━━━━ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Clean Mild      Heavy
+
+    8  Default font                     The headline is set in Inter, and so is all of the text.
+    6  Gradient text                    One piece of text is filled with a gradient.
+    5  Pill above the headline          It says "✨ Now in beta".
+    4  Purple buttons                   1 button is purple.
+    4  Gradient backgrounds             3 gradients across 2 sections.
+    4  Colored glow                     1 element has a colored shadow.
+    4  Row of icon cards                3 matching cards, each with an icon.
+    3  Row of big numbers               3 oversized numbers side by side.
+    3  Sparkle icons                    1 sparkle on the page.
+    0  Centered hero in a default font  A centered 68px headline in Inter. Counted together with the
+                                        default font, 8 points at most.
+
+  Seen, but worth no points yet: one styled word in the headline.
+  The other 34 design rules found nothing.
+
+  Get a prompt for your coding agent   npx slop-detect https://loafbook.example --fix-prompt
+  See where each one is, and the fix   npx slop-detect https://loafbook.example --verbose
 ```
 
 ---
@@ -160,17 +169,18 @@ slop-detect https://example.com --axes all      # Same thing
 slop-detect --copy-dir ./dist                   # Built HTML directory on disk (zero browser startup)
 ```
 
+The writing gets its own score, with the words it found:
+
 ```text
-  🟡 Mild  ·  B-  ·  unified 22/100  (2 axes)
+  Writing                 12 of 100, Mild                 0 is best
+                          Buzzwords. For example "leverage", "seamless", "robust".
+                          "Not just X, it's Y". For example "It's not just", "not just a".
+                          Filler opening lines. For example "In today's fast-paced".
+                          "Whether you're X or Y". For example "Whether you're a one-slip yard
+                            or".
+                          Too many em dashes.
 
-  🟢 design  Clean   A-   score   8/100   2 flagged
-  🟡 copy    Mild    B-   score  18/100   4 flagged
-
-Copy slop:
-  ✗ AI buzzword density (leverage / seamless / robust …)  (+7)
-  ✗ Em-dash overload                                       (+2)
-  ✗ "It's not just X — it's Y" antithesis                  (+6)
-  ✗ Generic filler openers ("In today's fast-paced world") (+5)
+  Design and writing together: 12 of 100, Mild. --fail-on and --fail-under look at this number.
 ```
 
 - **Scored copy tells** include **buzzword density** (`leverage`/`seamless`/`robust`/`elevate`), **em-dash overload**, **"not just X, it's Y" antithesis**, **filler openers**, **formulaic closers**, **rule-of-three tricolons**, **"whether you're X or Y"**, **emoji bullet headers**, and **fake-bold Unicode math characters** (`fake_bold_math_alnum`).

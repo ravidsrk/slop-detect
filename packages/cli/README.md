@@ -27,7 +27,7 @@ Local and hosted scans both use a 1280×800 viewport. Both send the user agent `
 
 ```bash
 slop-detect <url>                       # scan one URL (design axis)
-slop-detect <url1> <url2> <url3>        # scan many, print a comparison table
+slop-detect <url1> <url2> <url3>        # scan several, with their scores in a list at the end
 slop-detect <url> --copy                # score design + copy axes (unified score)
 slop-detect <url> --craft               # also score the craft floor (never feeds Clean/Mild/Heavy)
 slop-detect <url> --axes design,copy    # explicit axis list (or --axes all)
@@ -56,25 +56,46 @@ slop-detect --emit-aeo-fixes ./aeo --origin https://example.com
 slop-detect init --dir . --no-hooks    # project skill and MCP config; --scope=project only
 slop-detect <url> --screenshot          # include base64 viewport screenshot
 slop-detect <url> --timeout 30000       # navigation timeout in ms
+slop-detect <url> --verbose             # where each finding is, and how to fix it
+slop-detect rules                       # every rule with its ID and points
 ```
 
 ## Example
 
-```
-$ slop-detect https://www.aura.build --copy --aeo
+```text
+$ slop-detect https://loafbook.example
 
-URL: https://www.aura.build
-SCORE: 36 / 100   →   Heavy (D)   (8 design patterns flagged)
+  https://loafbook.example
+  Loafbook
 
-  ✓ Slop fonts (Inter / Geist / Space Grotesk)        (+8)
-  ✓ VibeCode Purple — filled indigo/violet CTAs       (+8)
-  ✓ Hero gradient text (background-clip:text)         (+6)
-  ✓ Gradient-heavy backgrounds (5+ elements)          (+4)
-  ✓ Eyebrow pill above hero ("Now in beta")           (+5)
-  ✓ All-caps section labels                           (+3)
-  ✓ Identical feature cards with icon on top          (+4)
-  ✓ Big-number stat banner                            (+3)
+  41 of 100, Heavy  grade F
+
+                        ▼
+  ━━━━━ ━━━━━━━━━ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Clean Mild      Heavy
+
+    8  Default font                     The headline is set in Inter, and so is all of the text.
+    6  Gradient text                    One piece of text is filled with a gradient.
+    5  Pill above the headline          It says "✨ Now in beta".
+    4  Purple buttons                   1 button is purple.
+    4  Gradient backgrounds             3 gradients across 2 sections.
+    4  Colored glow                     1 element has a colored shadow.
+    4  Row of icon cards                3 matching cards, each with an icon.
+    3  Row of big numbers               3 oversized numbers side by side.
+    3  Sparkle icons                    1 sparkle on the page.
+    0  Centered hero in a default font  A centered 68px headline in Inter. Counted together with the
+                                        default font, 8 points at most.
+
+  Seen, but worth no points yet: one styled word in the headline.
+  The other 34 design rules found nothing.
+
+  Get a prompt for your coding agent   npx slop-detect https://loafbook.example --fix-prompt
+  See where each one is, and the fix   npx slop-detect https://loafbook.example --verbose
 ```
+
+`--verbose` adds the place on the page, the fix and the rule ID to each finding, and
+`slop-detect rules` lists every rule with its points. Colors are left out when the output
+goes to a file or when `NO_COLOR` is set.
 
 ## CI integration
 
