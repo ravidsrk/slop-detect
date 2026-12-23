@@ -114,6 +114,19 @@ test('regression alert shows baseline vs now, tier drop, and unsubscribe', () =>
   expect(m.text).toContain('123 Example St');
 });
 
+test('emails speak the language of the site, and say which way is worse', () => {
+  const at = (score, tier, grade) => ({ score, tier, grade });
+  const slipped = buildRegressionAlert('example.com', at(8, 'Clean', 'A-'), at(30, 'Heavy', 'D+'));
+  expect(slipped.subject).toBe('example.com slipped from Clean to Heavy');
+  expect(slipped.text).toContain('22 points worse');
+  // Same band, more points: the subject must not claim a band changed.
+  const more = buildRegressionAlert('example.com', at(12, 'Mild', 'B+'), at(20, 'Mild', 'B-'));
+  expect(more.subject).toBe('example.com is 8 points worse');
+  expect(more.text).not.toContain('→');
+  for (const m of [slipped, more, buildVerificationEmail('example.com', 'https://x/c')])
+    expect(`${m.subject} ${m.text}`).not.toMatch(/regress|fingerprint|baseline|opt-in|·|—/i);
+});
+
 // ── sweep logic ──────────────────────────────────────────────────────────────
 function sweepHarness(watches) {
   const store = new Map(watches.map((w) => [w.domain, { ...w }]));
