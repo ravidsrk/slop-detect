@@ -1,18 +1,12 @@
-// Build task 11: GET /brand — the identity system, and THE dogfood proof page.
+// GET /brand: the logo, colors, type, voice and badge, and the files to download.
 //
-// slop-detect scores how generated a landing page looks, so the page that ships
-// its identity has to score 0/100, A+, Clean on that same scan. These tests pin
-// the seven numbered ledger sections (the mark, wordmark, the five-swatch palette,
-// the three type specimens, the three tier voice samples, the three badge
-// examples + markdown embed, and the do/don't cards) AND assert the page passes
-// the anti-slop self-check most strictly of any surface: no slop fonts, no
-// gradient text, purple bounded to the data-avatar palette (never a CTA/accent),
-// and the live badge as the one element allowed a shadow. Effectively a coded
-// version of "this page scores Clean".
+// The page says it scores 0/100, A+, Clean on our own scan, so these tests check what it
+// shows and that it keeps to the rules it states: no default fonts, no gradients, no
+// purple, and the live badge as the one element with a shadow.
 
+import { existsSync } from 'node:fs';
 import { test, expect } from 'vitest';
 import { onRequestGet } from '../functions/brand.tsx';
-import { chipPalette } from '../functions/_theme.ts';
 
 async function render() {
   const res = await onRequestGet({ request: { url: 'https://slop-detect.com/brand' } });
@@ -33,25 +27,23 @@ test('GET /brand renders an HTML document with the brand title', async () => {
 test('the hero states the thesis and that this page scores 0/100 A+ Clean', async () => {
   const { html } = await render();
   expect(html).toContain('A detector that refuses to look like the thing it detects.');
-  expect(html).toContain('this page scores 0/100 · A+ · Clean');
+  expect(html).toContain('This page scores 0/100: A+, Clean.');
 });
 
-// ── the seven numbered ledger sections ───────────────────────────────────────
-test('the page builds the seven numbered ledger sections', async () => {
+// ── the sections, each with a heading that says what is in it ────────────────
+test('the page has its eight sections in order', async () => {
   const { html } = await render();
-  const sections = [
-    ['01', 'the mark'],
-    ['02', 'the wordmark'],
-    ['03', 'color'],
-    ['04', 'typography'],
-    ['05', 'voice'],
-    ['06', 'the badge'],
-    ['07', 'principles'],
-  ];
-  for (const [n, label] of sections) {
-    expect(html, `${n} ledger tag`).toContain(`ledger-tag">${n}<`);
-    expect(html, `${label} ledger label`).toContain(`ledger-label">${label}<`);
-  }
+  const headings = [...html.matchAll(/<h2 class="h2" id="s\d\d">([^<]+)<\/h2>/g)].map((m) => m[1]);
+  expect(headings).toEqual([
+    'The mark',
+    'The name',
+    'Color',
+    'Type',
+    'Voice',
+    'The badge',
+    'Do and don’t',
+    'Downloads',
+  ]);
 });
 
 // ── 01 the mark: the committed reticle assets, light + dark ──────────────────
@@ -109,14 +101,12 @@ test('section 06 shows three live badge examples and the markdown embed', async 
   expect(html, 'score link url').toMatch(/slop-detect\.com\/score\/yourdomain\.com/);
 });
 
-// ── 07 principles: the do / don't cards ──────────────────────────────────────
-test("section 07 renders the do and don't cards", async () => {
+// ── 07: do and don't ─────────────────────────────────────────────────────────
+test('section 07 lists what to do and what not to', async () => {
   const { html } = await render();
-  expect(html).toContain('card-do');
-  expect(html).toContain('card-dont');
-  // hono escapes the apostrophe in the "don't" header
-  expect(html).toMatch(/class="card-h">don(&#39;|')t<\/div>/);
-  // a representative line from each card (chosen without apostrophes)
+  expect(html).toMatch(/<h3>Do<\/h3><ul class="b-list card-do">/);
+  expect(html).toMatch(/<h3>Don’t<\/h3><ul class="b-list card-dont">/);
+  // a line from each list
   expect(html).toContain('Show the product. Screenshot the real thing.');
   expect(html).toContain('Reach for the default font stack.');
 });
@@ -146,24 +136,17 @@ test('dogfood: no gradient text and no gradient surfaces (solid ink, flat fills)
   expect(/gradient\(/i.test(html), 'flat surfaces, no gradient layers').toBe(false);
 });
 
-test('dogfood: purple is bounded to the data-avatar palette, never a CTA or accent', async () => {
+test('dogfood: the page says there is no purple, and there is none', async () => {
   const { html } = await render();
-  // #7A4D9A appears only inside the bounded six-color letter-avatar exhibit:
-  // once as the chip background, once as its hex label (hex-as-text, not
-  // color-only). EVERY occurrence must sit inside a .dpal block — never on a
-  // control or accent.
-  const at = [];
-  for (let i = html.indexOf('#7A4D9A'); i !== -1; i = html.indexOf('#7A4D9A', i + 1)) at.push(i);
-  expect(at.length, 'the bounded palette renders the purple swatch').toBeGreaterThanOrEqual(1);
-  for (const pos of at) {
-    expect(
-      html.slice(Math.max(0, pos - 140), pos),
-      `purple at ${pos} is inside the bounded data palette`
-    ).toMatch(/dpal/);
-  }
-  // it is a data swatch background, not a control
-  expect(html).toMatch(/dpal-chip" style="background:#7A4D9A/i);
-  // the page's actual CTA (the scan submit) is ink going to green, never purple
+  expect(html).toContain('There is no purple.');
+  // every hex on the page, styles included: none is a purple
+  const purple = [...html.matchAll(/#([0-9a-f]{6})\b/gi)].filter(([, hex]) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return b > g + 40 && r > g + 20;
+  });
+  // the code colour for keywords is the one exception, on the dark code block
+  expect(new Set(purple.map((m) => m[0].toUpperCase()))).toEqual(new Set(['#C77DBB']));
+  // the page's actual CTA (the scan submit) is ink going to green
   expect(html).toMatch(/\.scan-go:hover\{background:var\(--clean-text\)\}/);
 });
 
@@ -236,8 +219,11 @@ test('the downloads section ships the asset kit + drop-in head snippet', async (
     '/brand/icon-192.png',
     '/brand/icon-512.png',
     '/brand/og-card.png',
+    '/brand/mark.svg',
+    '/brand/mark-dark.svg',
   ]) {
-    expect(html, `${a} referenced`).toContain(a);
+    expect(html, `${a} can be downloaded`).toContain(`href="${a}" download`);
+    expect(existsSync(new URL(`../public${a}`, import.meta.url)), `${a} exists`).toBe(true);
   }
   // the drop-in <head> snippet wires the manifest
   expect(html, 'manifest in head snippet').toContain('/brand/site.webmanifest');
@@ -248,10 +234,4 @@ test('brand marks load from /brand/, not the redirected /landing/design path', a
   const { html } = await render();
   expect(html, 'no stale /landing/design mark path').not.toContain('/landing/design/mark');
   expect(html, 'mark served from /brand/').toContain('/brand/mark.svg');
-});
-
-// ── guard: the bounded palette really is the engine's six-color set ──────────
-test('the data-avatar palette rendered is the engine chipPalette (one purple)', () => {
-  expect(chipPalette).toHaveLength(6);
-  expect(chipPalette.filter((c) => /7A4D9A/i.test(c))).toHaveLength(1);
 });

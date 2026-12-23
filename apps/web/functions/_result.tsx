@@ -417,6 +417,7 @@ export function Overview({
   sheet = 'pg',
   resultUrl = '',
   caption = true,
+  width = 588,
 }: {
   slim: any;
   findings: Finding[];
@@ -426,12 +427,14 @@ export function Overview({
   /** The page that lists the findings, when it isn't this one. */
   resultUrl?: string;
   caption?: boolean;
+  /** How wide it will be shown, in CSS pixels. Decides where the names fit. */
+  width?: number;
 }) {
   const page = slim.page;
   if (!page) return null;
   const view = overviewWindow(findings, page);
   const groups = groupMarks(findings, view);
-  const k = 588 / view[2];
+  const k = width / view[2];
   const toPx = (r: Rect, by: number): Rect => [
     (r[0] - view[0]) * by,
     (r[1] - view[1]) * by,
@@ -445,7 +448,7 @@ export function Overview({
       rect: toPx(g.rect, k),
       lines: g.items.map((f) => `${f.n}  ${f.name}`),
     })),
-    588,
+    width,
     view[3] * k,
     text(k)
   );

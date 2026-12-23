@@ -12,10 +12,12 @@
 // Output:
 //   apps/web/public/specimen/{before,after}-{desktop,phone}.webp
 //   apps/web/specimen/specimen.json   (read by specimen/example.tsx)
+//   apps/web/public/og.png and brand/og-card.png   (drawn by specimen/card.tsx)
 //
 // It stops if the "after" page is not a clean zero, or if a scored habit on the
 // "before" page has no mark, so the example can't quietly drift from the engine.
 
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -166,7 +168,6 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
     await tab.close();
   }
 }
-await browser.close();
 
 // The part of the scan result a result page is made from, so the home page can show one
 // finding and the fix prompt exactly as a visitor will see them.
@@ -208,6 +209,19 @@ const spec = {
   scan,
 };
 writeFileSync(resolve(HERE, 'specimen.json'), JSON.stringify(spec, null, 2) + '\n');
+
+// The link preview shows the same example, so it is drawn last, from the new files. The
+// card is a component, which bun can run and node can't.
+const card = execFileSync('bun', [resolve(HERE, 'card.tsx')], { encoding: 'utf8' });
+const tab = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+await tab.setContent(card);
+await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+const preview = await tab.screenshot({ clip: { x: 0, y: 0, width: 1200, height: 630 } });
+for (const name of ['og.png', 'brand/og-card.png']) {
+  writeFileSync(resolve(OUT, '..', name), preview);
+}
+await browser.close();
+
 console.log(
   `before ${before.score} ${before.tier}, after ${after.score} ${after.tier}; ` +
     `${views.desktop.marks.length} desktop marks, ${views.phone.marks.length} phone marks`

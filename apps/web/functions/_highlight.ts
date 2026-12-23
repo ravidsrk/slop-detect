@@ -5,11 +5,12 @@
 // It knows only what those snippets need. It is not a parser, and nothing depends on it
 // getting every token right: a token it misses is simply shown in the plain colour.
 
-export type Lang = 'bash' | 'json' | 'yaml' | 'javascript';
+export type Lang = 'bash' | 'html' | 'json' | 'yaml' | 'javascript';
 
 // Named groups are the class names. The first alternative that matches wins.
 const TOKENS: Record<Lang, RegExp> = {
   bash: /(?<cmt>(?<=^|\s)#.*)|(?<str>'[^']*'|"[^"]*")|(?<cmd>(?<=^\s*|\| )(?:npx|npm|curl|jq)\b)|(?<key>(?<=\s)--?[a-z][\w-]*)/gm,
+  html: /(?<cmt><!--.*?-->)|(?<str>"[^"\n]*")/g,
   json: /(?<key>"[^"\n]*"(?=\s*:))|(?<str>"[^"\n]*")/g,
   yaml: /(?<cmt>(?<=^|\s)#.*)|(?<key>(?<=^[ -]*)[\w-]+(?=:))|(?<str>'[^'\n]*'|"[^"\n]*")/gm,
   javascript:
