@@ -32,6 +32,7 @@ import { raw } from 'hono/html';
 import { categoryCleanFractions } from './_data.js';
 import {
   OVERVIEW_HEIGHT,
+  PICTURE_PARTS,
   TAG,
   TAG_SMALL,
   bracketPath,
@@ -212,11 +213,17 @@ export function buildResultView(slim: any) {
 export const hasFixes = (slim: any, view: any): boolean =>
   view.fixes.some((f: any) => f.weight > 0) || (slim.system?.drift || []).length > 0;
 
+// An element's name as it stands in the page's own code: ".w-[10px]", not ".w-\[10px\]".
+const inCode = (selector: unknown): string =>
+  String(selector ?? '').replace(/\\(?:([0-9a-f]{1,6}) ?|(.))/gi, (_, hex, char) =>
+    hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : char
+  );
+
 // Three places at most, and "article.card (3 times)" instead of the same name three times.
 function namePlaces(where: Spot[] | undefined, quote = ''): string[] {
   const times = new Map<string, number>();
   for (const w of where || []) {
-    const name = sanitizeUntrustedScalar(w?.s, 120);
+    const name = sanitizeUntrustedScalar(inCode(w?.s), 120);
     if (name) times.set(name, (times.get(name) || 0) + 1);
   }
   return [...times]
@@ -676,6 +683,8 @@ export const RESULT_CSS = `
   .f-sum b{font-weight:600}
 
   .mat{background:var(--field);color:var(--f-text-2);padding:18px 18px 12px;border-radius:6px}
+  .mat-none{align-self:start;padding:26px 28px 28px}
+  .mat .f-places{color:var(--d-text)}
   .crop-bar{display:flex;align-items:center;gap:14px;min-height:44px;margin-top:6px;font-size:14px}
   .crop-sel{flex:1;min-width:0;font-family:var(--mono);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .crop-more{flex:none}
@@ -777,7 +786,7 @@ export const PICTURE_SCRIPT = `function drawPicture(id,sheet){
     var pic=null,drawn=0;
     try{pic=JSON.parse(sessionStorage.getItem('slop:pic:'+id)||'null');}catch(_){}
     if(!pic||!sheet||!Array.isArray(pic.parts))return 0;
-    pic.parts.slice(0,12).forEach(function(p){
+    pic.parts.slice(0,${PICTURE_PARTS}).forEach(function(p){
       if(!p||!/^data:image\\/(jpeg|webp|png);base64,[A-Za-z0-9+\\/=]+$/.test(p.src)||!(p.w>0)||!(p.h>0))return;
       var im=document.createElementNS('http://www.w3.org/2000/svg','image');
       im.setAttribute('href',p.src);
@@ -1223,18 +1232,40 @@ export function BreakdownUnavailable({ slim }: { slim: any }) {
   );
 }
 
+// The elements of a finding by name, for when there is no picture to point at them.
+function Places({ where }: { where: Spot[] }) {
+  return (
+    <ul class="f-places">
+      {namePlaces(where).map((place) => (
+        <li>{place}</li>
+      ))}
+    </ul>
+  );
+}
+
 // Close-ups of one finding, on the green table.
 function Crops({ f, page, sheet = 'pg' }: { f: Finding; page: any; sheet?: string }) {
   if (!page) return null;
   const views = cropViews(f.where, page);
   const whole = !views.length;
+  if (whole && f.where.length) {
+    return (
+      <div class="mat mat-none">
+        <p>
+          This was hidden when we scanned the page, maybe in a closed menu or an animation. Look
+          for:
+        </p>
+        <Places where={f.where} />
+      </div>
+    );
+  }
   if (whole) {
     // Nothing to point at: the habit belongs to the page as a whole, so show its top.
     views.push({ v: cropAround([0, 0, page.width, page.width / 2], page), marks: [], s: '', n: 0 });
   }
   const [first] = views;
   const total = views.reduce((n, v) => n + v.n, 0);
-  const label = (v: CropView) => v.s + (v.n > 1 ? ` and ${v.n - 1} more` : '');
+  const label = (v: CropView) => inCode(v.s) + (v.n > 1 ? ` and ${v.n - 1} more` : '');
   const data = views.map((v) => ({
     v: box(v.v),
     d: v.marks.map((r) => bracketPath(r, v.v[2] * 0.045)).join(''),
@@ -1321,13 +1352,7 @@ export function FindingItem({
             {f.label && f.label !== f.name ? `, "${f.label}"` : ''}
           </p>
         ) : null}
-        {!page && !withheld && f.where.length ? (
-          <ul class="f-places">
-            {namePlaces(f.where).map((place) => (
-              <li>{place}</li>
-            ))}
-          </ul>
-        ) : null}
+        {!page && !withheld && f.where.length ? <Places where={f.where} /> : null}
       </div>
       {page ? <Crops f={f} page={page} sheet={sheet} /> : null}
     </As>

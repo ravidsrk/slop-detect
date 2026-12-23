@@ -1014,7 +1014,7 @@
                 },
                 "rect": {
                   "type": "object",
-                  "description": "Position in page pixels at 1280 wide.",
+                  "description": "Position in page pixels at 1280 wide. A scan with `picture: true` leaves it out when nothing of the element could be seen, for example in a closed menu.",
                   "properties": {
                     "x": {
                       "type": "number"

@@ -28,6 +28,7 @@ const mock = vi.hoisted(() => ({
   gotoNullish: false, // if set, page.goto rejects with undefined (binding-level failure)
   outline: null, // what the page map script returns; every other script gets pageData
   evalError: null, // if set, page.evaluate throws (page crashed)
+  frozen: null, // if set, page.evaluate never answers; closing the browser rejects it
   screenshotError: null, // if set, page.screenshot throws (handled, non-fatal)
   idleSessionId: null, // when set, acquireBrowser should connect instead of launch
   pageCloseCount: 0, // page.close() calls — tabs must not leak into reused sessions
@@ -48,6 +49,7 @@ function makeMockBrowser() {
       waitForNetworkIdle: async () => {},
       evaluate: async (script) => {
         if (mock.evalError) throw mock.evalError;
+        if (mock.frozen) return new Promise((_, reject) => (mock.frozen.end = reject));
         if (mock.outline && String(script).startsWith('(async function (spots')) {
           return mock.outline;
         }
@@ -62,7 +64,9 @@ function makeMockBrowser() {
       },
     }),
     disconnect: async () => {},
-    close: async () => {},
+    close: async () => {
+      mock.frozen?.end?.(new Error('Protocol error (Runtime.callFunctionOn): Target closed'));
+    },
   };
 }
 
@@ -167,6 +171,7 @@ beforeEach(() => {
   mock.gotoNullish = false;
   mock.outline = null;
   mock.evalError = null;
+  mock.frozen = null;
   mock.screenshotError = null;
   mock.idleSessionId = null;
   mock.pageCloseCount = 0;
@@ -805,6 +810,27 @@ test('a failure is explained in words, not with what the browser said', async ()
   expect(res.status).toBe(502);
   expect(r).toMatchObject({ error: cases.address_not_found, code: 'address_not_found' });
   expect(r.message).toContain("couldn't find a site");
+});
+
+test('a page that freezes the browser: an answer after a minute, not never', async () => {
+  vi.useFakeTimers();
+  try {
+    mock.frozen = {};
+    let res;
+    const env = { BROWSER: {} };
+    const scan = onRequestPost({ request: postReq({ url: 'https://acme.example.com' }), env });
+    void scan.then((r) => (res = r));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(res, 'slow pages get their minute').toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(res?.status).toBe(502);
+    expect(await res.json()).toMatchObject({
+      code: 'page_timeout',
+      message: 'The page took too long to load.',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('502 when puppeteer.launch fails', async () => {

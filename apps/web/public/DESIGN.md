@@ -114,8 +114,9 @@ Two devices carry it. Use them before you invent a third.
    found and the plain name of the habit on a red tag. A tag stands next to its mark, is never cut
    off, and covers neither another tag nor the headline of the page; a mark can go without a name
    for that. When the picture is small the names get smaller, and on a phone the number of the
-   finding stands in for the name. When there is nothing to mark, the same four corners stand
-   empty, in white, or in green if that is good news.
+   finding stands in for the name. Red corners never stand around nothing: what was hidden during
+   the scan is named in words. When there is nothing to mark, the same four corners stand empty,
+   in white, or in green if that is good news.
 2. **The scale.** One bar from 0 to 100 with a pin at the score. It is drawn the same way for a
    result, a histogram, a comparison and a share card, so a visitor learns it once.
 
