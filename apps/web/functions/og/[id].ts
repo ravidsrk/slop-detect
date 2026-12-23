@@ -77,6 +77,8 @@ export async function onRequestGet({ params, env, request }) {
     }
     await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
     await page.setContent(cardHtml(slim), { waitUntil: 'domcontentloaded', timeout: 8000 });
+    // The typefaces are inside the document, so this waits for decoding, not for a network.
+    await page.evaluate('document.fonts.ready.then(() => true)');
     const buf = await page.screenshot({
       type: 'png',
       clip: { x: 0, y: 0, width: 1200, height: 630 },

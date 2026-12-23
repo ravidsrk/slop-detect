@@ -1,12 +1,14 @@
-// Build task 13: the dynamic OG share card (cardHtml) is re-themed to the new
-// light editorial-instrument system and dogfoods its own detector. These tests
-// render cardHtml() to a string and pin the new tokens, the tier text color, the
-// italic-Newsreader verdict, and — closing the floor's open decision on the share
-// surface — assert the radial/linear gradient background is gone for good.
+// The share cards: the picture people see when somebody posts a link. cardHtml() draws the
+// one for a result, siteCard() the one for the site itself. Both are photographed without a
+// network, so everything they need has to be inside them.
 
+import { readFileSync } from 'node:fs';
 import { test, expect } from 'vitest';
 import { cardHtml } from '../functions/_card.tsx';
-import { tierText, tierFill } from '../functions/_theme.ts';
+import { slimResult } from '../functions/_data.ts';
+import { siteCard } from '../specimen/card.tsx';
+
+const spec = JSON.parse(readFileSync(new URL('../specimen/specimen.json', import.meta.url)));
 
 const slim = (over = {}) => ({
   id: 'abc123',
@@ -14,106 +16,141 @@ const slim = (over = {}) => ({
   score: 33,
   tier: 'Heavy',
   grade: 'D+',
-  verdict: 'Reads like a generated template: default fonts, gradient blobs, centered hero.',
+  verdict: 'Dense concentration of default-template patterns.',
   patternsFlagged: 12,
   patternsTotal: 27,
   definitionsVersion: '2026.09',
   triggered: [
-    { short: 'AI-default font stack', label: 'AI-default font stack (Inter / Geist)' },
-    { short: 'Aurora / mesh gradient', label: 'Aurora / mesh gradient blobs' },
-    { short: 'Centered hero', label: 'Centered hero in generic sans' },
-    { short: 'Glassmorphism', label: 'Glassmorphism cards' },
+    { id: 'centered_hero', label: 'Centered hero', weight: 2, points: 2 },
+    { id: 'slop_fonts', label: 'AI-default font stack', weight: 8, points: 8 },
+    { id: 'glassmorphism', label: 'Glassmorphism cards', weight: 4, points: 4 },
   ],
   ...over,
 });
-
-// ── the card is the new system, not the old dark gradient card ───────────────
-test('the card uses the new editorial faces (Newsreader serif + JetBrains Mono) without blocking external font requests', () => {
-  const html = cardHtml(slim());
-  expect(html, 'serif display face').toMatch(/Newsreader/);
-  expect(html, 'mono data face').toMatch(/JetBrains Mono/);
-  // No external Google Fonts <link> so OG PNG rendering cannot stall on external fetches (#381).
-  expect(html).not.toMatch(/fonts\.googleapis\.com/);
+// A result as it is stored today, with the outline of the page.
+const drawn = (over = {}) => ({
+  ...slimResult(spec.scan, 'example'),
+  domain: 'loafbook.example',
+  page: spec.outlines.before,
+  ...over,
 });
+// The part of the document a person sees.
+const body = (html) => html.slice(html.indexOf('<body'));
 
-test('NO gradient on the share surface (radial or linear) — flat paper only', () => {
-  const html = cardHtml(slim());
-  expect(html, 'radial-gradient is gone').not.toMatch(/radial-gradient/i);
-  expect(html, 'linear-gradient is gone').not.toMatch(/linear-gradient/i);
-  // the body is the cool-paper surface, not the old near-black register
-  expect(html).toMatch(/background:#F4F5F2/);
-  expect(html).not.toMatch(/#0a0a0b/i);
-});
-
-// ── color encodes the score: the numeral + grade carry the tier text hue ─────
-test('the score numeral and grade render in the tier text color', () => {
-  const html = cardHtml(slim({ tier: 'Heavy' }));
-  const fg = tierText('Heavy'); // #B23A2A
-  expect(html).toContain(`color:${fg}`);
-  // the core hue is used for the verdict dots (fill), not the type
-  expect(html).toContain(`background:${tierFill('Heavy')}`);
-});
-
-test('each tier maps the numeral to its own AA text hue', () => {
-  for (const [tier, hex] of [
-    ['Clean', '#15824A'],
-    ['Mild', '#9A6B12'],
-    ['Heavy', '#B23A2A'],
-  ]) {
-    const html = cardHtml(slim({ tier }));
-    expect(html, `${tier} numeral hue`).toContain(`color:${hex}`);
-    expect(html, `${tier} pill label`).toMatch(new RegExp(tier.toUpperCase()));
+test('the card brings its own typefaces and asks the network for nothing (#381)', () => {
+  for (const html of [cardHtml(slim()), cardHtml(drawn()), siteCard()]) {
+    for (const face of ['Newsreader', 'Libre Franklin', 'JetBrains Mono']) {
+      expect(html).toMatch(
+        new RegExp(`@font-face\\{font-family:'${face}'[^}]*url\\(data:font/woff2;base64,`)
+      );
+    }
+    expect(html).not.toMatch(/fonts\.googleapis\.com|<link|<script/);
+    expect(html).not.toMatch(/(?:src|href)="(?:https?:|\/)/);
+    expect(html).not.toMatch(/url\((?!data:)/);
   }
 });
 
-// ── the verdict is Newsreader italic voice ───────────────────────────────────
-test('the verdict line is set in italic Newsreader', () => {
+test('the card is flat paper: no gradients, no default fonts, no purple', () => {
   const html = cardHtml(slim());
-  expect(html).toMatch(/\.verdict\{[^}]*font-family:'Newsreader'[^}]*font-style:italic/);
-  expect(html).toMatch(/Reads like a generated template/);
+  expect(html).not.toMatch(/(?:radial|linear|conic)-gradient/i);
+  expect(html).not.toMatch(/background-clip:\s*text/i);
+  expect(html).toMatch(/background:#F4F5F2/);
+  expect(html).not.toMatch(/font-family:[^;}]*(?:Inter|Geist|Space\s*Grotesk)/i);
+  expect(html).not.toMatch(/7A4D9A/i);
 });
 
-// ── the dynamic reading still lands on the card ──────────────────────────────
-test('the card shows the live reading: domain, score, grade, tier, flagged count', () => {
-  const html = cardHtml(slim());
-  expect(html).toMatch(/bolt\.new/);
-  expect(html).toMatch(/>33</); // score numeral
-  expect(html).toMatch(/>D\+</); // grade
-  expect(html).toMatch(/HEAVY/); // tier pill
-  expect(html).toMatch(/12\/27 patterns flagged/);
-  expect(html).toMatch(/defs 2026\.09/);
-  expect(html).toMatch(/slop-detect\.com/);
-  // the top tells, joined for the footer
-  expect(html).toMatch(/AI-default font stack/);
+test('the card is a 1200x630 document', () => {
+  for (const html of [cardHtml(slim()), siteCard()]) {
+    expect(html.startsWith('<!doctype html>')).toBe(true);
+    expect(html).toMatch(/width:1200px;height:630px/);
+  }
 });
 
-test('the only version token on the card is the defs provenance label (T-12)', () => {
+test('the reading is on the card: domain, score, tier, grade and count', () => {
+  const html = body(cardHtml(slim()));
+  expect(html).toMatch(/>bolt\.new</);
+  expect(html).toMatch(/>33<small>\/100</);
+  expect(html).toContain('Heavy, grade D+');
+  expect(html).toContain('12 of 27 habits found');
+  expect(html).toContain('slop-detect.com, rules 2026.09');
+});
+
+test('the tier is a word and a place on the scale, not only a color', () => {
+  for (const [score, tier] of [
+    [4, 'Clean'],
+    [16, 'Mild'],
+    [61, 'Heavy'],
+  ]) {
+    const html = body(cardHtml(slim({ score, tier })));
+    expect(html).toContain(`${tier}, grade`);
+    expect(html).toContain(`scale-${tier.toLowerCase()}`);
+    expect(html).toContain(`--at:${score}`);
+  }
+});
+
+test('the only version token on the card names the rules it was scored with (T-12)', () => {
   const html = cardHtml(slim());
   expect(html.match(/20\d{2}\.\d{2}/g)).toEqual(['2026.09']);
   expect(html).not.toMatch(/\d+\.\d+\.\d+/);
 });
 
-test('it stays a 1200×630 document with a doctype', () => {
-  const html = cardHtml(slim());
-  expect(html.startsWith('<!doctype html>')).toBe(true);
-  expect(html).toMatch(/width:1200px;height:630px/);
+test('with an outline, the card shows the page and names what is marked on it', () => {
+  const html = body(cardHtml(drawn()));
+  expect(html).toContain('<g id="pg">');
+  expect(html).toContain('class="mk-line"');
+  expect(html).toContain('Gradient text');
+  expect(html).not.toContain('class="c-list"');
 });
 
-// ── dogfood: the card itself must pass the detector ──────────────────────────
-test('no slop tells in the card markup (no AI fonts, no purple CTA, flat borders)', () => {
-  const html = cardHtml(slim());
-  expect(html, 'no AI-default faces').not.toMatch(/Inter|Geist|Space\s*Grotesk/i);
-  expect(html, 'no gradient text').not.toMatch(/background-clip:\s*text/i);
-  expect(html, 'no purple anywhere').not.toMatch(/7A4D9A/i);
-  // flat, 1px-bordered chip — not a heavy/elevated card
-  expect(html).toMatch(/border:1px solid #DBDDD6/);
-  // the signature ledger rule carries the footer hierarchy
-  expect(html).toMatch(/border-top:1\.5px solid #181815/);
+test('without an outline, it lists what cost the most points, heaviest first', () => {
+  const html = body(cardHtml(slim()));
+  const rows = [...html.matchAll(/<tr><th>([^<]+)<\/th><td>(\d+)<\/td><\/tr>/g)];
+  expect(rows.map((r) => Number(r[2]))).toEqual([8, 4, 2]);
+  expect(html).not.toContain('class="mk-line"');
 });
 
-// ── graceful when optional fields are missing (KV slim may omit them) ────────
-test('renders without a verdict or tells without throwing', () => {
-  const html = cardHtml(slim({ verdict: null, triggered: [], definitionsVersion: null }));
-  expect(html).toMatch(/bolt\.new/);
-  expect(html).not.toMatch(/class="verdict"/);
+test('a page with nothing to mark gets a sentence of its own', () => {
+  const clean = { score: 0, tier: 'Clean', grade: 'A+', triggered: [], patternsFlagged: 0 };
+  for (const card of [slim(clean), drawn(clean)]) {
+    const html = body(cardHtml(card));
+    expect(html).toContain('This page doesn’t look like everyone else’s.');
+    expect(html).not.toContain('class="mk-line"');
+  }
+  // A record that only says how many were flagged can't claim that nothing was.
+  const lost = body(cardHtml(slim({ triggered: [] })));
+  expect(lost).not.toContain('doesn’t look like everyone else’s');
+  expect(lost).toContain('Scan it again');
+});
+
+test('a long address gets smaller letters, down to a size that still reads', () => {
+  const size = (domain) =>
+    Number(/class="c-domain" style="font-size:(\d+)px"/.exec(cardHtml(slim({ domain })))[1]);
+  expect(size('cal.com')).toBe(44);
+  expect(size('a-longer-name.example.com')).toBeLessThan(30);
+  expect(size('a-rather-long-subdomain.of-some-company.example.com')).toBe(24);
+});
+
+test('missing fields leave no gaps, and text is escaped', () => {
+  const html = body(
+    cardHtml(slim({ verdict: null, triggered: undefined, definitionsVersion: null }))
+  );
+  expect(html).toContain('bolt.new');
+  expect(html).not.toMatch(/undefined|null|NaN/);
+  expect(cardHtml(slim({ domain: '<b>x</b>.com' }))).not.toContain('<b>x</b>');
+});
+
+test('the site card repeats the headline of the home page over the marked example', () => {
+  const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const headline = /<h1[^>]*>([^<]+)<\/h1>/.exec(home)[1];
+  const html = body(siteCard());
+  expect(html).toContain(headline);
+  expect(html).toContain('class="mk-line"');
+  expect(html).toContain('data:image/webp;base64,');
+});
+
+test('the committed previews are 1200x630 and the same picture', () => {
+  const read = (name) => readFileSync(new URL(`../public/${name}`, import.meta.url));
+  const og = read('og.png');
+  expect([og.readUInt32BE(16), og.readUInt32BE(20)]).toEqual([1200, 630]);
+  expect(read('brand/og-card.png').equals(og)).toBe(true);
 });
