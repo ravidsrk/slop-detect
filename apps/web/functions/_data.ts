@@ -7,8 +7,7 @@
 //
 // Framework-agnostic: this is the layer the route handlers (and a future Hono
 // app) call into, so it imports only the leaf utils, never anything presentational.
-import { PATTERNS } from '@slop-detect/core';
-import { fixPath, foundText, slimFindings } from './_findings.js';
+import { PATTERNS, fixPath, foundText, slimFindings } from '@slop-detect/core';
 import type { Outline } from './_pagemap.js';
 import { domainOf, newId, tierRank } from './_util.js';
 

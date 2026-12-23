@@ -1,7 +1,9 @@
 // Shared scan-result assembly — pattern rows + error surfacing (DM-1).
 // Pure: no browser, no fetch. Both runners call this after page.evaluate.
 
+import { foundText } from './findings.js';
 import { PATTERNS } from './patterns.js';
+import { plainName } from './plain-words.js';
 
 export interface PatternSignal {
   triggered?: boolean;
@@ -60,8 +62,10 @@ export function assemblePatternResults(
           ? 'review'
           : 'fail'
         : 'pass';
+    const found = triggered ? foundText({ id: p.id, evidence: sig }) : null;
     return {
       id: p.id,
+      name: plainName(p),
       label: p.label,
       short: p.short,
       category: p.category,
@@ -76,6 +80,7 @@ export function assemblePatternResults(
       fpRate: p.fpRate ?? null,
       fpRatePre2022: p.fpRatePre2022 ?? null,
       triggered,
+      ...(found ? { found } : {}),
       ...(Array.isArray(sig.locations)
         ? { locations: (sig.locations as PatternLocation[]).slice(0, 5) }
         : triggered

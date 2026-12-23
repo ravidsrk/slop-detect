@@ -11,10 +11,9 @@
 // from what a scan really does.
 
 import { readFileSync } from 'node:fs';
-import { MCP_TOOL_NAMES, PATTERNS } from '@slop-detect/core';
+import { MCP_TOOL_NAMES, PATTERNS, plainName } from '@slop-detect/core';
 import { raw } from 'hono/html';
 import { CHECKS as EVERY_CHECK, RULE_SETS } from '../functions/_docs.js';
-import { plainName } from '../functions/_findings.js';
 import { RESULT_CSS } from '../functions/_result.js';
 import { CodeBlock, MonitorCard, Page, ScanInput, ScoreHistogram } from '../functions/_ui.js';
 import {

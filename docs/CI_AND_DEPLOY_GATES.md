@@ -101,7 +101,7 @@ Compare the PR preview against production so existing pages never get worse:
 | `fail-on-regression` | `'false'` | Fail if the score regresses relative to `baseline-url`. |
 | `sarif` | `''` | Path to write SARIF 2.1.0 output (`slop.sarif`). |
 | `upload-sarif` | `'false'` | Automatically upload SARIF to GitHub Code Scanning (`codeql-action/upload-sarif`). |
-| `comment` | `'true'` | Upsert a sticky PR comment with the full scorecard. |
+| `comment` | `'true'` | Post one comment on the pull request and update it after each push: pass or fail, what adds points and where, and the other checks. |
 
 ---
 

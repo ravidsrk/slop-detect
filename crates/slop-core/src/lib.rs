@@ -121,6 +121,8 @@ pub struct BlockedResult {
     pub hint: &'static str,
 }
 
+const LET_US_IN: &str = "If it is your site, let our browser through (see slop-detect.com/bot) or scan a preview without that check.";
+
 /// Anti-bot challenge / dead-page detector (mirrors `packages/core/src/page-script.ts`).
 pub fn detect_blocked(raw: &serde_json::Value) -> Option<BlockedResult> {
     let title = raw
@@ -162,9 +164,9 @@ pub fn detect_blocked(raw: &serde_json::Value) -> Option<BlockedResult> {
     if CF_MARKERS.iter().any(|m| title.contains(m)) {
         return Some(BlockedResult {
             code: "cloudflare_challenge",
-            reason: "Site is behind a Cloudflare bot challenge — cannot score automatically."
+            reason: "The site answered with a Cloudflare bot challenge instead of the page."
                 .to_string(),
-            hint: "Try a different URL, or scan locally with a real browser session.",
+            hint: LET_US_IN,
         });
     }
 
@@ -177,10 +179,10 @@ pub fn detect_blocked(raw: &serde_json::Value) -> Option<BlockedResult> {
         return Some(BlockedResult {
             code: "access_blocked",
             reason: format!(
-                "Site refused the scan (title: \"{}\")",
+                "The site refused to show the page. It answered \"{}\".",
                 sanitize_scalar(title, 80)
             ),
-            hint: "The target is blocking automated requests.",
+            hint: LET_US_IN,
         });
     }
 
@@ -189,16 +191,16 @@ pub fn detect_blocked(raw: &serde_json::Value) -> Option<BlockedResult> {
     let thin_signals = patterns_with_evidence < 4;
     if no_content || thin_dom || thin_signals {
         let reason = if no_content {
-            "Target page rendered no scannable content (no title, no H1, or empty DOM)."
+            "The page came back empty (no title, no H1, nothing to see)."
         } else if thin_dom {
-            "Target page rendered too little content to judge reliably (sparse DOM despite a title/H1)."
+            "There is too little content on that page to judge."
         } else {
-            "Target page rendered content the detector could not characterize (too few pattern signals to judge reliably)."
+            "The page loaded, but our rules could not characterize it. Too few of them found something to measure."
         };
         return Some(BlockedResult {
             code: "empty_page",
             reason: reason.to_string(),
-            hint: "The site likely requires sign-in, uses heavy client-side hydration, or blocks headless browsers.",
+            hint: "It may need a sign-in, or draw its content with scripts that did not run. Try a public page, such as the home page.",
         });
     }
 

@@ -30,6 +30,7 @@ import {
   DEFINITIONS_VERSION,
   SCANNER_USER_AGENT,
   stampScanResult,
+  whereFound,
 } from '@slop-detect/core';
 import {
   newId,
@@ -45,7 +46,6 @@ import {
   bumpOpsStats,
   bumpFlowStats,
 } from '../_shared.js';
-import { whereFound } from '../_findings.js';
 import { OVERVIEW_HEIGHT, cropViews, mapPage, takePagePicture } from '../_pagemap.js';
 import { unsavedResult } from '../_result.js';
 import { report } from '../_report.js';

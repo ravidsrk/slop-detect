@@ -19,10 +19,14 @@ import {
   SLOP_DETECT_VERSION,
   SYSTEM_CHECKS,
   applyPreset,
+  discountText,
+  heaviestFirst,
+  plainFix,
+  plainName,
+  plainWhy,
 } from '@slop-detect/core';
 import specimen from '../specimen/specimen.json' with { type: 'json' };
 import { slimResult } from './_data.js';
-import { discountText, heaviestFirst, plainFix, plainName, plainWhy } from './_findings.js';
 import type { Lang } from './_highlight.js';
 
 export const GITHUB = 'https://github.com/ravidsrk/slop-detect';

@@ -1,7 +1,7 @@
 // The Markdown version of /docs (public/docs.md), for coding agents and readers without a
 // browser. Same sentences, tables and snippets as docs.tsx: both read functions/_docs.ts.
 
-import { MCP_TOOL_NAMES } from '@slop-detect/core';
+import { MCP_TOOL_NAMES, aeoName } from '@slop-detect/core';
 import {
   ACTION_INPUTS,
   AEO_GROUPS,
@@ -24,7 +24,6 @@ import {
   VERSION_LINE,
   WATCH_ENDPOINTS,
 } from '../functions/_docs.js';
-import { aeoName } from '../functions/_findings.js';
 
 type Cell = string | number;
 const cell = (v: Cell) => String(v).replace(/\|/g, '\\|');

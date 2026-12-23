@@ -14,9 +14,8 @@
 //
 // This page must itself score Clean on the detector it reports.
 
-import { DEFINITIONS_VERSION, PATTERNS } from '@slop-detect/core';
+import { DEFINITIONS_VERSION, PATTERNS, plainName } from '@slop-detect/core';
 import { getListing, getStats, getWatch, isEmailVerifiedListing } from './_data.js';
-import { plainName } from './_findings.js';
 import { longDate } from './_result.js';
 import { tierFor } from './_theme.js';
 import { LeaderboardRow, Page, Scale, ScanInput, ScoreHistogram } from './_ui.js';
