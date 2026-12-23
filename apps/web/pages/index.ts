@@ -1,5 +1,7 @@
 // Every file that is built ahead of time, with its path under public/.
 
+import { compareMarkdown } from './compare.md.js';
+import { renderCompare } from './compare.js';
 import { homeMarkdown } from './home.md.js';
 import { SITE, renderHome } from './home.js';
 
@@ -29,5 +31,7 @@ export function staticPages(): { path: string; text: string }[] {
   return [
     { path: 'index.html', text: page(renderHome()) },
     { path: 'index.md', text: homeMarkdown(SITE) },
+    { path: 'compare/index.html', text: page(renderCompare(SITE)) },
+    { path: 'compare/index.md', text: compareMarkdown(SITE) },
   ];
 }

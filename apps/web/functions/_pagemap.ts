@@ -462,12 +462,14 @@ export function cropViews(
 export type Tag = { left?: number; right?: number; top?: number; bottom?: number };
 
 // Where to put the name of each mark on a figure `W` x `H` CSS pixels large, so names
-// stay inside it and off each other. `marks` are in the same pixels, most important
-// first; a mark whose name fits nowhere keeps its brackets and gets null.
+// stay inside it and off each other, and off the page's own text where there is room.
+// `marks` and `text` are in the same pixels, marks with the most important first; a mark
+// whose name fits nowhere keeps its brackets and gets null.
 export function placeTags(
   marks: { rect: Rect; lines: string[] }[],
   W: number,
-  H: number
+  H: number,
+  text: Rect[] = []
 ): (Tag | null)[] {
   const taken: Rect[] = [];
   const hit = (a: Rect, b: Rect, gap: number) =>
@@ -483,10 +485,14 @@ export function placeTags(
     const tw = Math.max(...lines.map((l) => l.length)) * 7.1 + 16;
     const th = lines.length * 19 + 5;
     const end = x + w - tw;
+    const beside = h < th ? y + (h - th) / 2 : y;
+    // Every place next to the frame, then the corners inside it, best first.
     const spots: [number, number, boolean, boolean][] = [
       // x, y, anchored to the right edge, anchored to the bottom edge
       [x, y - th - 4, false, true],
+      [x + w + 4, beside, false, false],
       [x, y + h + 4, false, false],
+      [x - tw - 4, beside, true, false],
       [end, y - th - 4, true, true],
       [end, y + h + 4, true, false],
       [x + 7, y + 7, false, false],
@@ -499,9 +505,11 @@ export function placeTags(
       const box: Rect = [sx, sy, tw, th];
       if (sx < 3 || sy < 3 || sx + tw > W - 3 || sy + th > H - 3) return;
       if (taken.some((t) => hit(t, box, 3))) return;
-      // Prefer not to cover what the other marks point at.
+      // Prefer not to cover words, or what the other marks point at.
       const cost =
-        order * 60 + marks.reduce((n, m, j) => (j === i ? n : n + cover(box, m.rect) * 0.2), 0);
+        order * 60 +
+        marks.reduce((n, m, j) => (j === i ? n : n + cover(box, m.rect) * 0.2), 0) +
+        text.reduce((n, t) => n + cover(box, t) * 0.5, 0);
       if (!best || cost < best.cost) best = { box, right, bottom, cost };
     });
     if (!best) return null;

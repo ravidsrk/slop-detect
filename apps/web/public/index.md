@@ -147,7 +147,7 @@ drifts from its own DESIGN.md. Double opt-in: nothing is sent until you confirm.
 
 - [Documentation](https://slop-detect.com/docs.md)
 - [Leaderboard: how well-known sites are spread over the scale](https://slop-detect.com/leaderboard)
-- [Compare two sites](https://slop-detect.com/compare)
+- [Compare two pages](https://slop-detect.com/compare)
 - [Directory of sites whose owners opted in](https://slop-detect.com/directory)
 - [OpenAPI description](https://slop-detect.com/openapi.json)
 - [Source code](https://github.com/ravidsrk/slop-detect)

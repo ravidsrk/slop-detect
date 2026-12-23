@@ -29,6 +29,7 @@ const { scanUrl } = await import(pathToFileURL(resolve(ROOT, 'packages/cli/dist/
 const { DEFINITIONS_VERSION } = await import(
   pathToFileURL(resolve(ROOT, 'packages/core/dist/index.js')).href
 );
+const { mapPage } = await import(pathToFileURL(resolve(HERE, '../functions/_pagemap.ts')).href);
 const { chromium } = createRequire(resolve(ROOT, 'packages/cli/package.json'))('playwright');
 
 const page = (name) => pathToFileURL(resolve(HERE, `${name}.html`)).href;
@@ -87,6 +88,7 @@ if (total !== before.score) throw new Error(`marks add up to ${total}, score is 
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 const views = {};
+const outlines = {};
 for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
   for (const name of ['before', 'after']) {
     const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
@@ -108,6 +110,13 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
       [`data:image/png;base64,${png.toString('base64')}`]
     );
     writeFileSync(resolve(OUT, `${name}-${view}.webp`), Buffer.from(webp.split(',')[1], 'base64'));
+
+    // Where the words are, so the labels on /compare can keep off them.
+    if (view === 'desktop') {
+      const map = await mapPage((script) => tab.evaluate(script), null);
+      const blocks = map.blocks.filter((b) => 'ht'.includes(b[4]) && b[1] < height);
+      outlines[name] = { width, height, base: map.base, blocks };
+    }
 
     if (name === 'before') {
       const found = new Map(before.patterns.map((p) => [p.id, p.locations || []]));
@@ -182,8 +191,9 @@ const scan = {
       evidence,
       locations: (locations || []).slice(0, 5),
     })),
+  // With the zeros: a habit that overlaps another one is found but costs nothing.
   evidence: before.evidence
-    .filter((e) => e.scoreDelta)
+    .filter((e) => before.patterns.some((p) => p.triggered && p.id === e.id))
     .map(({ id, weight, scoreDelta }) => ({ id, weight, scoreDelta })),
   adjustments: before.adjustments || [],
 };
@@ -194,6 +204,7 @@ const spec = {
   before: { ...summary(before), habits: marked.size },
   after: summary(after),
   views,
+  outlines,
   scan,
 };
 writeFileSync(resolve(HERE, 'specimen.json'), JSON.stringify(spec, null, 2) + '\n');

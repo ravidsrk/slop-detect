@@ -6,6 +6,8 @@
 // `bun run pages:build`.
 
 import { readFileSync } from 'node:fs';
+import { sideOf } from '../functions/_compare.js';
+import type { Side } from '../functions/_compare.js';
 import { slimResult } from '../functions/_data.js';
 import { bracketPath } from '../functions/_pagemap.js';
 import type { Rect } from '../functions/_pagemap.js';
@@ -169,6 +171,30 @@ export function ExampleFinding({ rule }: { rule: string }) {
       </svg>
       <FindingItem as="div" f={f} page={{ width, height }} sheet="pg-example" />
     </>
+  );
+}
+
+// The same product before and after, as the two sides of a comparison.
+export const exampleSheets: [string, string] = ['pg-before', 'pg-after'];
+export function examplePair(): { a: Side; b: Side } {
+  const { before, after } = spec.outlines;
+  return {
+    a: sideOf({ ...exampleResult().slim, page: before }, 'Before'),
+    b: sideOf({ ...spec.after, triggered: [], page: after }, 'After'),
+  };
+}
+export function ExampleSheets() {
+  const { width, height } = spec.views.desktop;
+  return (
+    <svg class="sheet" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        {['before', 'after'].map((name, i) => (
+          <g id={exampleSheets[i]}>
+            <image href={`/specimen/${name}-desktop.webp`} width={width} height={height} />
+          </g>
+        ))}
+      </defs>
+    </svg>
   );
 }
 

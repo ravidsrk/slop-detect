@@ -1,580 +1,1415 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<!-- Built from apps/web/pages by `bun run pages:build`. Edit the source, not this file. --><html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Slop Detector vs other design-quality tools — methodology & positioning</title>
-<meta name="description" content="How Slop Detector compares to other landing-page design-quality and AI-detection tools: deterministic 0-100 scoring, real Chromium, no ML randomness, open source.">
-<link rel="canonical" href="https://slop-detect.com/compare">
-<link rel="alternate" type="text/markdown" href="/compare/index.md" title="Markdown version">
-<meta property="og:type" content="article">
-<meta property="og:title" content="Slop Detector vs other design-quality tools">
-<meta property="og:description" content="Deterministic AI-design-slop scoring vs ML-based alternatives. Methodology, differentiators, and when to use which.">
-<meta property="og:url" content="https://slop-detect.com/compare">
-<meta property="og:image" content="https://slop-detect.com/og.png">
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Compare two landing pages: which one looks more like a template?</title>
+<meta name="description" content="Paste two URLs. Slop Detector opens both in a real browser, marks the design habits each one repeats and puts them on one scale from 0 to 100. Free, no sign-up."/>
+<link rel="canonical" href="https://slop-detect.com/compare"/>
+<link rel="alternate" type="text/markdown" href="/compare/index.md" title="Markdown version"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="Slop Detector"/>
+<meta property="og:title" content="Compare two landing pages: which one looks more like a template?"/>
+<meta property="og:description" content="Paste two URLs. Slop Detector opens both in a real browser, marks the design habits each one repeats and puts them on one scale from 0 to 100. Free, no sign-up."/>
+<meta property="og:url" content="https://slop-detect.com/compare"/>
+<meta property="og:image" content="https://slop-detect.com/og.png"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Compare two landing pages: which one looks more like a template?",
+  "description": "Paste two URLs. Slop Detector opens both in a real browser, marks the design habits each one repeats and puts them on one scale from 0 to 100. Free, no sign-up.",
+  "about": {
+    "@id": "https://slop-detect.com/#app"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Ravindra Kumar",
+    "url": "https://github.com/ravidsrk"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Slop Detector",
+    "url": "https://slop-detect.com"
+  },
+  "mainEntityOfPage": "https://slop-detect.com/compare",
+  "inLanguage": "en"
+}</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async="" defer="" onerror="window.__noTurnstile=true"></script>
+<script>(function(){try{var n=JSON.parse(sessionStorage.getItem('slop:scan')||'null'),q=new URLSearchParams(location.search);if(n&&q.get('a')&&n.url===q.get('a')+' '+q.get('b')&&Date.now()-n.at<15000)document.documentElement.classList.add('is-scanning');}catch(_){}})();</script><link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
+
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Libre+Franklin:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Libre+Franklin:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root{
     color-scheme:light;
-    --bg:#F4F5F2; --bg-2:#EEF0EB; --panel:#FBFBF9; --ink-deep:#16170F;
-    --border:#DBDDD6; --border-2:#E4E6DF; --border-btn:#C9CBC3;
-    --text:#181815; --text-2:#3A3B33; --text-3:#46473F; --text-4:#565750; --text-6:#595A52;
-    --clean:#1FA85E; --clean-text:#0E6B3A;
-    --d-text:#F4F5F2; --d-text-3:#B6B7AC; --d-text-4:#9A9B8E;
+    /* surfaces + dark register */
+    --bg:#F4F5F2; --bg-2:#EEF0EB; --panel:#FBFBF9; --panel-2:#FBFBF9;
+    --ink-deep:#16170F; --ink-deeper:#0F0F0B;
+    /* the calibration-green field: the one large area of colour on the site */
+    --field:#0C3B22; --field-2:#124A2C; --f-text-2:#BAD6C4; --f-text-3:#A8C8B3;
+    /* borders + hairlines (light) */
+    --border:#DBDDD6; --border-2:#E4E6DF; --row:#E7E8E2; --row-inner:#EDEEE8;
+    --border-btn:#C9CBC3; --border-chip:#D7D9D2; --track:#E2E4DD; --neutral:#CDCFC8;
+    /* ink tints on light, high contrast first. text-4/5 darkened to clear WCAG
+       AA (4.5:1) on the paper AND the tinted code-panel backgrounds, where the
+       old values measured 3.5-3.7:1 — the slop detector's own low-contrast-text
+       axis flags that. text-6 stays as the single faint, decorative-only tone. */
+    --text:#181815; --text-2:#3A3B33; --text-3:#46473F; --text-4:#565750;
+    --text-5:#595A52; --text-6:#595A52;
+    /* verdict core hues (fills + dots) */
+    --clean:#1FA85E; --mild:#D89A2E; --heavy:#C9402E;
+    /* verdict text hues — calibrated to clear AA 5.5:1+ on paper and tinted callouts */
+    --clean-text:#0E6B3A; --mild-text:#78520A; --heavy-text:#A83223;
+    --system-text:#1F5E7D; --clean-dark:#3FBE7A;
+    /* ink tints on the dark register */
+    --d-text:#F4F5F2; --d-text-2:#C9CABF; --d-text-3:#B6B7AC; --d-text-4:#9A9B8E;
+    --d-border:#2A2B22; --d-border-2:#3A3B30;
+    /* families: serif display, grotesque body, mono data voice */
     --serif:'Newsreader',Georgia,'Times New Roman',serif;
     --sans:'Libre Franklin',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
-    --r-6:8px;
+    /* legacy aliases so pre-rebuild pages keep resolving until their restyle task */
+    --accent:#1FA85E; --accent-soft:rgba(31,168,94,0.10); --accent-ink:#0A2A18;
+    --muted:#595A52; --dim:#595A52;
+    --green:#1FA85E; --yellow:#D89A2E; --red:#C9402E;
+    /* spacing scale (GAP-FILL): named 4px-based steps quantizing the export's set */
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
+    --sp-7:28px; --sp-8:32px; --sp-10:40px; --sp-12:48px; --sp-14:56px;
+    --sp-16:64px; --sp-20:80px; --sp-24:96px;
+    /* one page width. --maxw includes the side padding, so nav, content and footer
+       share the same left edge on every page. */
+    --maxw:1200px; --pad-x:32px;
+    --section:clamp(64px,8vw,112px);
+    /* radii */
+    --r-1:2px; --r-2:3px; --r-3:4px; --r-4:5px; --r-5:6px; --r-6:8px; --r-7:10px;
+    --r-pill:999px; --r-round:50%;
+    /* type sizes — disciplined editorial scale (12px strict floor, <=62px hero ceiling) */
+    --fs-display-hero:clamp(38px,4.6vw,62px);
+    --fs-display-1:clamp(34px,4.2vw,54px);
+    --fs-display-2:clamp(32px,3.8vw,48px);
+    --fs-display-3:clamp(30px,3.5vw,44px);
+    --fs-h2-a:clamp(26px,3.1vw,38px);
+    --fs-h2-b:clamp(24px,2.8vw,34px);
+    --fs-h2-c:clamp(22px,2.4vw,30px);
+    --fs-h2:clamp(28px,3.1vw,40px);
+    --fs-h2-static:28px; --fs-h3:22px; --fs-serif-row:20px;
+    --fs-score:120px; --fs-quote-lg:clamp(19px,2.2vw,24px);
+    --fs-lead:18px; --fs-body:16px; --fs-body-sm:14px; --fs-body-xs:13px;
+    --fs-wordmark:15px; --fs-mono:13px; --fs-mono-label:12px; --fs-code:13px;
+    /* one subtle motion token (GAP-FILL) */
+    --t:140ms ease;
+    /* the only allowed shadow — the live badge */
+    --shadow-badge:0 1px 2px rgba(0,0,0,0.1);
   }
+
   *{margin:0;padding:0;box-sizing:border-box}
   html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-  body{background:var(--bg);color:var(--text-2);font-family:var(--sans);line-height:1.6}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+  main{flex:1;width:100%}
   h1,h2,h3,h4{text-wrap:balance}
   p,li,dd{text-wrap:pretty}
   a{color:inherit;text-decoration:none}
+  input,textarea{outline:none;font-family:inherit;caret-color:var(--clean)}
   ::selection{background:#1FA85E;color:#fff}
-  :focus-visible{outline:2px solid #1FA85E;outline-offset:2px;border-radius:2px}
+
+  /* ── the page column ────────────────────────────────────────────────────── */
+  .wrap{width:100%;max-width:var(--maxw);margin-left:auto;margin-right:auto;padding-left:var(--pad-x);padding-right:var(--pad-x)}
+
+  /* ── type scale ─────────────────────────────────────────────────────────── */
+  .h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;color:var(--text)}
+  .h3{font-family:var(--sans);font-weight:600;font-size:18px;line-height:1.35;color:var(--text)}
+  .link{color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+  .link:hover{color:var(--clean-text);text-decoration-thickness:2px}
+  .nowrap{white-space:nowrap}
+  .serif{font-family:var(--serif)}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .display-hero{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-hero);line-height:1.08;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
+  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
+  .display{font-family:var(--serif);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:var(--text);text-wrap:balance}
+  .score-numeral{font-family:var(--serif);font-weight:500;font-size:var(--fs-score);line-height:0.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
+  .voice{font-family:var(--serif);font-style:italic;line-height:1.4}
+  .mono-eyebrow{font-family:var(--sans);font-size:15px;font-weight:600;color:var(--clean-text)}
+  .mono-label{font-family:var(--sans);font-size:14px;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .lead{font-size:var(--fs-lead);line-height:1.65;color:var(--text-2);text-wrap:pretty}
+
+  /* ── section rule ───────────────────────────────────────────────────────── */
+  /* A 1.5px ink rule above a plain label, for long reference pages where a reader
+     scans for a section. Not for marketing pages: there it becomes an eyebrow. */
+  .section-ledger{border-top:1.5px solid #181815;padding-top:14px}
+  .section-ledger .mono-label,.ledger-label{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--text-4)}
+
+  /* ── focus, press, and disabled states (GAP-FILL: a11y) ─────────────────── */
+  /* Never ship a bare outline:none. A keyboard focus ring on every focusable. */
+  :focus-visible{outline:2px solid #1FA85E;outline-offset:2px}
+  button:active,a.btn:active{filter:brightness(0.92)}
+  button:disabled,button[disabled],input:disabled,input[disabled]{
+    opacity:0.5;cursor:not-allowed;filter:saturate(0.7);
+  }
+
+  /* ── motion (GAP-FILL) ──────────────────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:0.001ms !important;animation-iteration-count:1 !important;
+      transition-duration:0.001ms !important;scroll-behavior:auto !important;
+    }
+  }
+
+  /* ── responsive helpers (GAP-FILL: the export ships no @media) ───────────── */
+  /* Opt-in stacking classes the rebuilt screens apply to their grids. */
+  @media (max-width:900px){
+    .stack-900{grid-template-columns:1fr !important}
+    .axes-900{grid-template-columns:1fr 1fr !important}
+  }
+  @media (max-width:640px){
+    :root{--pad-x:20px}
+    .stack-640{grid-template-columns:1fr !important}
+    .bars-640{grid-template-columns:repeat(2,1fr) !important}
+    .pad-640{padding-left:20px !important;padding-right:20px !important}
+  }
+
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .skip{position:absolute;left:-9999px;top:0;z-index:60;background:var(--text);color:var(--d-text);padding:12px 18px}
+  .skip:focus{left:0}
+  .flash{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);z-index:80;background:var(--text);color:var(--d-text);font-size:15px;font-weight:600;padding:11px 18px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity var(--t),transform var(--t)}
+  .flash.show{opacity:1;transform:translate(-50%,0)}
 
-  /* nav — the shared sticky translucent-paper bar */
-  .nav{position:sticky;top:0;z-index:50;background:rgba(244,245,242,0.92);border-bottom:1px solid var(--border)}
-  .nav-inner{max-width:1080px;margin:0 auto;padding:13px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-  .logo{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+  /* logo lockup: lowercase, hyphenated, monospace, because it's a command you type */
+  .logo{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
   .logo-mark{display:inline-flex;line-height:0}
-  .logo-word{font-family:var(--mono);font-weight:700;font-size:15px;letter-spacing:-0.01em;color:var(--text)}
-  .nav-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-  .nav-link{font-family:var(--mono);font-size:13px;color:var(--text-3)}
-  .nav-link:hover{color:var(--text)}
-  .nav-link-active{color:var(--text)}
-  .nav-gh{font-family:var(--mono);font-size:13px;color:var(--text);border:1px solid var(--border-btn);padding:6px 12px;border-radius:2px}
+  .logo-word{font-family:var(--mono);font-weight:700;font-size:16px;letter-spacing:-0.01em;color:var(--text);white-space:nowrap}
+  .logo-word-dark{color:var(--d-text)}
+
+  /* navigation */
+  .nav{position:sticky;top:0;z-index:50;background:rgba(244,245,242,0.97);border-bottom:1px solid var(--border)}
+  .nav-inner{max-width:var(--maxw);margin:0 auto;padding:0 var(--pad-x);min-height:64px;display:flex;align-items:center;gap:20px}
+  .nav-links{display:flex;align-items:center;gap:2px;margin-left:auto}
+  .nav-link{font-size:15px;font-weight:500;color:var(--text-2);padding:8px 12px;border-radius:6px}
+  .nav-link:hover{color:var(--text);background:var(--bg-2)}
+  .nav-link-active{color:var(--text);text-decoration:underline;text-decoration-color:var(--clean);text-decoration-thickness:2px;text-underline-offset:7px}
+  .nav-gh{font-size:15px;font-weight:600;color:var(--text);border:1px solid var(--border-btn);padding:7px 14px;border-radius:6px;margin-left:10px}
   .nav-gh:hover{border-color:var(--text)}
+  .nav-menu{display:none;margin-left:auto}
+  .nav-menu summary{list-style:none;cursor:pointer;font-size:15px;font-weight:600;padding:10px 16px;border:1px solid var(--border-btn);border-radius:6px}
+  .nav-menu summary::-webkit-details-marker{display:none}
+  .nav-menu[open] summary{background:var(--text);border-color:var(--text);color:var(--d-text)}
+  .nav-sheet{position:absolute;left:0;right:0;top:100%;background:var(--panel);border-bottom:1px solid var(--border);padding:8px var(--pad-x) 20px}
+  .nav-sheet a{display:block;padding:14px 0;font-size:18px;font-weight:500;color:var(--text);border-bottom:1px solid var(--row)}
+  .nav-sheet a:last-child{border-bottom:0}
+  .nav-sheet a[aria-current]{color:var(--clean-text)}
 
-  /* content column */
-  main{max-width:780px;margin:0 auto;padding:56px 32px 72px}
-  .eyebrow{font-family:var(--mono);font-size:13px;color:var(--clean-text);margin-bottom:14px}
-  h1{font-family:var(--serif);font-weight:500;font-size:clamp(32px,4vw,48px);line-height:1.12;letter-spacing:-0.02em;color:var(--text);text-wrap:balance}
-  .lead{font-size:18px;line-height:1.65;color:var(--text-2);max-width:60ch;margin-top:16px}
+  /* footer */
+  .ft{margin-top:auto;background:var(--ink-deep);color:var(--d-text-3);padding:56px 0 48px;font-size:15px}
+  .ft-inner{max-width:var(--maxw);margin:0 auto;padding:0 var(--pad-x);display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:40px 32px}
+  .ft-fp{margin-top:18px;font-family:var(--serif);font-size:21px;line-height:1.3;color:var(--d-text)}
+  .ft-repro{margin-top:10px;font-family:var(--mono);font-size:13px;color:var(--d-text-4);overflow-wrap:anywhere}
+  .ft-meta{margin-top:22px;font-size:14px;color:var(--d-text-4)}
+  .ft-h{font-weight:600;color:var(--d-text);margin-bottom:6px}
+  .ft-links a{display:block;padding:5px 0;color:var(--d-text-3)}
+  .ft-links a:hover{color:var(--d-text);text-decoration:underline;text-underline-offset:3px}
 
-  /* section: the signature 1.5px ink ledger rule + a mono eyebrow over a serif H2 */
-  .sec{margin-top:46px}
-  .sec-h{border-top:1.5px solid #181815;padding-top:14px}
-  .sec-h .tag{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--clean-text);margin-right:10px;font-variant-numeric:tabular-nums}
-  .sec-h .lbl{font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  h2{font-family:var(--serif);font-weight:500;font-size:26px;line-height:1.2;letter-spacing:-0.01em;color:var(--text);margin-top:10px;text-wrap:balance}
-  p{margin-top:14px;max-width:66ch}
-  p strong{color:var(--text)}
-  p em{font-style:italic}
-  ul{margin-top:12px;padding-left:20px}
-  li{margin-top:8px;max-width:66ch}
-  li strong{color:var(--text)}
-  a.link{color:var(--clean-text);border-bottom:1px solid var(--border-2);padding-bottom:1px}
-  a.link:hover{border-color:var(--clean-text)}
-  code{font-family:var(--mono);font-size:0.85em;background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:1px 6px;color:var(--text-3)}
+  /* scan box: the primary action on the site */
+  .scan{display:flex;align-items:stretch;background:var(--panel);border:1.5px solid var(--text);border-radius:8px}
+  .scan:focus-within{outline:2px solid var(--clean);outline-offset:3px}
+  .scan-prefix{display:inline-flex;align-items:center;font-family:var(--mono);font-size:16px;color:var(--text-5);padding-left:16px}
+  .scan-input{flex:1;min-width:0;border:0;background:transparent;font-family:var(--mono);font-size:16px;color:var(--text);padding:15px 12px 15px 2px}
+  .scan-input::placeholder{color:var(--text-5);opacity:1}
+  .scan-input:focus-visible{outline:none}
+  .scan-go{border:0;cursor:pointer;background:var(--text);color:var(--d-text);font-family:var(--sans);font-size:16px;font-weight:600;padding:0 26px;white-space:nowrap;border-radius:0 6px 6px 0;transition:background-color var(--t)}
+  .scan-go:hover{background:var(--clean-text)}
+  .scan-rescan{border-width:1px;border-color:var(--border-btn);border-radius:6px}
+  .scan-rescan .scan-prefix{font-size:14px;padding-left:12px}
+  .scan-rescan .scan-input{font-size:14px;padding:9px 8px 9px 2px}
+  .scan-rescan .scan-go{font-size:14px;padding:0 16px;border-radius:0 5px 5px 0}
+  .scan-monitor{background:var(--ink-deeper);border-color:var(--d-border-2)}
+  .scan-monitor .scan-input{color:var(--d-text)}
+  .scan-monitor .scan-prefix{color:var(--d-text-4)}
+  .scan-monitor .scan-go{background:var(--clean);color:#0A2A18}
+  .scan-monitor .scan-go:hover{background:var(--clean-dark)}
+  .nav .scan-rescan{width:min(340px,34vw)}
 
-  /* reference table — header under the ink rule, rows divided #E4E6DF, our column inked green */
-  .tbl-wrap{overflow-x:auto;margin-top:18px}
-  table{width:100%;border-collapse:collapse;font-size:14px;min-width:580px}
-  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--border-2);vertical-align:top}
-  thead th{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text-4);border-bottom:1.5px solid #181815}
-  tbody td:first-child{font-family:var(--mono);font-size:13px;color:var(--text-3)}
-  .col-us{color:var(--clean-text);font-weight:500}
-  td em{font-style:italic;color:var(--text-3)}
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--sans);font-size:16px;font-weight:600;line-height:1.2;border:1px solid transparent;border-radius:6px;padding:13px 22px;cursor:pointer;text-align:center;transition:background-color var(--t),border-color var(--t)}
+  .btn-primary{background:var(--text);color:var(--d-text)}
+  .btn-primary:hover{background:var(--clean-text)}
+  .btn-outline{background:transparent;color:var(--text);border-color:var(--border-btn)}
+  .btn-outline:hover{border-color:var(--text)}
+  .btn-monitor{background:var(--clean);color:#0A2A18}
+  .btn-monitor:hover{background:var(--clean-dark)}
+  .btn-sm{font-size:14px;padding:9px 14px}
+  .btn-full{width:100%}
 
-  /* footer — the shared dark band with the two framing lines */
-  .ft{background:var(--ink-deep);color:var(--d-text-3);padding:44px 32px;margin-top:64px}
-  .ft-inner{max-width:1080px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
-  .ft-id{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .ft-word{font-family:var(--mono);font-weight:700;font-size:15px;letter-spacing:-0.01em;color:var(--d-text)}
-  .ft-meta{font-family:var(--mono);font-size:12px;color:var(--d-text-4)}
-  .ft-links{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:12px}
-  .ft-links a{color:var(--d-text-3)}
-  .ft-links a:hover{color:var(--d-text)}
-  .ft-note{max-width:1080px;margin:16px auto 0;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-  .ft-fp{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--d-text-3)}
-  .ft-repro{font-family:var(--mono);font-size:12px;color:var(--d-text-4)}
+  /* sample chip */
+  .chip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:14px;color:var(--text-2);border:1px solid var(--border-chip);border-radius:var(--r-pill);padding:5px 13px}
+  .chip:hover{border-color:var(--text)}
+  .chip-dot{width:7px;height:7px;border-radius:var(--r-round);flex:none}
 
-  /* interactive head-to-head domain arena */
-  .arena{margin-top:24px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:22px 24px;perspective:1200px}
-  .arena-controls{display:grid;grid-template-columns:1fr auto 1fr auto;gap:10px;align-items:center}
-  .arena-input{width:100%;background:var(--bg);border:1px solid var(--border-btn);border-radius:3px;padding:10px 12px;font-family:var(--mono);font-size:13.5px;color:var(--text)}
-  .arena-vs{font-family:var(--serif);font-style:italic;font-size:18px;color:var(--text-4);padding:0 4px}
-  .arena-btn{background:var(--text);color:var(--d-text);border:0;border-radius:3px;padding:10px 16px;font-family:var(--mono);font-size:13px;cursor:pointer;white-space:nowrap}
-  .arena-btn:hover{background:var(--clean-text)}
-  .arena-presets{margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  .arena-chip{font-family:var(--mono);font-size:12px;color:var(--text-2);background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:4px 11px;cursor:pointer}
-  .arena-chip:hover{border-color:var(--text)}
-  .arena-stage{margin-top:18px;display:grid;grid-template-columns:1fr 230px 1fr;gap:16px;align-items:center;border-top:1px solid var(--border-2);padding-top:18px}
-  .arena-card{background:var(--bg);border:1px solid var(--border-2);border-radius:6px;padding:16px 18px}
-  .arena-dom{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--text);word-break:break-all}
-  .arena-score-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;white-space:nowrap}
-  .arena-num{font-family:var(--serif);font-size:32px;font-weight:500;line-height:1;color:var(--text);font-variant-numeric:tabular-nums}
-  .arena-num small{font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  .arena-grade{font-family:var(--serif);font-size:28px;font-weight:500;line-height:1}
-  .arena-meta{font-family:var(--mono);font-size:12px;color:var(--text-4);margin-top:6px}
-  .arena-tells{margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--text-3);line-height:1.5}
-  .arena-link{display:inline-block;margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--clean-text)}
-  .arena-radar{display:flex;flex-direction:column;align-items:center}
-  .arena-radar svg{width:230px;height:175px;display:block;overflow:visible}
-  .arena-delta{margin-top:12px;padding-top:10px;border-top:1px solid var(--border-2);font-family:var(--mono);font-size:12px;color:var(--text-2);text-align:center;font-variant-numeric:tabular-nums}
+  /* stats strip */
+  .stats{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:18px var(--pad-x);display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:10px;font-size:15px;color:var(--text-3);font-variant-numeric:tabular-nums}
+  .stats-num{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+  .stats-mid{color:var(--text-4)}
 
-  @media(max-width:740px){
-    .arena-controls{grid-template-columns:1fr}
-    .arena-stage{grid-template-columns:1fr}
+  /* letter-avatar chip */
+  .av{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--panel);font-weight:600;border-radius:5px}
+
+  /* leaderboard row */
+  .lr{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:10px;padding:10px 8px;border-bottom:1px solid var(--row)}
+  a.lr:hover{background:var(--bg-2)}
+  .lr-rank{font-size:14px;color:var(--text-6);text-align:right;font-variant-numeric:tabular-nums}
+  .lr-name{display:flex;align-items:center;gap:9px;min-width:0}
+  .lr-dom{overflow-wrap:anywhere;line-height:1.3;color:var(--text)}
+  .lr-score{display:inline-flex;align-items:baseline;gap:10px;font-size:15px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lr-grade{font-weight:600;min-width:24px;text-align:center}
+
+  /* score-tier readout */
+  .stb{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:5px 11px;font-size:14px;font-variant-numeric:tabular-nums}
+  .stb-dot{width:8px;height:8px;border-radius:var(--r-round);flex:none}
+  .stb-tier{font-weight:700}
+  .stb-meta{color:var(--text-3)}
+
+  /* the 0-100 scale: three bands at their true widths. The active band is coloured and
+     named in bold; green and amber look alike to red-green colour-blind readers, so
+     position and the word always carry the tier. */
+  .scale{--off:#D3D5CC;position:relative;display:block;padding-top:13px}
+  .sc-track{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px}
+  .sc-track i{display:block;height:12px;background:var(--off)}
+  .sc-track i:first-child{border-radius:3px 0 0 3px}
+  .sc-track i:last-child{border-radius:0 3px 3px 0}
+  .scale-clean i:nth-child(1){background:var(--clean)}
+  .scale-mild i:nth-child(2){background:var(--mild)}
+  .scale-heavy i:nth-child(3){background:var(--heavy)}
+  .sc-pin{position:absolute;top:0;left:calc(var(--at)*1%);width:3px;height:29px;margin-left:-1.5px;background:var(--text);transition:left 600ms cubic-bezier(0.3,0,0.2,1)}
+  .sc-pin::before{content:'';position:absolute;top:0;left:-4.5px;border:6px solid transparent;border-top:8px solid var(--text);border-bottom:0}
+  .sc-names{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px;margin-top:9px;font-size:14px;line-height:1.3;color:var(--text-4);white-space:nowrap}
+  .sc-names span+span{text-align:center}
+  .scale-clean .sc-names span:nth-child(1),.scale-mild .sc-names span:nth-child(2),.scale-heavy .sc-names span:nth-child(3){color:var(--text);font-weight:700}
+  .scale-bare .sc-track i{height:8px}
+  .scale-bare .sc-pin{height:23px}
+  .scale-dark{--off:rgba(244,245,242,0.2)}
+  .scale-dark .sc-pin{background:var(--d-text)}
+  .scale-dark .sc-pin::before{border-top-color:var(--d-text)}
+  .scale-dark .sc-names{color:var(--d-text-3)}
+  .scale-dark.scale-clean .sc-names span:nth-child(1),.scale-dark.scale-heavy .sc-names span:nth-child(3){color:var(--d-text)}
+  .scale-dark.scale-clean i:nth-child(1){background:var(--clean-dark)}
+  .scale-dark.scale-heavy i:nth-child(3){background:#E05A47}
+
+  /* a histogram standing on the same 0-100 scale */
+  .hist{--off:#D3D5CC;position:relative}
+  .hist.is-marked{padding-top:26px}
+  .hist.has-counts .hist-bars{margin-top:22px}
+  .hist-bars{display:flex;align-items:flex-end;gap:2px;height:120px;margin-bottom:3px}
+  .hist-bars i{position:relative;flex:1;min-width:0;background:#9A9B8E;border-radius:3px 3px 0 0}
+  .hist-bars b{position:absolute;left:0;right:0;bottom:100%;margin-bottom:5px;text-align:center;font-style:normal;font-size:15px;font-weight:600;line-height:1}
+  .hist-bars i:hover{background:var(--text)}
+  .hist .sc-track i{height:8px}
+  .hist .sc-names{margin-top:7px}
+  .hist-pin{position:absolute;top:0;bottom:29px;left:calc(var(--at)*1%);width:2px;margin-left:-1px;background:var(--text)}
+  .hist-pin b{position:absolute;top:-2px;left:8px;font-size:14px;line-height:1.2;white-space:nowrap}
+  .hist-pin.is-far b{left:auto;right:8px}
+  .hist-dark{--off:rgba(244,245,242,0.2)}
+  .hist-dark .hist-bars i{background:var(--f-text-3)}
+  .hist-dark .hist-bars i:hover{background:var(--d-text)}
+  .hist-dark .hist-bars b{color:var(--d-text)}
+  .hist-dark .sc-names{color:var(--d-text-3)}
+
+  /* sections of a page */
+  .sec{padding-top:var(--section)}
+  .sec:last-child{padding-bottom:var(--section)}
+  .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
+
+  /* split: words on paper, and on the right a deep-green table that runs to the edge of
+     the screen. A page under inspection always lies on the green table. */
+  .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
+  .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
+  .split-field>*{grid-column:1;min-width:0}
+
+  /* marks: red corner brackets around a place on a page, with the habit's name */
+  .pic{position:relative;display:block;background:var(--panel);overflow:hidden;border-radius:4px}
+  .pic>svg,.pic>img,.pic>picture>img{display:block;width:100%;height:auto}
+  .pic>.mks{position:absolute;inset:0;height:100%}
+  .mk-halo,.mk-line{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:square}
+  .mk-halo{stroke:#FBFBF9;stroke-width:6}
+  .mk-line{stroke:#C9402E;stroke-width:3}
+  .mk-tag{position:absolute;display:block;background:#A83223;color:#FBFBF9;font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .mk-tag span{display:block}
+  .tags-s{display:none}
+  .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
+
+  /* live badge: the only element with a shadow */
+  .live-badge{display:inline-flex;font-family:var(--mono);font-weight:700;font-size:12px;border-radius:4px;overflow:hidden;box-shadow:var(--shadow-badge);font-variant-numeric:tabular-nums}
+  .lb-l{background:#16170F;color:#F4F5F2;padding:3px 8px}
+  .lb-r{padding:3px 8px}
+
+  /* monitor card: dark panel, pitch on the left and the form on the right */
+  .mon{background:var(--ink-deep);color:var(--d-text-3);border-radius:10px;padding:48px}
+  .mon-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px;align-items:start}
+  .mon-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-b);line-height:1.14;letter-spacing:-0.018em;color:var(--d-text)}
+  .mon-body{margin-top:14px;font-size:16px;line-height:1.6;color:var(--d-text-2)}
+  .mon-form{display:grid;gap:14px}
+  .mon-field label{display:block;font-size:14px;font-weight:600;color:var(--d-text);margin-bottom:6px}
+  .mon-field input{width:100%;background:var(--ink-deeper);border:1px solid var(--d-border-2);border-radius:6px;color:var(--d-text);font-size:16px;padding:12px 14px}
+  .mon-field input::placeholder{color:var(--d-text-4);opacity:1}
+  .mon-field input:hover{border-color:var(--d-text-4)}
+  .mon-opts{display:grid;gap:8px;font-size:15px;color:var(--d-text-2)}
+  .mon-opt{display:flex;align-items:center;gap:10px;cursor:pointer}
+  .mon-opt input{width:18px;height:18px;accent-color:var(--clean);flex:none}
+  .mon-msg{font-size:15px;line-height:1.5}
+  .mon-msg:empty{display:none}
+  .mon-msg.ok{color:var(--clean-dark)}
+  .mon-msg.err{color:#FFD8D2}
+  .mon-msg a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px}
+  .mon-fine{margin-top:22px;font-size:14px;line-height:1.55;color:var(--d-text-3)}
+  .mon-fine a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px}
+
+  /* code block: dark, with the named syntax accents and a copy button */
+  .cb-box{position:relative}
+  .cb-copy{position:absolute;top:10px;right:10px;font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;color:var(--d-text-2);background:#28291F;border:1px solid var(--d-border-2);border-radius:5px;padding:8px 11px;cursor:pointer}
+  .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
+  .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
+  .cb code{font-family:var(--mono);font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
+  .cb-box .cb{padding-right:84px}
+  .cb-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
+  .t-cmt{--legacy-cmt:#6E6F63;color:#949688}
+  .t-cmt2{color:#9E9F91}
+  .t-cmd{color:#3FBE7A}
+  .t-str{color:#E5B05A}
+  .t-key{color:#7FB5E6}
+  .t-kw{color:#C77DBB}
+
+  /* section ledger tag */
+  .ledger-tag{font-family:var(--sans);font-size:14px;font-weight:600;color:var(--clean-text);margin-right:10px}
+
+  /* closing call to action */
+  .cta-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;color:var(--text)}
+  .cta-body{margin:14px 0 24px;max-width:60ch}
+  .cta-row{display:flex;gap:12px;flex-wrap:wrap}
+  .cta-manifesto{font-family:var(--serif);font-style:italic;font-size:var(--fs-quote-lg);line-height:1.4;color:var(--text-3);margin-top:28px}
+
+  @media(max-width:900px){
+    .split{grid-template-columns:minmax(0,1fr)}
+    .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
+    .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
+    .nav-links{display:none}
+    .nav-menu{display:block}
+    .nav .scan-rescan{display:none}
+    .ft-inner{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .ft-id{grid-column:1/-1}
+    .mon{padding:36px 28px}
+    .mon-inner{grid-template-columns:1fr}
+  }
+  @media(max-width:560px){
+    .tags-l{display:none}
+    .tags-s{display:block}
+    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+    .nav-inner{min-height:60px}
+    .ft-inner{grid-template-columns:1fr 1fr}
+    .ft-links a{padding:8px 0}
+    .mon{padding:30px 20px;border-radius:8px}
+    .scan-hero,.scan-leaderboard{flex-wrap:wrap}
+    .scan-hero .scan-go,.scan-leaderboard .scan-go{flex:1 0 100%;padding:15px;border-radius:0 0 6px 6px}
+  }
+
+  .sheet{position:absolute}
+
+  /* what page this is, and how it did */
+  .rh-dom{font-family:var(--serif);font-weight:500;font-size:clamp(32px,3.6vw,46px);line-height:1.06;letter-spacing:-0.02em;overflow-wrap:anywhere}
+  .rh-scanned{margin-top:12px;font-size:15px;line-height:1.5;color:var(--text-4)}
+  .bs{margin-top:34px}
+  .bs-top{display:flex;align-items:flex-end;gap:22px}
+  .bs-num{font-weight:600;font-size:var(--fs-score);line-height:0.76;letter-spacing:-0.045em;color:var(--text)}
+  .bs-private .bs-num{font-size:48px}
+  .bs-num small{font-size:24px;font-weight:500;letter-spacing:0;color:var(--text-4);margin-left:6px}
+  .bs-side{display:grid;gap:8px;justify-items:start}
+  .bs-side .stb-tier{font-size:15px;line-height:1;letter-spacing:0.02em;color:#FBFBF9;padding:7px 10px 6px;border-radius:3px}
+  .bs-g{font-size:16px;line-height:1;color:var(--text-2)}
+  .bs-grade{font-weight:700;color:var(--text)}
+  .bs .scale{margin-top:32px}
+  .bs-note{margin-top:14px;font-size:15px;line-height:1.55;color:var(--text-4)}
+  .bs-was{margin-top:20px;font-size:16px;font-weight:600}
+  .bs-next{margin-top:24px;font-size:20px;line-height:1.4;font-weight:600;text-wrap:balance}
+  .bs-why{margin-top:18px;font-size:17px;line-height:1.6;color:var(--text-2)}
+  .bs-actions{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}
+  .bs-hint{margin-top:14px;font-size:15px;line-height:1.55;color:var(--text-4)}
+
+  /* the green table: the marked-up page, or why there is none */
+  .ov .pic>svg{width:100%;height:auto}
+  .tags-l a{display:block;color:inherit}
+  .tags-l a:hover{text-decoration:underline;text-underline-offset:2px}
+  .mk-tag [data-n]::before{content:attr(data-n);margin-right:7px}
+  .tags-s [data-n]::before{margin-right:0}
+  .ov-note{max-width:440px}
+  .ov-h{font-family:var(--serif);font-weight:500;font-size:30px;line-height:1.16;letter-spacing:-0.015em;color:var(--d-text)}
+  .ov-p{margin:14px 0 24px;font-size:17px;line-height:1.6;color:var(--d-text-2)}
+  .ov-p a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px}
+
+  /* findings by group: a small bar chart whose bars filter the list */
+  .cbars{margin-top:34px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px}
+  .cbar-item{display:block;width:100%;text-align:left;font-family:inherit;font-size:16px;color:var(--text);background:none;border:0;padding:8px 0;cursor:pointer}
+  .cbar-item:disabled{opacity:1;filter:none;cursor:default;color:var(--text-4)}
+  .cbar-top{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+  .cbar-sub{font-weight:400;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .cbar-track{display:block;height:6px;margin-top:11px;background:var(--track);border-radius:0 3px 3px 0}
+  .cbar-fill{display:block;height:6px;min-width:3px;background:var(--text);border-radius:0 3px 3px 0}
+  .cbar-item:not(:disabled):hover .cbar-fill{background:var(--clean-text)}
+  .cbar-item[aria-pressed=true] .cbar-name{text-decoration:underline;text-decoration-color:var(--clean);text-decoration-thickness:3px;text-underline-offset:5px}
+  .cat-note{min-height:24px;margin-top:10px;font-size:15px;color:var(--text-4)}
+
+  /* one finding: words on the left, the place on the page on the right */
+  .fl{list-style:none;margin-top:16px}
+  .f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:22px 64px;align-items:start;padding:44px 0;border-top:1px solid var(--border);scroll-margin-top:72px}
+  .fl-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
+  .fl-plain .f{grid-template-columns:minmax(0,1fr);padding:30px 0 34px}
+  .f[hidden]{display:none}
+  .f-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:baseline}
+  .f-n{min-width:28px;padding:0 7px;background:#A83223;color:#FBFBF9;font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
+  .f-n::before{content:attr(data-n)}
+  .f-t{font-size:23px;font-weight:600;line-height:1.25}
+  .f-pts{font-size:16px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .f-found{margin-top:16px;font-size:18px;line-height:1.5}
+  .f-why{margin-top:10px;color:var(--text-3)}
+  .f-fix{margin-top:14px}
+  .f-fix b,.ck-fix b{color:var(--clean-text)}
+  .f-disc{margin-top:12px;font-size:15px;color:var(--text-4)}
+  .f-rule{margin-top:18px;font-size:14px;line-height:1.5;color:var(--text-4)}
+  .f-rule code{font-family:var(--mono);font-size:13px}
+  .f-places{margin-top:12px;list-style:none;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--text-4);overflow-wrap:anywhere}
+  .f-sum{display:flex;justify-content:space-between;gap:16px;max-width:512px;padding:14px 0 0;font-size:16px;font-variant-numeric:tabular-nums}
+  .f-end{border-top:1px solid var(--border);padding-top:10px}
+  .f-sum b{font-weight:600}
+
+  .mat{background:var(--field);color:var(--f-text-2);padding:18px 18px 12px;border-radius:6px}
+  .crop-bar{display:flex;align-items:center;gap:14px;min-height:44px;margin-top:6px;font-size:14px}
+  .crop-sel{flex:1;min-width:0;font-family:var(--mono);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crop-more{flex:none}
+  .crop-nav{display:flex;align-items:center;gap:8px;flex:none;font-variant-numeric:tabular-nums}
+  .crop-nav[hidden]{display:none}
+  .crop-nav button{font-family:inherit;font-size:14px;font-weight:600;line-height:1;color:var(--d-text);background:none;border:1px solid rgba(244,245,242,0.4);border-radius:5px;padding:8px 11px;cursor:pointer}
+  .crop-nav button:hover{border-color:var(--d-text)}
+
+  .nt{margin-top:36px;padding-top:24px;border-top:1px solid var(--border);font-size:16px;color:var(--text-3);max-width:72ch}
+  .nt b{color:var(--text)}
+
+  /* hand the work to a coding tool */
+  .fx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,620px);gap:32px 64px;align-items:start}
+  .fx-row{margin-top:24px;display:flex;flex-wrap:wrap;gap:10px}
+  .fx-cli{margin-top:26px;font-size:15px;color:var(--text-4)}
+  .fx-cli .cb-box{margin-top:8px}
+  .fx-pre{max-height:430px}
+  .fx-pre code{font-size:13px;line-height:1.65}
+
+  /* the other checks */
+  .ck{margin-top:32px;border-top:1px solid var(--border)}
+  .ck-row{display:grid;grid-template-columns:minmax(0,300px) minmax(0,170px) minmax(0,1fr);gap:12px 40px;padding:28px 0;border-bottom:1px solid var(--border)}
+  .ck-name{font-size:18px;font-weight:600;line-height:1.35}
+  .ck-what{margin-top:4px;font-size:15px;line-height:1.5;color:var(--text-4)}
+  .ck-v{font-size:22px;font-weight:600;line-height:1.25}
+  .ck-v small{font-size:15px;font-weight:500;color:var(--text-4)}
+  .ck-none{font-size:17px;font-weight:500;color:var(--text-4)}
+  .ck-t{font-size:15px;color:var(--text-3)}
+  .ck-list{list-style:none;display:grid;gap:14px}
+  .ck-list b{font-weight:600}
+  .ck-more p+p,.ck-more .btn,#starter{margin-top:14px}
+  .link-btn{font:inherit;background:none;border:0;padding:0;cursor:pointer}
+  .link-btn[hidden]{display:none}
+  .aeo-list{margin-top:18px;font-size:15px}
+  .aeo-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;padding:7px 0;border-top:1px solid var(--row)}
+  .aeo-mark{font-weight:700}
+  .aeo-detail{display:block;color:var(--text-4)}
+  .aeo-detail[hidden],.aeo-list[hidden]{display:none}
+  .aeo-foot{margin-top:12px;font-size:15px;color:var(--text-4)}
+
+  /* how the page compares */
+  .analytics{margin-top:34px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 64px}
+  .ch-h{font-size:18px;font-weight:600;line-height:1.35}
+  .ch-p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--text-4)}
+  .ch{margin-top:18px}
+  .ch svg{display:block;width:100%;height:auto;overflow:visible}
+  .ch text{font-family:var(--sans);font-size:13px;fill:#565750}
+  .ch .ch-val{font-size:15px;font-weight:600;fill:#181815}
+  .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
+  .cv-track{position:relative;height:14px;background:var(--track);border-radius:0 4px 4px 0}
+  .cv-fill{position:absolute;inset:0 auto 0 0;background:var(--text);border-radius:0 4px 4px 0}
+  .cv-avg{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--clean);outline:2px solid var(--bg)}
+  .cv-n{text-align:right;font-variant-numeric:tabular-nums}
+  .cv-key{display:flex;gap:18px;margin-top:12px;font-size:14px;color:var(--text-4)}
+  .cv-key i{display:inline-block;width:14px;height:12px;margin-right:7px;vertical-align:-1px;background:var(--text);border-radius:0 3px 3px 0}
+  .cv-key i.is-avg{width:3px;border-radius:0;background:var(--clean)}
+  .nb{margin-top:10px}
+  .nb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--row);font-size:16px}
+  .nb-row:hover .nb-name{text-decoration:underline;text-underline-offset:3px}
+  .nb-rank{display:inline-block;min-width:34px;font-size:14px;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .nb-name{overflow-wrap:anywhere}
+  .nb-you .nb-name{font-weight:700}
+  .nb-score{font-size:15px;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .nb-grade{font-weight:700;margin-left:6px}
+
+  /* share, badge, claim */
+  .sh{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 64px}
+  .sh-row{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px}
+  .sh-links{margin-top:20px;font-size:16px;line-height:2}
+  .sh-badge{margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .sh pre{margin-top:18px}
+  .claim{max-width:620px}
+  .claim-form{margin-top:20px;display:flex;gap:10px}
+  .claim-form input{flex:1;min-width:0;font-size:16px;padding:12px 14px;background:var(--panel);color:var(--text);border:1px solid var(--border-btn);border-radius:6px}
+  .claim-form input:hover{border-color:var(--text)}
+  .claim-msg{margin-top:12px;font-size:15px;line-height:1.5}
+
+  /* loading, missing and failed results */
+  .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
+  .re{max-width:680px;padding-top:var(--section);padding-bottom:var(--section)}
+  .re .display{font-size:var(--fs-display-2)}
+  .re .lead{margin-top:16px}
+  .re-row{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px}
+  .re .scan{margin-top:28px}
+  .rl-bar{margin-top:18px;height:12px;border-radius:3px;background:var(--track)}
+
+  @media(max-width:1000px){
+    .fl-plain{grid-template-columns:minmax(0,1fr)}
+    .f{grid-template-columns:minmax(0,1fr);padding:36px 0}
+    .fx,.sh{grid-template-columns:minmax(0,1fr)}
+    .ck-row{grid-template-columns:minmax(0,1fr) auto}
+    .ck-more{grid-column:1/-1}
+    .f-sum{max-width:none}
   }
   @media(max-width:640px){
-    .nav-inner,main,.ft{padding-left:20px;padding-right:20px}
-    .ft-inner,.ft-note{flex-direction:column;align-items:flex-start}
+    .bs-num{font-size:96px}
+    .bs-top{gap:16px}
+    .analytics{grid-template-columns:minmax(0,1fr)}
+    .cbars{grid-template-columns:minmax(0,1fr);gap:2px}
+    .cbar-item{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;padding:9px 0}
+    .cbar-track{margin-top:0}
+    .f-t{font-size:21px}
+    .f-found{font-size:17px}
+    .mat{padding:12px 12px 8px}
+    .bs-actions .btn,.fx-row .btn{flex:1 1 auto}
+    .claim-form{flex-direction:column}
   }
-</style>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Article",
-  "headline": "Slop Detector vs other design-quality tools — methodology & positioning",
-  "about": { "@id": "https://slop-detect.com/#app" },
-  "author": { "@type": "Person", "name": "Ravindra Kumar", "url": "https://github.com/ravidsrk" },
-  "publisher": { "@type": "Organization", "name": "Slop Detector", "url": "https://slop-detect.com" },
-  "mainEntityOfPage": "https://slop-detect.com/compare",
-  "inLanguage": "en"
-}
-</script>
-</head>
-<body>
+
+  /* both pages on one scale: the first above it, the second below */
+  .ps{--off:#D3D5CC}
+  .ps .sc-track i{height:16px}
+  .ps-row{position:relative}
+  .ps-a{padding-bottom:20px}
+  .ps-b{padding-top:20px}
+  .ps-row::before,.ps-row::after{content:'';position:absolute;left:calc(var(--at)*1%)}
+  .ps-row::before{width:3px;height:28px;margin-left:-1.5px;background:var(--text)}
+  .ps-a::before{top:calc(100% - 12px)}
+  .ps-b::before{bottom:calc(100% - 12px)}
+  .ps-row::after{margin-left:-7px;border:7px solid transparent}
+  .ps-a::after{bottom:10px;border-top:9px solid var(--text);border-bottom:0}
+  .ps-b::after{top:10px;border-bottom:9px solid var(--text);border-top:0}
+  .ps-l{display:flex;align-items:center;gap:14px;margin-left:max(0px,calc(var(--at)*1% - 30px));line-height:1.3;color:var(--text-3)}
+  .ps-n{font-size:52px;font-weight:600;line-height:1;letter-spacing:-0.045em;color:var(--text);font-variant-numeric:tabular-nums}
+  .ps-w{min-width:0;font-size:16px}
+  .ps-w b{display:block;font-size:18px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+  .is-far .ps-l{flex-direction:row-reverse;text-align:right;margin-left:0;margin-right:max(0px,calc((100 - var(--at))*1% - 30px))}
+
+  /* both pages on the green table */
+  .field-band{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);background:var(--field);color:var(--d-text-2);padding:52px 0 56px}
+  .field-band .ps{--off:rgba(244,245,242,0.2);--text:var(--d-text);--text-3:var(--d-text-2);--heavy:#E05A47;--clean:var(--clean-dark)}
+  .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px}
+  .pair-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px 20px;margin-bottom:14px;color:var(--d-text)}
+  .pair-n{font-family:var(--sans);font-size:20px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}
+  .pair-h p{flex:none;font-size:17px;line-height:1.2}
+  .pair-h b{font-size:24px;font-weight:600;letter-spacing:-0.02em}
+  .pair .mk-tag [data-n]::before{content:none}
+  .pair .tags-s{display:none}
+  .pair-more{margin-top:14px;font-size:15px}
+  .pair-more a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+  .pair-none{display:grid;place-items:center;aspect-ratio:1280/1100;padding:24px;text-align:center;border:1px solid var(--f-text-3);border-radius:4px}
+
+  /* points per habit, growing outwards from the name */
+  .bf{width:100%;margin-top:32px;border-collapse:collapse;table-layout:fixed;font-size:17px;line-height:1.35;font-variant-numeric:tabular-nums}
+  .bf td,.bf th{padding:12px 0;border-bottom:1px solid var(--border);font-weight:400;vertical-align:middle}
+  .bf-mid{width:290px}
+  .bf tr>:nth-child(2){padding-left:16px;padding-right:16px;text-align:center}
+  .bf tr>:first-child{text-align:right}
+  .bf tr>:last-child{text-align:left}
+  .bf thead th{font-size:18px;font-weight:600;padding-top:0;overflow-wrap:anywhere}
+  .bf thead th,.bf thead td{border-bottom:1.5px solid var(--text)}
+  .bf th a{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
+  .bf th a:hover{text-decoration-color:var(--text)}
+  .bf-c{display:flex;align-items:center;gap:10px}
+  .bf-c.is-a{flex-direction:row;justify-content:flex-end}
+  .bf-c.is-b{flex-direction:row-reverse;justify-content:flex-end}
+  .bf-c i{display:block;height:14px;max-width:calc(100% - 34px);background:var(--text-4)}
+  .is-a i{border-radius:3px 0 0 3px}
+  .is-b i{border-radius:0 3px 3px 0}
+  .bf-c span{font-weight:600}
+  .bf-c.is-none{gap:0}
+  .bf-c.is-none span{font-weight:400;color:var(--text-4)}
+  .bf tr:hover i{background:var(--text)}
+  .bf:not(.bf-checks) tbody tr:last-child>*{border-bottom:1.5px solid var(--text)}
+  .bf tfoot td,.bf tfoot th{font-weight:600;border-bottom:0}
+  .bf tfoot .bf-rest>*{font-weight:400;color:var(--text-4)}
+  .bf-checks{margin-top:44px}
+  .bf-checks caption{padding-bottom:12px;font-size:16px;color:var(--text-4)}
+  .bf-checks tbody tr:first-child>*{border-top:1px solid var(--border)}
+  .bf-checks tbody td{font-weight:600}
+  .bf-checks small{display:block;font-size:15px;color:var(--text-4)}
+
+  @media(max-width:900px){
+    .pair{grid-template-columns:minmax(0,1fr);gap:40px}
+    .field-band{padding:32px 0 36px}
+  }
+  @media(max-width:640px){
+    .ps-l,.is-far .ps-l{flex-direction:row;text-align:left;margin:0}
+    .ps-n{font-size:44px}
+    .bf{font-size:16px}
+    .bf-mid{width:46%}
+    .bf tr>:nth-child(2){padding-left:10px;padding-right:10px}
+    .bf thead th{font-size:16px}
+    .bf-c{gap:7px}
+    .bf-c i{max-width:calc(100% - 28px)}
+  }
+
+  .scan-msg{margin-top:14px;font-size:16px;line-height:1.5;color:var(--heavy-text)}
+  .scan-msg:empty{display:none}
+  .scan-msg b{display:block;font-weight:600}
+  .scan-msg code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+  .scan:has([aria-invalid=true]){border-color:var(--heavy)}
+  .is-http .scan-prefix{display:none}
+  .is-http .scan-input{padding-left:16px}
+  .examples{margin-top:18px;font-size:16px;color:var(--text-4)}
+  .examples button{font:inherit;color:var(--text);background:none;border:0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;padding:4px 0}
+  .examples button:hover{color:var(--clean-text);text-decoration-thickness:2px}
+  #turnstile-host:not(:empty){margin-top:18px}
+
+  .wait-line{margin-top:26px;min-height:1.4em;font-size:20px;line-height:1.4;font-weight:600}
+  #waitName{min-height:1.06em}
+  #waitName:focus{outline:none}
+  .wait-sheet{aspect-ratio:1280/1100}
+  .wait-sheet i{position:absolute;background:#E4E6DF;border-radius:3px}
+  @keyframes look{0.0%,13.0%{left:62.6%;top:2.0%;width:34.4%;height:5.8%}16.7%,29.7%{left:3.0%;top:13.4%;width:44.8%;height:9.6%}33.3%,46.3%{left:3.0%;top:43.8%;width:17.8%;height:9.0%}50.0%,63.0%{left:52.6%;top:12.4%;width:44.4%;height:43.2%}66.7%,79.7%{left:3.0%;top:61.4%;width:31.4%;height:26.2%}83.3%,96.3%{left:65.6%;top:61.4%;width:31.4%;height:26.2%}100%{left:62.6%;top:2.0%;width:34.4%;height:5.8%}}
+  .wait-frame{position:absolute;left:3%;top:13.4%;width:44.8%;height:9.6%;animation:look 12s cubic-bezier(0.3,0,0.2,1) infinite}
+  .wait-frame b{position:absolute;width:22px;height:22px;max-width:40%;max-height:40%;border:solid var(--heavy);border-width:3px 0 0 3px;top:0;left:0}
+  .wait-frame b:nth-child(2){left:auto;right:0;border-width:3px 3px 0 0}
+  .wait-frame b:nth-child(3){top:auto;bottom:0;left:auto;right:0;border-width:0 3px 3px 0}
+  .wait-frame b:nth-child(4){top:auto;bottom:0;border-width:0 0 3px 3px}
+
+  .cmp-wait,.is-scanning .cmp-idle{display:none}
+  .is-scanning .cmp-wait{display:block}
+  .is-scanning .cmp-more{visibility:hidden}
+
+  .cmp-top{padding-top:56px;padding-bottom:48px}
+  .cmp-top .lead{margin-top:16px}
+  .cmp-form{margin-top:32px;display:grid;grid-template:'la lb .' auto 'fa fb go' auto 'ca cb .' auto / minmax(0,1fr) minmax(0,1fr) auto;column-gap:16px}
+  .cmp-l{font-size:15px;font-weight:600;padding-bottom:8px}
+  .cmp-lA{grid-area:la}
+  .cmp-lB{grid-area:lb}
+  .cmp-fA{grid-area:fa}
+  .cmp-fB{grid-area:fb}
+  .cmp-cA{grid-area:ca}
+  .cmp-cB{grid-area:cb}
+  .cmp-form .btn{grid-area:go;min-width:136px}
+  .cmp-c{font-size:15px;line-height:1.5;color:var(--text-3)}
+  .cmp-c:not(:empty){padding-top:10px}
+  .cmp-bad{color:var(--heavy-text)}
+  .cmp-bad b{font-weight:600}
+  .arena-num{font-weight:600;color:var(--text)}
+  .cmp-sum{margin-top:12px;font-size:16px;color:var(--text-2)}
+  .cmp-sum:empty{display:none}
+  .cmp-fine{margin-top:18px;font-size:15px;color:var(--text-4)}
+  .cmp-top .examples{margin-top:8px}
+  .cmp-stop{margin-top:28px}
+  .is-done .wait-frame{display:none}
+  #wait1 .wait-frame{animation-delay:-3s}
+
+  .cmp-eh{font-family:var(--serif);font-weight:500;font-size:28px;line-height:1.2;color:var(--d-text);margin-bottom:30px}
+  .field-band .ps{margin-top:44px}
+
+  .vs{width:100%;margin-top:36px;border-collapse:collapse;table-layout:fixed;font-size:16px;line-height:1.5}
+  .vs th,.vs td{padding:18px 28px 18px 0;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;font-weight:400}
+  .vs tr>:last-child{padding-right:0}
+  .vs thead th,.vs thead td{padding-top:0;padding-bottom:12px;border-bottom:1.5px solid var(--text)}
+  .vs thead th{font-size:18px;font-weight:600}
+  .vs tbody th{color:var(--text-4)}
+  .vs td:nth-child(2){font-weight:600;color:var(--text)}
+  .vs-of{display:none}
+  .vs-notes{margin-top:56px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px}
+
+  @media(max-width:900px){
+    .cmp-top{padding-top:36px;padding-bottom:36px}
+    .cmp-form{grid-template:'la' 'fa' 'ca' 'lb' 'fb' 'cb' 'go' / minmax(0,1fr)}
+    .cmp-lB{margin-top:18px}
+    .cmp-form .btn{margin-top:18px}
+    .cmp-eh{font-size:24px;margin-bottom:24px}
+    .vs-notes{grid-template-columns:minmax(0,1fr);gap:36px}
+  }
+  @media(max-width:760px){
+    .vs,.vs tbody,.vs tr,.vs tbody th,.vs td{display:block;width:auto;border:0;padding:0}
+    .vs{margin-top:28px;border-top:1.5px solid var(--text)}
+    .vs thead{display:none}
+    .vs tr{padding:20px 0;border-bottom:1px solid var(--border)}
+    .vs tbody th{font-size:18px;font-weight:600;color:var(--text)}
+    .vs td{margin-top:8px;display:grid;grid-template-columns:126px minmax(0,1fr);gap:12px}
+    .vs-of{display:block;font-weight:400;color:var(--text-4)}
+  }
+</style></head>
+<body><a class="skip" href="#main">Skip to content</a>
 <nav class="nav" aria-label="Primary">
-  <div class="nav-inner">
-    <a class="logo" href="/" aria-label="slop-detect home">
-      <span class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 8 V3.5 H7.5" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M16.5 3.5 H21 V8" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M21 16 V20.5 H16.5" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M7.5 20.5 H3 V16" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><circle cx="12" cy="12" r="2.4" fill="#1FA85E"/></svg></span>
-      <span class="logo-word">slop-detect</span>
-    </a>
-    <div class="nav-links">
-      <a class="nav-link" href="/leaderboard">leaderboard</a>
-      <a class="nav-link nav-link-active" href="/compare" aria-current="page">compare</a>
-      <a class="nav-link" href="/docs">docs</a>
-      <a class="nav-link" href="/dashboard">dashboard</a>
-      <a class="nav-link" href="/brand">brand</a>
-      <a class="nav-gh" href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">github ↗</a>
-    </div>
-  </div>
-</nav>
-
-<main>
-  <p class="eyebrow">/compare · head-to-head &amp; methodology</p>
-  <h1>How Slop Detector compares</h1>
-  <p class="lead">Compare any two domains side by side on the published 2026.10 leaderboard. The live engine is definitions 2026.11 and those rows have not been re-scored. The score is a fixed catalogue evaluated in Chromium.</p>
-
-  <section class="sec" id="compareArenaSection">
-    <div class="sec-h"><span class="tag">§ 00</span><span class="lbl">interactive domain arena · Slop score · lower is better</span></div>
-    <h2>Head-to-head fingerprint comparison</h2>
-    <div class="arena" id="compareArena">
-      <form class="arena-controls" id="cmpForm">
-        <div>
-          <label class="sr-only" for="cmpA">First domain</label>
-          <input id="cmpA" class="arena-input" list="corpusDomains" value="stripe.com" placeholder="first domain (e.g. stripe.com)" autocomplete="off">
-        </div>
-        <span class="arena-vs" aria-hidden="true">vs.</span>
-        <div>
-          <label class="sr-only" for="cmpB">Second domain</label>
-          <input id="cmpB" class="arena-input" list="corpusDomains" value="bolt.new" placeholder="second domain (e.g. bolt.new)" autocomplete="off">
-        </div>
-        <button type="submit" class="arena-btn" id="cmpGo">Compare</button>
-      </form>
-      <datalist id="corpusDomains"></datalist>
-
-      <div class="arena-presets">
-        <span>matchups:</span>
-        <button type="button" class="arena-chip" data-a="stripe.com" data-b="bolt.new">stripe.com vs bolt.new</button>
-        <button type="button" class="arena-chip" data-a="news.ycombinator.com" data-b="linear.app">news.ycombinator.com vs linear.app</button>
-        <button type="button" class="arena-chip" data-a="vercel.com" data-b="lovable.dev">vercel.com vs lovable.dev</button>
-      </div>
-
-      <div class="arena-stage" aria-live="polite">
-        <div class="arena-card" id="cardA"></div>
-        <div class="arena-radar" aria-hidden="true">
-          <svg id="cmpRadarSvg" viewBox="0 0 220 175" role="img" aria-label="5-axis cleanliness radar overlay"></svg>
-        </div>
-        <div class="arena-card" id="cardB"></div>
-      </div>
-      <div class="arena-delta" id="cmpDeltaSummary">Loading corpus benchmarks…</div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 01</span><span class="lbl">the short version</span></div>
-    <h2>One fixed yardstick, not a moving model</h2>
-    <p>
-      Most "is this AI?" tools are <strong>probabilistic ML classifiers</strong>: they output a
-      probabilistic authorship score that shifts whenever the model is
-      retrained. Slop Detector works the other way. It is a <strong>deterministic verifier</strong>:
-      a fixed catalogue of CSS, copy, craft, and <code>DESIGN.md</code> checks evaluated against a page's
-      <em>live computed styles</em> in real headless Chromium. The same page always yields the same
-      result. No model, no randomness, so the output is auditable, reproducible, and safe to gate CI
-      and coding-agent edit loops on.
-    </p>
-    <figure style="margin:20px 0 6px;border:1px solid var(--border);border-radius:var(--r-6);background:var(--panel);overflow:hidden">
-      <img src="/media/hero-optical-instrument.png" alt="Isometric exploded view of a landing page inspected across five optical DOM strata" decoding="async" width="1200" height="675" style="display:block;width:100%;height:auto;border-bottom:1px solid var(--border-2)">
-      <figcaption style="padding:10px 14px;font-family:var(--mono);font-size:12px;color:var(--text-4);display:flex;justify-content:space-between;gap:10px">
-        <span><b style="color:var(--text-2)">FIG. 01</b> · Five-layer optical DOM inspection: typography, contrast, layout topology, copy rhetoric, and AEO structured data</span>
-        <span>corpus·2026.10 · engine·2026.11</span>
-      </figcaption>
-    </figure>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 02</span><span class="lbl">methodology comparison</span></div>
-    <h2>How the approaches differ</h2>
-    <div class="tbl-wrap">
-      <table>
-        <caption class="sr-only">Methodology comparison across Slop Detector, ML AI-detectors, and Lighthouse/a11y tools</caption>
-        <thead>
-          <tr><th scope="col">Dimension</th><th scope="col">Slop Detector</th><th scope="col">Typical ML AI-detectors</th><th scope="col">Generic Lighthouse / a11y</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Output</td><td class="col-us">Deterministic 0–100 weighted fingerprint</td><td>Probabilistic % confidence</td><td>Perf / a11y / SEO scores</td></tr>
-          <tr><td>Reproducible</td><td class="col-us">Yes, same page, same score</td><td>No, drifts with retraining</td><td>Mostly</td></tr>
-          <tr><td>What it measures</td><td class="col-us">AI-<em>design</em> + copy slop tells</td><td>Generated-vs-human likelihood</td><td>Technical quality, not aesthetics</td></tr>
-          <tr><td>Engine</td><td class="col-us">Real Chromium, computed styles</td><td>Text / pixel models</td><td>Real Chromium</td></tr>
-          <tr><td>Auditable rules</td><td class="col-us">Yes, open catalogue at <a class="link" href="/api/patterns">/api/patterns</a></td><td>Opaque weights</td><td>Documented audits</td></tr>
-          <tr><td>AEO axis (AI-readability)</td><td class="col-us">Yes, built in</td><td>No</td><td>Partial (SEO only)</td></tr>
-          <tr><td>License</td><td class="col-us">Open source (MIT)</td><td>Usually closed</td><td>Mixed</td></tr>
-          <tr><td>Agent interfaces</td><td class="col-us">API + CLI + MCP</td><td>Rare</td><td>Rare</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 03</span><span class="lbl">why deterministic matters</span></div>
-    <h2>What a fixed score buys you</h2>
-    <ul>
-      <li><strong>CI gating.</strong> Fail a build at <code>--fail-on heavy</code> and trust the threshold won't move under you.</li>
-      <li><strong>Auditability.</strong> Every point in a score traces to a named pattern with a documented weight.</li>
-      <li><strong>Comparability.</strong> Two designs measured on the same fixed yardstick, today and next year.</li>
-      <li><strong>No false confidence.</strong> A high score says "this matches many default-template patterns," not "an AI wrote this." A fingerprint, not a verdict.</li>
-    </ul>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 04</span><span class="lbl">the research behind it</span></div>
-    <h2>Where the weights come from</h2>
-    <p>
-      The pattern weights derive from <a class="link" href="https://www.adriankrebs.ch/blog/design-slop/" rel="noopener">Adrian Krebs's April 2026 study</a>
-      of 1,400 Show HN submissions, plus <a class="link" href="https://x.com/MengTo/status/2058893181740359863" rel="noopener">Meng To's</a>
-      default-template observations. The catalogue is versioned (<code>DEFINITIONS_VERSION</code>) and served
-      live at <a class="link" href="/api/patterns">/api/patterns</a>.
-    </p>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 05</span><span class="lbl">when to use which</span></div>
-    <h2>Pick by the question you're asking</h2>
-    <ul>
-      <li><strong>Slop Detector</strong>: a deterministic Chromium verifier for coding-agent loops, rendered <code>DESIGN.md</code> token compliance, craft floor checks, AEO crawler eligibility, and CI gates.</li>
-      <li><strong>Design-generation skills (e.g. Impeccable, frontend-design)</strong>: prompt libraries that help agents author better UI. Complementary — use them to generate, and call <code>slop-detect-mcp --local</code> or <code>npx slop-detect verify</code> to verify the rendered DOM.</li>
-      <li><strong>ML classifiers</strong>: probabilistic authorship guesses on arbitrary text or images.</li>
-      <li><strong>Lighthouse / axe</strong>: performance, accessibility, and technical SEO. Orthogonal to template convergence and <code>DESIGN.md</code> drift.</li>
-    </ul>
-  </section>
-
-  <section class="sec">
-    <div class="sec-h"><span class="tag">§ 06</span><span class="lbl">try it</span></div>
-    <h2>Run a scan</h2>
-    <p>
-      Web: <a class="link" href="https://slop-detect.com">slop-detect.com</a> ·
-      CLI: <code>npx slop-detect &lt;url&gt;</code> ·
-      MCP: <code>slop-detect-mcp</code> ·
-      API: <a class="link" href="/openapi.json">/openapi.json</a> ·
-      Source: <a class="link" href="https://github.com/ravidsrk/slop-detect" rel="noopener">GitHub</a>
-    </p>
-  </section>
-</main>
-
+<div class="nav-inner"><a class="logo" href="/" aria-label="slop-detect home"><span class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 8 V3.5 H7.5" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M16.5 3.5 H21 V8" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M21 16 V20.5 H16.5" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><path d="M7.5 20.5 H3 V16" stroke="#181815" stroke-width="1.6" stroke-linecap="square"/><circle cx="12" cy="12" r="2.4" fill="#1FA85E"/></svg></span><span class="logo-word">slop-detect</span></a>
+<div class="nav-links"><a class="nav-link" href="/leaderboard">Leaderboard</a><a class="nav-link nav-link-active" href="/compare" aria-current="page">Compare</a><a class="nav-link" href="/docs">Docs</a><a class="nav-link" href="/blog">Blog</a><a class="nav-link" href="/dashboard">Dashboard</a><a class="nav-gh" href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+<details class="nav-menu"><summary>Menu</summary>
+<div class="nav-sheet"><a href="/">Scan a page</a><a href="/leaderboard">Leaderboard</a><a href="/compare" aria-current="page">Compare</a><a href="/docs">Docs</a><a href="/blog">Blog</a><a href="/dashboard">Dashboard</a><a href="/directory">Directory</a><a href="/brand">Brand</a><a href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">GitHub</a></div></details></div></nav>
+<main id="main">
+<section class="wrap cmp-top">
+<div class="cmp-idle">
+<h1 class="display-page">Compare two pages</h1>
+<p class="lead">We open both in a real browser, mark the template habits each one repeats, and put them on one scale. Lower is better.</p>
+<form class="cmp-form" id="cmpForm" action="/compare" method="get"><label class="cmp-l cmp-lA" for="cmpA">Your page</label>
+<div class="scan cmp-fA"><span class="scan-prefix" aria-hidden="true">https://</span><input id="cmpA" class="scan-input" name="a" type="text" placeholder="yourdomain.com" list="corpusDomains" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" aria-describedby="cardA" required=""/></div>
+<p class="cmp-c cmp-cA" id="cardA" aria-live="polite"></p><label class="cmp-l cmp-lB" for="cmpB">Compare it with</label>
+<div class="scan cmp-fB"><span class="scan-prefix" aria-hidden="true">https://</span><input id="cmpB" class="scan-input" name="b" type="text" placeholder="competitor.com" list="corpusDomains" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" aria-describedby="cardB" required=""/></div>
+<p class="cmp-c cmp-cB" id="cardB" aria-live="polite"></p><button class="btn btn-primary" type="submit" id="cmpGo">Compare</button><datalist id="corpusDomains"></datalist></form>
+<p class="cmp-sum" id="cmpDeltaSummary" role="status"></p>
+<p class="cmp-fine">Free, no sign-up, about 15 seconds. We save both results like any other scan, so the comparison gets a link you can share.</p>
+<p class="examples">Or try <button type="button" data-a="bolt.new" data-b="cal.com">bolt.new and cal.com</button></p></div>
+<div class="cmp-wait">
+<p class="display-page" id="waitName" tabindex="-1"></p>
+<p class="wait-line" id="waitLine" role="status"></p>
+<p class="cmp-fine"><span id="waitSec">0 seconds</span> so far. Most comparisons take about 15.</p>
+<p class="cmp-stop"><button class="btn btn-outline" type="button" id="waitStop">Stop</button></p></div>
+<div id="turnstile-host"></div></section>
+<div class="field-band">
+<div class="wrap">
+<div class="cmp-idle"><svg class="sheet" width="0" height="0" aria-hidden="true" focusable="false"><defs><g id="pg-before"><image href="/specimen/before-desktop.webp" width="1280" height="1118"></image></g><g id="pg-after"><image href="/specimen/after-desktop.webp" width="1280" height="1118"></image></g></defs></svg>
+<h2 class="cmp-eh">An example: one product, designed twice</h2>
+<div class="pair">
+<section class="pair-s">
+<header class="pair-h">
+<h3 class="pair-n">Before</h3>
+<p><b>41</b>/100, Heavy</p></header>
+<figure class="ov">
+<div class="pic"><svg viewBox="0 0 1280 1100" role="img" aria-label="The top of the page, with 9 findings marked."><use href="#pg-before"></use><path class="mk-halo" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path><path class="mk-line" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path></svg>
+<div class="tags-l"><span class="mk-tag" style="left:14.84%;bottom:82.34%"><a href="#f-slop_fonts" data-n="1">Default font</a></span><span class="mk-tag" style="left:75.6%;top:24.64%"><a href="#f-gradient_text" data-n="2">Gradient text</a></span><span class="mk-tag" style="left:44.3%;bottom:88.06%"><a href="#f-hero_eyebrow_pill" data-n="3">Pill above the headline</a><a href="#f-ai_sparkle_badges" data-n="9">Sparkle icons</a></span><span class="mk-tag" style="left:34.77%;top:48.43%"><a href="#f-purple_accent" data-n="4">Purple buttons</a><a href="#f-colored_glows" data-n="6">Colored glow</a></span><span class="mk-tag" style="left:1.2%;top:55.16%"><a href="#f-gradient_backgrounds" data-n="5">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;top:80.16%"><a href="#f-icon_card_grid" data-n="7">Row of icon cards</a></span><span class="mk-tag" style="right:4.38%;bottom:11.16%"><a href="#f-stat_banner" data-n="8">Row of big numbers</a></span></div>
+<div class="tags-s" aria-hidden="true"><span class="mk-tag" style="left:14.84%;bottom:82.88%"><span data-n="1"></span></span><span class="mk-tag" style="left:76.06%;top:24.37%"><span data-n="2"></span></span><span class="mk-tag" style="left:44.3%;bottom:88.6%"><span data-n="3, 9"></span></span><span class="mk-tag" style="left:34.77%;top:48.97%"><span data-n="4, 6"></span></span><span class="mk-tag" style="left:1.2%;top:55.69%"><span data-n="5"></span></span><span class="mk-tag" style="left:4.38%;top:80.69%"><span data-n="7"></span></span><span class="mk-tag" style="right:4.38%;bottom:11.69%"><span data-n="8"></span></span></div></div></figure></section>
+<section class="pair-s">
+<header class="pair-h">
+<h3 class="pair-n">After</h3>
+<p><b>0</b>/100, Clean</p></header>
+<figure class="ov">
+<div class="pic"><svg viewBox="0 0 1280 1100" role="img" aria-label="The top of the page. Nothing was found here."><use href="#pg-after"></use></svg>
+<div class="tags-l"></div>
+<div class="tags-s" aria-hidden="true"></div></div></figure></section></div>
+<div class="ps scale-heavy scale-clean" role="img" aria-label="Before: 41 out of 100, Heavy. After: 0 out of 100, Clean. Lower is better.">
+<div class="ps-row ps-a" style="--at:41">
+<p class="ps-l"><span class="ps-n">41</span><span class="ps-w"><b>Before</b>Heavy</span></p></div><span class="sc-track"><i></i><i></i><i></i></span>
+<div class="ps-row ps-b" style="--at:0">
+<p class="ps-l"><span class="ps-n">0</span><span class="ps-w"><b>After</b>Clean</span></p></div></div></div>
+<div class="cmp-wait">
+<div class="pair">
+<div id="wait0">
+<div class="pair-h">
+<p class="pair-n" id="waitOf0"></p>
+<p id="waitAt0" role="status"></p></div>
+<div class="pic wait-sheet" aria-hidden="true"><i style="left:4.4%;top:3.6%;width:11%;height:2.6%"></i><i style="left:64%;top:3.6%;width:31.6%;height:2.6%"></i><i style="left:4.4%;top:15%;width:42%;height:6.4%"></i><i style="left:4.4%;top:23.4%;width:35%;height:6.4%"></i><i style="left:4.4%;top:34.6%;width:40%;height:2.2%"></i><i style="left:4.4%;top:38.6%;width:36%;height:2.2%"></i><i style="left:4.4%;top:45.4%;width:15%;height:5.8%"></i><i style="left:54%;top:14%;width:41.6%;height:40%"></i><i style="left:4.4%;top:63%;width:28.6%;height:23%"></i><i style="left:35.7%;top:63%;width:28.6%;height:23%"></i><i style="left:67%;top:63%;width:28.6%;height:23%"></i><i style="left:4.4%;top:92.6%;width:91.2%;height:3%"></i>
+<div class="wait-frame"><b></b><b></b><b></b><b></b></div></div></div>
+<div id="wait1">
+<div class="pair-h">
+<p class="pair-n" id="waitOf1"></p>
+<p id="waitAt1" role="status"></p></div>
+<div class="pic wait-sheet" aria-hidden="true"><i style="left:4.4%;top:3.6%;width:11%;height:2.6%"></i><i style="left:64%;top:3.6%;width:31.6%;height:2.6%"></i><i style="left:4.4%;top:15%;width:42%;height:6.4%"></i><i style="left:4.4%;top:23.4%;width:35%;height:6.4%"></i><i style="left:4.4%;top:34.6%;width:40%;height:2.2%"></i><i style="left:4.4%;top:38.6%;width:36%;height:2.2%"></i><i style="left:4.4%;top:45.4%;width:15%;height:5.8%"></i><i style="left:54%;top:14%;width:41.6%;height:40%"></i><i style="left:4.4%;top:63%;width:28.6%;height:23%"></i><i style="left:35.7%;top:63%;width:28.6%;height:23%"></i><i style="left:67%;top:63%;width:28.6%;height:23%"></i><i style="left:4.4%;top:92.6%;width:91.2%;height:3%"></i>
+<div class="wait-frame"><b></b><b></b><b></b><b></b></div></div></div></div></div></div></div>
+<div class="cmp-more">
+<section class="wrap sec" aria-labelledby="tools-h">
+<h2 class="h2" id="tools-h">How it differs from other tools</h2>
+<p class="sec-p">People often take Slop Detector for an AI detector. It answers a different question, and the three work well next to each other.</p>
+<table class="vs">
+<thead>
+<tr><td></td><th scope="col">Slop Detector</th><th scope="col">AI detectors</th><th scope="col">Lighthouse and axe</th></tr></thead>
+<tbody>
+<tr><th scope="row">The question it answers</th><td><span class="vs-of">Slop Detector</span>Does this page look like every other template?</td><td><span class="vs-of">AI detectors</span>Did a model make this?</td><td><span class="vs-of">Lighthouse, axe</span>Is this page fast, accessible and easy to find?</td></tr>
+<tr><th scope="row">What comes back</th><td><span class="vs-of">Slop Detector</span>Points for each habit, added up to a score from 0 to 100</td><td><span class="vs-of">AI detectors</span>A probability</td><td><span class="vs-of">Lighthouse, axe</span>Scores and a list of failed checks</td></tr>
+<tr><th scope="row">Same page, same answer</th><td><span class="vs-of">Slop Detector</span>Yes. When a rule changes, the version number does too</td><td><span class="vs-of">AI detectors</span>Until the model is trained again</td><td><span class="vs-of">Lighthouse, axe</span>Mostly. Speed varies from run to run</td></tr>
+<tr><th scope="row">Rules you can read</th><td><span class="vs-of">Slop Detector</span>Every rule and its points</td><td><span class="vs-of">AI detectors</span>None</td><td><span class="vs-of">Lighthouse, axe</span>Every check is documented</td></tr>
+<tr><th scope="row">Can AI crawlers read the page?</th><td><span class="vs-of">Slop Detector</span>Tells you, as a separate check</td><td><span class="vs-of">AI detectors</span>Does not look</td><td><span class="vs-of">Lighthouse, axe</span>Partly, with its search checks</td></tr>
+<tr><th scope="row">Price</th><td><span class="vs-of">Slop Detector</span>Free, open source (MIT)</td><td><span class="vs-of">AI detectors</span>Often paid, usually closed</td><td><span class="vs-of">Lighthouse, axe</span>Free, open source</td></tr></tbody></table>
+<div class="vs-notes">
+<div>
+<h3 class="h3">What fixed rules are good for</h3>
+<p class="sec-p">You can fail a build on the score and know the bar stays where it is. You can compare this year&#39;s page with last year&#39;s. And you can argue with any point, because it names the rule that put it there.</p>
+<p class="sec-p">A high score says that a page repeats many habits of ready-made templates. Who or what made it stays an open question.</p></div>
+<div>
+<h3 class="h3">Where the rules come from</h3>
+<p class="sec-p">The first ones come from <a class="link" href="https://www.adriankrebs.ch/blog/design-slop/" rel="noopener">Adrian Krebs</a>, who checked 1,590 Show HN pages for 16 such patterns in April 2026, and from <a class="link" href="https://x.com/MengTo/status/2058893181740359863" rel="noopener">Meng To&#39;s notes</a> on template design. We have added to them since.</p>
+<p class="sec-p">The points are our own judgment and still an <a class="link" href="https://github.com/ravidsrk/slop-detect/blob/main/CALIBRATION.md" rel="noopener">uncalibrated beta</a>. <a class="link" href="/docs#axes">Read every rule</a>.</p></div></div></section></div></main>
 <footer class="ft">
-  <div class="ft-inner">
-    <div class="ft-id">
-      <span class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 8 V3.5 H7.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M16.5 3.5 H21 V8" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M21 16 V20.5 H16.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M7.5 20.5 H3 V16" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><circle cx="12" cy="12" r="2.4" fill="#3FBE7A"/></svg></span>
-      <span class="ft-word">slop-detect</span>
-      <span class="ft-meta">© 2026 · MIT</span>
-    </div>
-    <div class="ft-links">
-      <a href="/leaderboard">leaderboard</a>
-      <a href="/docs">docs</a>
-      <a href="/directory">directory</a>
-      <a href="/privacy.md">privacy</a>
-      <a href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">github ↗</a>
-    </div>
-  </div>
-  <div class="ft-note">
-    <span class="ft-fp">A fingerprint, not a verdict.</span>
-    <span class="ft-repro">Reproduce: npx slop-detect &lt;url&gt;</span>
-  </div>
-</footer>
-<script>
-(function(){
-  // Corpus records (public/leaderboard.json) carry score/grade/tier/patternsFlagged
-  // but no per-pattern list, and unscannable sites are recorded as scored:false
-  // with a reason. Render exactly that: no invented grades, tells, or radar shapes.
-  // Individual grades and their pattern counts come only from /api/opt-in, and
-  // only for email-verified directory listings. The corpus file is not permission
-  // to print a grade, or to attach its pattern count to a public score.
-  var byDomain = {};
-  var claimed = {};
-  var corpusState = 'loading'; // 'loading' | 'ready' | 'error'
-  var optInState = 'loading'; // 'loading' | 'ready' | 'error'
-  var optSeq = 0;
-
-  var CAT_MAP = {
-    slop_fonts: 0, tight_tracking: 0, all_caps_labels: 0,
-    purple_accent: 1, cream_default_bg: 1, perma_dark_mode: 1, neon_dark_palette: 1,
-    centered_hero: 2, generic_3col_grid: 2, bento_grid: 2, pricing_3tier: 2, nested_cards: 2,
-    gradient_text: 3, gradient_backgrounds: 3, glassmorphism: 3, glow_shadows: 3, aurora_mesh_gradient: 3,
-    ai_sparkle_badges: 4, unsplash_stock: 4, gradient_avatars: 4
-  };
-
-  function isScored(site) {
-    return !!site && site.scored === true;
+<div class="ft-inner">
+<div class="ft-id"><a class="logo" href="/" aria-label="slop-detect home"><span class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 8 V3.5 H7.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M16.5 3.5 H21 V8" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M21 16 V20.5 H16.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M7.5 20.5 H3 V16" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><circle cx="12" cy="12" r="2.4" fill="#3FBE7A"/></svg></span><span class="logo-word logo-word-dark">slop-detect</span></a>
+<p class="ft-fp">A fingerprint, not a verdict.</p>
+<p class="ft-repro">Reproduce: npx slop-detect &lt;domain&gt;</p>
+<p class="ft-meta">© 2026 slop-detect. MIT licensed.</p></div>
+<div class="ft-links">
+<p class="ft-h">Use it</p><a href="/">Scan a page</a><a href="/compare">Compare two pages</a><a href="/leaderboard">Leaderboard</a><a href="/directory">Directory</a><a href="/dashboard">Dashboard</a></div>
+<div class="ft-links">
+<p class="ft-h">Build with it</p><a href="/docs">Docs</a><a href="/docs#api">API</a><a href="/openapi.json">OpenAPI spec</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+<div class="ft-links">
+<p class="ft-h">About</p><a href="/blog">Blog</a><a href="/brand">Brand</a><a href="/pricing.md">Pricing</a><a href="/privacy.md">Privacy</a><a href="/terms.md">Terms</a></div></div>
+<script>(function(){
+  function handOff(url, extra) {
+    try {
+      sessionStorage.setItem('slop:scan', JSON.stringify({ url: url, at: Date.now(), extra: extra || '' }));
+      return true;
+    } catch (_) { return false; }
   }
-
-  // A per-category vector only when the record carries its real triggered list;
-  // null otherwise (the radar then shows just its guide rings).
-  function publicRow(site) {
-    if (!site || !site.domain) return null;
-    var row = claimed[String(site.domain).toLowerCase()];
-    if (!row || typeof row.score !== 'number' || !row.grade) return null;
-    return row;
-  }
-
-  function cleanVector(site) {
-    if (!publicRow(site) || !Array.isArray(site.triggered)) return null;
-    if (!site.triggered.length && site.patternsFlagged > 0) return null;
-    var vec = [1, 1, 1, 1, 1];
-    site.triggered.forEach(function(t){
-      var idx = CAT_MAP[t.id];
-      if (idx == null) return;
-      vec[idx] = Math.max(0.18, vec[idx] - (t.weight || 4) / 22);
-    });
-    return vec;
-  }
-
-  function tierColor(tier) {
-    if (tier === 'Clean') return '#0E6B3A';
-    if (tier === 'Mild') return '#78520A';
-    return '#A83223';
-  }
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
-      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-    });
-  }
-
-  function normDomain(v) {
-    return String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-  }
-
-  function renderCard(el, dom, site, colorHex) {
-    if (!el) return;
-    if (!site) {
-      el.innerHTML = '<div class="arena-dom">' + esc(dom) + '</div>' +
-        (corpusState === 'loading'
-          ? '<div class="arena-meta">Loading corpus record…</div>'
-          : '<div class="arena-meta">' + (corpusState === 'error' ? 'Corpus unavailable' : 'Not in static corpus') + '</div>' +
-            '<div class="arena-tells">Run a live Chromium scan to score this domain.</div>' +
-            '<a class="arena-link" href="/?url=' + encodeURIComponent(dom) + '">Scan ' + esc(dom) + ' live →</a>');
-      return;
-    }
-    if (!isScored(site)) {
-      el.innerHTML = '<div class="arena-dom" style="color:' + colorHex + '">' + esc(site.domain) + '</div>' +
-        '<div class="arena-meta">No successful scan on record' + (site.builtWith ? ' · ' + esc(site.builtWith) : '') + '</div>' +
-        '<div class="arena-tells">Corpus scan failed' + (site.reason ? ': ' + esc(site.reason) : '') + '. No grade recorded.</div>' +
-        '<a class="arena-link" href="/?url=' + encodeURIComponent(site.domain) + '">Scan ' + esc(site.domain) + ' live →</a>';
-      return;
-    }
-    var trig = Array.isArray(site.triggered) ? site.triggered : [];
-    var flagged = typeof site.patternsFlagged === 'number' ? site.patternsFlagged : trig.length;
-    var tells = trig.slice(0, 3).map(function(t){ return esc(t.short || t.label || t.id) + ' (+' + (t.weight || 0) + ')'; }).join(' · ');
-    var corpusTells = tells ||
-      (flagged === 0
-        ? '✓ 0 patterns flagged on record'
-        : flagged + ' pattern' + (flagged === 1 ? '' : 's') + ' flagged on record · per-category breakdown unavailable');
-    // A public card may only print the count that arrived with its score.
-    // Corpus triggered names and patternsFlagged describe a different result.
-    function countLine(n) {
-      if (n === 0) return '✓ 0 patterns flagged on record';
-      if (typeof n === 'number' && isFinite(n))
-        return n + ' pattern' + (n === 1 ? '' : 's') + ' flagged on record · per-category breakdown unavailable';
-      return 'Pattern count unavailable · per-category breakdown unavailable';
-    }
-    var pub = publicRow(site);
-    if (!pub) {
-      el.innerHTML =
-        '<div class="arena-dom" style="color:' + colorHex + '">' + esc(site.domain) + '</div>' +
-        '<div class="arena-meta">Public grade withheld · opt-in required' + (site.builtWith ? ' · ' + esc(site.builtWith) : '') + '</div>' +
-        '<div class="arena-tells">' + corpusTells + '</div>' +
-        '<a class="arena-link" href="/score/' + encodeURIComponent(site.domain) + '">Open score hub →</a>';
-      return;
-    }
-    var tc = tierColor(pub.tier);
-    el.innerHTML =
-      '<div class="arena-dom" style="color:' + colorHex + '">' + esc(site.domain) + '</div>' +
-      '<div class="arena-score-row" title="Slop score scale (lower is better): 0–9 Clean (A+/A/A-) · 10–27 Mild (B+/B/B-/C) · 28+ Heavy (D+/D/F)">' +
-        '<span class="arena-num">' + pub.score + '<small>/100</small></span>' +
-        '<span class="arena-grade" style="color:' + tc + '">· ' + esc(pub.grade) + '</span>' +
-      '</div>' +
-      '<div class="arena-meta">Slop score · lower is better · ' + esc(pub.tier) + (site.builtWith ? ' · ' + esc(site.builtWith) : '') + '</div>' +
-      '<div class="arena-tells">' + countLine(pub.patternsFlagged) + '</div>' +
-      '<a class="arena-link" href="/score/' + encodeURIComponent(site.domain) + '">Open score hub →</a>';
-  }
-
-  function renderRadar(siteA, siteB) {
-    var svg = document.getElementById('cmpRadarSvg');
-    if (!svg) return;
-    var labels = ['Type', 'Color', 'Layout', 'Effects', 'Imagery'];
-    var cx = 115, cy = 90, R = 48;
-    function pt(i, r) {
-      var a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-      return (cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1);
-    }
-    function poly(vec) {
-      return vec.map(function(v, i){ return pt(i, R * v); }).join(' ');
-    }
-    var rOuter = [0,1,2,3,4].map(function(i){ return pt(i, R); }).join(' ');
-    var rInner = [0,1,2,3,4].map(function(i){ return pt(i, R * 0.5); }).join(' ');
-    var vecA = cleanVector(siteA);
-    var vecB = cleanVector(siteB);
-    var axes = [0,1,2,3,4].map(function(i){
-      var a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-      var lx = cx + (R + 12) * Math.cos(a);
-      var ly = cy + (R + 12) * Math.sin(a) + 3;
-      var anchor = lx < cx - 6 ? 'end' : lx > cx + 6 ? 'start' : 'middle';
-      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + R * Math.cos(a)).toFixed(1) + '" y2="' + (cy + R * Math.sin(a)).toFixed(1) + '" stroke="#E4E6DF" stroke-width="1"/>' +
-        '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="#565750" font-size="11" font-family="var(--mono)" text-anchor="' + anchor + '">' + labels[i] + '</text>';
-    }).join('');
-    svg.innerHTML =
-      '<polygon points="' + rOuter + '" fill="none" stroke="#DBDDD6" stroke-width="1"/>' +
-      '<polygon points="' + rInner + '" fill="none" stroke="#E4E6DF" stroke-width="1"/>' +
-      axes +
-      (vecB ? '<polygon points="' + poly(vecB) + '" fill="rgba(201,64,46,0.12)" stroke="#A83223" stroke-width="1.8" stroke-dasharray="4 3"/>' : '') +
-      (vecA ? '<polygon points="' + poly(vecA) + '" fill="rgba(31,168,94,0.16)" stroke="#0E6B3A" stroke-width="2"/>' : '');
-  }
-
-  function updateComparison() {
-    var domA = normDomain(document.getElementById('cmpA').value) || 'stripe.com';
-    var domB = normDomain(document.getElementById('cmpB').value) || 'bolt.new';
-    var siteA = byDomain[domA] || null;
-    var siteB = byDomain[domB] || null;
-    renderCard(document.getElementById('cardA'), domA, siteA, '#0E6B3A');
-    renderCard(document.getElementById('cardB'), domB, siteB, '#A83223');
-    renderRadar(siteA, siteB);
-
-    var deltaEl = document.getElementById('cmpDeltaSummary');
-    if (deltaEl) {
-      if (corpusState === 'loading') {
-        deltaEl.textContent = 'Loading corpus benchmarks…';
-      } else if (corpusState === 'error') {
-        deltaEl.textContent = 'Corpus unavailable: could not load the benchmark records, so no comparison. Run a live scan instead.';
-      } else if (isScored(siteA) && isScored(siteB)) {
-        var pubA = publicRow(siteA);
-        var pubB = publicRow(siteB);
-        if (optInState === 'loading') {
-          deltaEl.textContent = 'Checking which grades are public…';
-        } else if (pubA && pubB) {
-          var diff = pubB.score - pubA.score;
-          if (diff === 0) {
-            deltaEl.textContent = siteA.domain + ' and ' + siteB.domain + ' tie at ' + pubA.score + '/100.';
-          } else {
-            var cleaner = diff > 0 ? siteA : siteB;
-            var heavier = diff > 0 ? siteB : siteA;
-            var cleanerScore = diff > 0 ? pubA.score : pubB.score;
-            var heavierScore = diff > 0 ? pubB.score : pubA.score;
-            deltaEl.textContent = cleaner.domain + ' is ' + Math.abs(diff) + ' pts cleaner than ' + heavier.domain + ' (' + cleanerScore + '/100 vs ' + heavierScore + '/100).';
-          }
-        } else {
-          deltaEl.textContent = 'Public grades are withheld until each domain owner opts in via an email-verified directory listing.';
-        }
-      } else {
-        var missing = [siteA ? null : domA, siteB ? null : domB, siteA && !isScored(siteA) ? domA : null, siteB && !isScored(siteB) ? domB : null].filter(Boolean);
-        deltaEl.textContent = 'No comparison: ' + missing.join(' and ') + ' ha' + (missing.length === 1 ? 's' : 've') + ' no successful scan on record.';
-      }
-      if (corpusState === 'ready' && publicRow(siteA) && publicRow(siteB) && !(cleanVector(siteA) && cleanVector(siteB))) {
-        deltaEl.textContent += ' Per-category radar unavailable: the corpus records totals only.';
-      }
-    }
-  }
-
-  var q = new URLSearchParams(location.search);
-  if (q.get('a')) document.getElementById('cmpA').value = normDomain(q.get('a'));
-  if (q.get('b')) document.getElementById('cmpB').value = normDomain(q.get('b'));
-
-  function wantedDomains() {
-    var set = {};
-    Object.keys(byDomain).forEach(function(d){ set[d] = true; });
-    var a = normDomain(document.getElementById('cmpA').value);
-    var b = normDomain(document.getElementById('cmpB').value);
-    if (a) set[a] = true;
-    if (b) set[b] = true;
-    return Object.keys(set);
-  }
-
-  function loadOptIn() {
-    var seq = ++optSeq;
-    var domains = wantedDomains();
-    optInState = 'loading';
-    if (!domains.length) { optInState = 'ready'; updateComparison(); return; }
-    fetch('/api/opt-in?domains=' + encodeURIComponent(domains.join(','))).then(function(r){
-      return r && r.ok ? r.json() : null;
-    }).then(function(data){
-      if (seq !== optSeq) return;
-      optInState = 'ready';
-      claimed = {};
-      var rows = data && data.domains && typeof data.domains === 'object' ? data.domains : {};
-      Object.keys(rows).forEach(function(d){
-        var row = rows[d];
-        if (row && typeof row.score === 'number' && row.grade) claimed[String(d).toLowerCase()] = row;
-      });
-      updateComparison();
-    }).catch(function(){
-      if (seq !== optSeq) return;
-      optInState = 'error';
-      claimed = {};
-      updateComparison();
-    });
-  }
-
-  document.getElementById('cmpForm').addEventListener('submit', function(e){
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (e.defaultPrevented || !f || !f.classList || !f.classList.contains('scan')) return;
+    if (!/\/score$/.test(f.getAttribute('action') || '')) return;
+    var input = f.querySelector('.scan-input');
+    var v = input ? input.value.trim() : '';
+    if (!v || !handOff(v)) return;
     e.preventDefault();
-    updateComparison();
-    loadOptIn();
+    window.location.href = '/?url=' + encodeURIComponent(v);
   });
+  document.addEventListener('click', function (e) {
+    var again = e.target && e.target.closest ? e.target.closest('a[data-scan]') : null;
+    if (again) { handOff(again.getAttribute('data-scan'), again.getAttribute('data-scan-with')); return; }
+    var b = e.target && e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (b) {
+      var box = b.closest('.cb-box');
+      var code = box ? box.querySelector('code') : null;
+      if (!code || !navigator.clipboard) return;
+      navigator.clipboard.writeText(code.textContent).then(function () {
+        b.textContent = 'Copied';
+        setTimeout(function () { b.textContent = 'Copy'; }, 1800);
+      }, function () { b.textContent = 'Press Ctrl+C'; });
+      return;
+    }
+    var menu = document.querySelector('.nav-menu[open]');
+    if (menu && (!menu.contains(e.target) || e.target.closest('a'))) menu.removeAttribute('open');
+  });
+  document.addEventListener('keydown', function (e) {
+    var menu = document.querySelector('.nav-menu[open]');
+    if (e.key === 'Escape' && menu) {
+      menu.removeAttribute('open');
+      menu.querySelector('summary').focus();
+    }
+  });
+})();</script></footer>
+<div class="flash" id="flash" role="status" aria-live="polite"></div>
+<script>/* global window, location */
+// What every page that runs a scan shares: reading an address, proving that a person
+// asked, saying what went wrong, and keeping the picture for the result page. The page
+// sources put this in front of their own script, inside the same <script> tag.
+// eslint-disable-next-line no-unused-vars -- used by the script that follows it
+const slopScan = (function () {
+  'use strict';
 
-  document.querySelectorAll('.arena-chip').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      document.getElementById('cmpA').value = btn.getAttribute('data-a');
-      document.getElementById('cmpB').value = btn.getAttribute('data-b');
-      updateComparison();
-      loadOptIn();
+  // ── addresses ──────────────────────────────────────────────────────────────
+  // The field shows a fixed "https://", so an address put into it must not bring its own.
+  function stripScheme(u) {
+    return String(u == null ? '' : u)
+      .trim()
+      .replace(/^https?:\/\//i, '');
+  }
+  function domainOf(u) {
+    try {
+      return new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '');
+    } catch (_) {
+      return u;
+    }
+  }
+  // An address with http:// keeps it, since that site may not have https. The fixed part in
+  // front of the field then steps aside.
+  const isHttp = (u) => /^http:\/\//i.test(u.trim());
+  // A page on the visitor's own machine or network. Our browser can't open it.
+  function isLocal(u) {
+    const host = domainOf(u).toLowerCase();
+    return (
+      /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|\[::1\])/.test(host) || /\.local$/.test(host)
+    );
+  }
+
+  // ── what to say when the server says no ────────────────────────────────────
+  function explain(status, d) {
+    if (status === 429)
+      return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
+    if (d.error === 'turnstile_required')
+      return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
+    if (status === 400)
+      return [
+        d.error || "That address didn't work.",
+        'Use the address of a public page, like yourdomain.com.',
+      ];
+    const later = status >= 500 ? 'Nothing was saved. Try again in a minute.' : '';
+    return [d.message || d.error || 'Something went wrong on our side.', d.hint || later];
+  }
+
+  // ── proof that a person asked (Cloudflare Turnstile) ───────────────────────
+  // A token is used once, so ask for a new one after each scan.
+  let token = null;
+  let widget = null;
+  let asking = false; // the widget is waiting for a click
+  let failedAt = 0;
+  function mount(host) {
+    if (widget !== null || !window.turnstile || window.__noTurnstile) return;
+    widget = window.turnstile.render(host, {
+      sitekey: window.__TURNSTILE_SITEKEY || '0x4AAAAAADWirXpm1gXBhB5E', // public
+      theme: 'light',
+      appearance: 'interaction-only', // stays invisible unless a person has to act
+      callback: (t) => {
+        token = t;
+        asking = false;
+      },
+      'before-interactive-callback': () => {
+        asking = true;
+      },
+      'error-callback': () => {
+        token = null;
+        asking = false;
+        failedAt = Date.now();
+      },
+      'expired-callback': () => {
+        token = null;
+      },
     });
-  });
+  }
+  function mountTurnstile(host) {
+    // Our key only works on our own domain, so a local copy of the site goes without.
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.__TURNSTILE_SITEKEY)
+      window.__noTurnstile = true;
+    if (window.__noTurnstile) return;
+    const mounting = setInterval(() => {
+      mount(host);
+      if (widget !== null || window.__noTurnstile) clearInterval(mounting);
+    }, 100);
+    setTimeout(() => clearInterval(mounting), 15000);
+  }
+  // Resolves to a token, or to null when there is none to be had; the server decides
+  // whether that is good enough. `onAsk` runs while the widget waits for a click.
+  function getToken(onAsk) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const look = () => {
+        // After an error the widget tries again by itself, so give it a moment.
+        const limit = asking ? 60000 : failedAt ? 2500 : 7000;
+        if (token) return resolve(token);
+        if (window.__noTurnstile || Date.now() - start > limit) return resolve(null);
+        if (asking && onAsk) onAsk();
+        setTimeout(look, 100);
+      };
+      look();
+    });
+  }
+  function renewToken() {
+    token = null;
+    if (window.turnstile && widget !== null) {
+      try {
+        window.turnstile.reset(widget);
+      } catch (_) {}
+    }
+  }
 
-  updateComparison();
-
-  fetch('/leaderboard.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
-    if (!data || !Array.isArray(data.sites)) { corpusState = 'error'; optInState = 'error'; updateComparison(); return; }
-    corpusState = 'ready';
-    var dl = document.getElementById('corpusDomains');
-    data.sites.forEach(function(s){
-      if (!s || !s.domain) return;
-      byDomain[s.domain.toLowerCase()] = s;
-      if (dl && isScored(s)) {
-        var opt = document.createElement('option');
-        opt.value = s.domain;
-        dl.appendChild(opt);
+  // ── what this tab keeps ────────────────────────────────────────────────────
+  // The picture of the page and the raw data never reach our storage. They wait here, in
+  // this tab, for the result page to pick up. Only the last three scans are kept.
+  const KEPT = ['pic', 'aeo', 'raw'];
+  const drop = (id) => KEPT.forEach((k) => sessionStorage.removeItem('slop:' + k + ':' + id));
+  function keep(id, data, aeo) {
+    const { picture, starterDesignMd } = data;
+    const rest = { ...data, ...(aeo ? { aeo } : {}) };
+    ['picture', 'outline', 'unsaved', 'starterDesignMd'].forEach((k) => delete rest[k]);
+    const json = JSON.stringify(rest, null, 2);
+    const put = () => {
+      if (picture) sessionStorage.setItem('slop:pic:' + id, JSON.stringify({ parts: picture }));
+      if (aeo) sessionStorage.setItem('slop:aeo:' + id, JSON.stringify(aeo));
+      sessionStorage.setItem('slop:raw:' + id, JSON.stringify({ json, designMd: starterDesignMd }));
+    };
+    try {
+      let ids = JSON.parse(sessionStorage.getItem('slop:kept') || '[]').filter((x) => x !== id);
+      while (ids.length > 2) drop(ids.shift());
+      try {
+        put();
+      } catch (_) {
+        // Full: make room, then try once more. The result page works without all this.
+        ids.forEach(drop);
+        ids = [];
+        put();
       }
-    });
-    loadOptIn();
-  }).catch(function(){ corpusState = 'error'; optInState = 'error'; updateComparison(); });
+      sessionStorage.setItem('slop:kept', JSON.stringify([...ids, id]));
+    } catch (_) {
+      try {
+        drop(id);
+      } catch (__) {}
+    }
+  }
+
+  // A scan box or a "Scan again" link on this site leaves a note in sessionStorage before
+  // it comes here (SHELL_SCRIPT in _ui.tsx). Only our own pages can write one, so a scan
+  // may start at once when the note is about `address`. Returns its extras, or null.
+  function takeNote(address) {
+    let note = null;
+    try {
+      note = JSON.parse(sessionStorage.getItem('slop:scan') || 'null');
+      // Reloading, or coming back here later, should show the form.
+      sessionStorage.removeItem('slop:scan');
+    } catch (_) {}
+    const fresh = note && address && note.url === address && Date.now() - note.at < 15000;
+    return fresh ? String(note.extra || '').split(' ') : null;
+  }
+
+  return {
+    stripScheme,
+    domainOf,
+    isHttp,
+    isLocal,
+    explain,
+    mountTurnstile,
+    getToken,
+    renewToken,
+    keep,
+    drop,
+    takeNote,
+  };
 })();
-</script>
-</body>
-</html>
+/* global document, window, location, history, slopScan */
+// Behaviour of /compare, inlined into public/compare/index.html.
+//
+// "Compare" scans both pages and opens /compare/<scan>/<scan>. A page whose result we
+// already have (the one the visitor came from, or the one that worked last time) is not
+// scanned again.
+//
+// Before that, each field says what is on record for its address: the benchmark behind the
+// leaderboard (leaderboard.json) names the sites, and /api/opt-in has the scores their
+// owners agreed to publish. Nothing else about a third party's score may appear here.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const fields = [$('cmpA'), $('cmpB')];
+  const cards = [$('cardA'), $('cardB')];
+  const summary = $('cmpDeltaSummary');
+  const esc = (s) =>
+    String(s == null ? '' : s).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    );
+  const nameOf = (field) => slopScan.domainOf(field.value.trim()).toLowerCase();
+  const plain = (u) => slopScan.stripScheme(u).replace(/\/$/, '');
+
+  // Results we can use as they are: { address, id } per field.
+  const have = [null, null];
+  const usable = (i) => have[i] && have[i].address === plain(fields[i].value);
+
+  // ── what is on record ──────────────────────────────────────────────────────
+  let benchmark = 'loading'; // loading, ready or error
+  let sites = {};
+  let published = {}; // scores whose owners opted in
+  let asked = 0;
+
+  const flagged = (n) =>
+    n === 0
+      ? '✓ 0 patterns flagged on record'
+      : `${n} pattern${n === 1 ? '' : 's'} flagged on record, breakdown unavailable`;
+
+  function describe(name) {
+    if (!name) return '';
+    if (benchmark === 'loading') return 'Looking it up…';
+    if (benchmark === 'error') return 'Corpus unavailable, so we can’t say what is on record.';
+    const own = published[name];
+    if (own) {
+      const count =
+        typeof own.patternsFlagged === 'number'
+          ? flagged(own.patternsFlagged)
+          : 'Pattern count unavailable';
+      return (
+        `<b class="arena-num">${Number(own.score)}<small>/100</small></b> ` +
+        `<span class="arena-grade">${esc(own.grade)}</span>, ${esc(own.tier)}. ${count}. ` +
+        `<a class="link" href="/score/${encodeURIComponent(name)}">Open its page</a>`
+      );
+    }
+    const site = sites[name];
+    if (!site) return '';
+    if (site.scored !== true)
+      return (
+        `No successful scan on record${site.reason ? ` (${esc(site.reason)})` : ''}. ` +
+        'The site turned our browser away, so a new scan may fail too.'
+      );
+    return `${flagged(site.patternsFlagged)}. Its score is private (opt-in required).`;
+  }
+
+  function summarize([a, b]) {
+    if (!a || !b || benchmark === 'loading') return '';
+    if (benchmark === 'error')
+      return 'Corpus unavailable, but you can still scan both pages with Compare.';
+    const failed = [a, b].filter((n) => sites[n] && sites[n].scored !== true && !published[n]);
+    if (failed.length)
+      return `${failed.join(' and ')} ha${failed.length === 1 ? 's' : 've'} no successful scan on record.`;
+    if (published[a] && published[b]) {
+      const gap = published[b].score - published[a].score;
+      if (!gap) return `A tie on record: both score ${published[a].score}.`;
+      const [low, high] = gap > 0 ? [a, b] : [b, a];
+      return `On record, ${low} comes out cleaner, with ${published[low].score} points against ${published[high].score}.`;
+    }
+    if (sites[a] || sites[b])
+      return 'Public scores are withheld until each domain owner opts in. Press Compare to scan both pages yourself.';
+    return '';
+  }
+
+  function showRecords() {
+    const names = fields.map(nameOf);
+    names.forEach((name, i) => {
+      cards[i].innerHTML = usable(i)
+        ? `We already have <a class="link" href="/r/${have[i].id}">its result</a> and will use that.`
+        : describe(name);
+    });
+    summary.textContent = summarize(names);
+  }
+
+  async function lookUp() {
+    showRecords();
+    const mine = ++asked;
+    const names = fields.map(nameOf).filter(Boolean);
+    if (benchmark !== 'ready' || !names.length) return;
+    let rows = {};
+    try {
+      const r = await fetch('/api/opt-in?domains=' + encodeURIComponent(names.join(',')));
+      const data = r.ok ? await r.json() : null;
+      rows = (data && data.domains) || {};
+    } catch (_) {
+      // Then nothing is public as far as we know.
+    }
+    if (mine !== asked) return;
+    published = {};
+    Object.keys(rows).forEach((name) => {
+      const row = rows[name];
+      if (row && typeof row.score === 'number' && row.grade) published[name.toLowerCase()] = row;
+    });
+    showRecords();
+  }
+
+  // ── the form ───────────────────────────────────────────────────────────────
+  const boxOf = (field) => field.closest('.scan');
+  function tidy(field) {
+    if (/^https:\/\//i.test(field.value)) field.value = slopScan.stripScheme(field.value);
+    const box = boxOf(field);
+    if (box) box.classList.toggle('is-http', slopScan.isHttp(field.value));
+  }
+  function fill(a, b) {
+    [a, b].forEach((address, i) => {
+      if (address == null) return;
+      fields[i].value = slopScan.isHttp(address) ? address : slopScan.stripScheme(address);
+      tidy(fields[i]);
+    });
+  }
+  fields.forEach((field, i) => {
+    field.addEventListener('input', () => {
+      tidy(field);
+      field.removeAttribute('aria-invalid');
+      cards[i].innerHTML = '';
+      summary.textContent = '';
+    });
+    field.addEventListener('change', lookUp);
+  });
+  // Say what is wrong, right under the field it is about.
+  function complain(i, what, then) {
+    fields[i].setAttribute('aria-invalid', 'true');
+    cards[i].innerHTML = `<span class="cmp-bad"><b>${esc(what)}</b> ${esc(then || '')}</span>`;
+  }
+
+  // ── scanning both ──────────────────────────────────────────────────────────
+  let running = null;
+  let clock = null;
+  const root = document.documentElement;
+  const title = document.title;
+
+  // The server answers once, at the end of a scan, so these lines go by the clock. They
+  // name what a scan does in that order, not a measured progress.
+  const STEPS = [
+    [0, 'Opening the pages in a real browser.'],
+    [4, 'Waiting for their fonts and images.'],
+    [8, 'Measuring type, color and layout.'],
+    [20, 'Still going. Slow pages can take a minute.'],
+  ];
+  let ask = false; // a box has to be ticked first
+  function startWaiting(names, ready) {
+    root.classList.add('is-scanning');
+    document.title = 'Comparing…';
+    $('waitName').textContent = names.join(' and ');
+    names.forEach((name, i) => {
+      $('waitOf' + i).textContent = name;
+      $('waitAt' + i).textContent = ready[i] ? 'Already scanned' : 'Scanning';
+      $('wait' + i).classList.toggle('is-done', ready[i]);
+    });
+    window.scrollTo(0, 0);
+    $('waitName').focus({ preventScroll: true });
+    const t0 = Date.now();
+    const tick = () => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
+      const line = ask
+        ? 'Please tick the box below first.'
+        : STEPS.filter(([from]) => s >= from).pop()[1];
+      if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
+    };
+    clearInterval(clock);
+    tick();
+    clock = setInterval(tick, 1000);
+  }
+  function showForm() {
+    if (running) running.abort();
+    running = null;
+    clearInterval(clock);
+    root.classList.remove('is-scanning');
+    document.title = title;
+  }
+
+  async function compare({ refresh = false } = {}) {
+    const urls = fields.map((f) => f.value.trim());
+    let wrong = -1;
+    const stop = (i, what, then) => {
+      complain(i, what, then);
+      if (wrong < 0) wrong = i;
+    };
+    urls.forEach((url, i) => {
+      if (!url) stop(i, 'Paste the address of a page.', 'For example yourdomain.com.');
+      else if (slopScan.isLocal(url))
+        stop(i, "We can't reach a page on your own machine.", 'Use the address of a public page.');
+    });
+    const names = urls.map(plain);
+    if (wrong < 0 && names[0].toLowerCase() === names[1].toLowerCase())
+      stop(1, 'That is the same page twice.', 'Compare it with a different one.');
+    if (wrong >= 0) {
+      fields[wrong].focus();
+      return;
+    }
+
+    const ready = fields.map((_, i) => !refresh && !!usable(i));
+    startWaiting(names, ready);
+    const mine = (running = new AbortController());
+    const scan = async (url, i, pass) => {
+      const r = await fetch('/api/scan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(pass ? { 'X-Turnstile-Token': pass } : {}),
+        },
+        body: JSON.stringify({
+          url,
+          axes: ['design', 'copy', 'craft'],
+          picture: true,
+          ...(refresh ? { refresh: true } : {}),
+        }),
+        signal: mine.signal,
+      });
+      const data = await r.json().catch(() => ({ error: '' }));
+      const failed = !r.ok || typeof data.error === 'string';
+      $('waitAt' + i).textContent = failed ? 'No result' : 'Done';
+      $('wait' + i).classList.add('is-done');
+      return failed ? { why: slopScan.explain(r.status, data) } : { data };
+    };
+    const lost = () => ({
+      why: ["We couldn't reach our server.", 'Check your connection, then try again.'],
+    });
+
+    // Each scan needs its own proof that a person asked, so they start one after the other
+    // and then run side by side.
+    const jobs = [];
+    for (const [i, url] of urls.entries()) {
+      if (ready[i]) {
+        jobs.push({ data: { id: have[i].id } });
+        continue;
+      }
+      const pass = await slopScan.getToken(() => {
+        ask = true;
+      });
+      ask = false;
+      if (mine.signal.aborted) return;
+      slopScan.renewToken();
+      jobs.push(scan(url, i, pass).catch(lost));
+    }
+    const done = await Promise.all(jobs);
+    if (mine.signal.aborted) return;
+
+    done.forEach(({ data }, i) => {
+      if (!data || !data.id) return;
+      if (data.picture) slopScan.keep(data.id, data);
+      have[i] = { address: names[i], id: data.id };
+    });
+    if (done.every((d) => d.data && d.data.id)) {
+      // The Back button should find the form as it was.
+      const back = names.map((n, i) => `${'ab'[i]}=${encodeURIComponent(n)}`).join('&');
+      history.replaceState(null, '', '/compare?' + back);
+      window.location.href = '/compare/' + have.map((h) => h.id).join('/');
+      return;
+    }
+
+    // At least one is missing. Say so next to its field, and keep what did work.
+    showForm();
+    showRecords();
+    summary.textContent = '';
+    const failed = done.map((d) => (d.why ? d.why.join(' ') : ''));
+    if (failed[0] && failed[0] === failed[1]) summary.textContent = failed[0];
+    else done.forEach(({ why }, i) => why && complain(i, ...why));
+    done.forEach(({ data }, i) => {
+      if (!data || data.score == null) return;
+      const link = data.id ? ` <a class="link" href="/r/${esc(data.id)}">See its result</a>` : '';
+      cards[i].innerHTML = `This one worked: ${Number(data.score)}/100, ${esc(data.tier)}.${link}`;
+    });
+    if (!failed.some(Boolean))
+      summary.textContent = 'We could not save both results. Try again in a minute.';
+    fields[failed[0] ? 0 : 1].focus();
+  }
+
+  const form = $('cmpForm');
+  form.noValidate = true; // our own message is easier to see than the browser's bubble
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    compare();
+  });
+  $('waitStop').addEventListener('click', () => {
+    showForm();
+    fields[0].focus();
+  });
+  document.querySelectorAll('.examples button').forEach((b) => {
+    b.addEventListener('click', () => {
+      fill(b.dataset.a, b.dataset.b);
+      compare();
+    });
+  });
+  // Coming back with the browser's Back button can restore the page mid-scan.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) showForm();
+  });
+
+  // /compare?a=…&b=… fills in the form and stops there: a link from another site must not be
+  // able to spend a visitor's scans. "Scan both again" on our own pages starts at once.
+  const q = new URLSearchParams(location.search);
+  fill(q.get('a'), q.get('b'));
+  // A result page adds the id of its scan.
+  const from = /^[a-z0-9]{4,16}$/i.exec(q.get('scan') || '');
+  if (from && q.get('a')) have[0] = { address: plain(q.get('a')), id: from[0] };
+  slopScan.mountTurnstile('#turnstile-host');
+  const extra = slopScan.takeNote(q.get('a') + ' ' + q.get('b'));
+  if (extra) compare({ refresh: extra.includes('refresh') });
+  else if (q.get('a')) (fields[1].value ? $('cmpGo') : fields[1]).focus();
+
+  showRecords();
+  fetch('/leaderboard.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data || !Array.isArray(data.sites)) throw new Error('no data');
+      benchmark = 'ready';
+      sites = {};
+      data.sites.forEach((site) => {
+        if (!site || !site.domain) return;
+        sites[site.domain.toLowerCase()] = site;
+        if (site.scored !== true) return;
+        const option = document.createElement('option');
+        option.value = site.domain;
+        $('corpusDomains').appendChild(option);
+      });
+      return lookUp();
+    })
+    .catch(() => {
+      benchmark = 'error';
+      showRecords();
+    });
+})();
+</script></body></html>

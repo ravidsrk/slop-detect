@@ -611,7 +611,7 @@ const FOOTER_GROUPS = [
     label: 'Use it',
     links: [
       { href: '/', label: 'Scan a page' },
-      { href: '/compare', label: 'Compare two sites' },
+      { href: '/compare', label: 'Compare two pages' },
       { href: '/leaderboard', label: 'Leaderboard' },
       { href: '/directory', label: 'Directory' },
       { href: '/dashboard', label: 'Dashboard' },

@@ -1,4 +1,4 @@
-/* global document, window, location, history, matchMedia */
+/* global document, window, location, history, slopScan */
 // The home page's behaviour, inlined into public/index.html by scripts/build-pages.ts.
 //
 // One scan has three outcomes. Saved: go to /r/<id>. Not saved (a private scan, or
@@ -6,6 +6,7 @@
 // come back to the form with the address still in it and say what went wrong.
 (function () {
   'use strict';
+  const { stripScheme, domainOf, isHttp, explain, keep, drop } = slopScan;
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
   const form = $('form'),
@@ -16,22 +17,6 @@
   const TITLE = document.title;
 
   // ── the address field ──────────────────────────────────────────────────────
-  // The field shows a fixed "https://", so an address put into it must not bring its own.
-  function stripScheme(u) {
-    return String(u == null ? '' : u)
-      .trim()
-      .replace(/^https?:\/\//i, '');
-  }
-  function domainOf(u) {
-    try {
-      return new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '');
-    } catch (_) {
-      return u;
-    }
-  }
-  // An address with http:// keeps it, since that site may not have https. The fixed part in
-  // front of the field then steps aside.
-  const isHttp = (u) => /^http:\/\//i.test(u.trim());
   const showScheme = () => form.classList.toggle('is-http', isHttp(urlInput.value));
   urlInput.addEventListener('input', () => {
     if (/^https:\/\//i.test(urlInput.value)) urlInput.value = stripScheme(urlInput.value);
@@ -73,21 +58,6 @@
     setTimeout(() => el.classList.remove('show'), 2400);
   }
 
-  // What to tell someone when the server says no.
-  function explain(status, d) {
-    if (status === 429)
-      return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
-    if (d.error === 'turnstile_required')
-      return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
-    if (status === 400)
-      return [
-        d.error || "That address didn't work.",
-        'Use the address of a public page, like yourdomain.com.',
-      ];
-    const later = status >= 500 ? 'Nothing was saved. Try again in a minute.' : '';
-    return [d.message || d.error || 'Something went wrong on our side.', d.hint || later];
-  }
-
   // ── the waiting state ──────────────────────────────────────────────────────
   // The server sends one answer at the end, so these lines go by the clock. They name what
   // a scan does in that order, not a measured progress.
@@ -107,22 +77,12 @@
     $('waitName').textContent = name;
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
-    const stops = [...document.querySelectorAll('#waitSheet [data-stop]')];
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const t0 = Date.now();
-    let at = 0;
     const tick = () => {
       const s = Math.floor((Date.now() - t0) / 1000);
       $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
       const line = STEPS.filter(([from]) => s >= from).pop()[1];
       if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-      if (s % 2 || !stops.length || (still && s)) return;
-      const box = stops[at++ % stops.length].style;
-      const frame = $('waitFrame').style;
-      frame.left = parseFloat(box.left) - 1.4 + '%';
-      frame.top = parseFloat(box.top) - 1.6 + '%';
-      frame.width = parseFloat(box.width) + 2.8 + '%';
-      frame.height = parseFloat(box.height) + 3.2 + '%';
     };
     clearInterval(clock);
     tick();
@@ -146,95 +106,7 @@
     if (e.persisted) showForm();
   });
 
-  // ── proof that a person asked (Cloudflare Turnstile) ───────────────────────
-  // The site key is public. A token is used once, so ask for a new one after each scan.
-  const TURNSTILE_SITEKEY = window.__TURNSTILE_SITEKEY || '0x4AAAAAADWirXpm1gXBhB5E';
-  let token = null;
-  let widget = null;
-  let asking = false; // the widget is waiting for a click
-  let failedAt = 0;
-  // Our key only works on our own domain, so a local copy of the site goes without.
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.__TURNSTILE_SITEKEY)
-    window.__noTurnstile = true;
-  function mountTurnstile() {
-    if (widget !== null || !window.turnstile || window.__noTurnstile) return;
-    widget = window.turnstile.render('#turnstile-host', {
-      sitekey: TURNSTILE_SITEKEY,
-      theme: 'light',
-      appearance: 'interaction-only', // stays invisible unless a person has to act
-      callback: (t) => {
-        token = t;
-        asking = false;
-      },
-      'before-interactive-callback': () => {
-        asking = true;
-      },
-      'error-callback': () => {
-        token = null;
-        asking = false;
-        failedAt = Date.now();
-      },
-      'expired-callback': () => {
-        token = null;
-      },
-    });
-  }
-  const mounting = setInterval(() => {
-    mountTurnstile();
-    if (widget !== null || window.__noTurnstile) clearInterval(mounting);
-  }, 100);
-  setTimeout(() => clearInterval(mounting), 15000);
-
-  // Resolves to a token, or to null when there is none to be had; the server decides
-  // whether that is good enough.
-  function ensureTurnstileToken() {
-    return new Promise((resolve) => {
-      const start = Date.now();
-      const look = () => {
-        // After an error the widget tries again by itself, so give it a moment.
-        const limit = asking ? 60000 : failedAt ? 2500 : 7000;
-        if (token) return resolve(token);
-        if (window.__noTurnstile || Date.now() - start > limit) return resolve(null);
-        if (asking) $('waitLine').textContent = 'Please tick the box below first.';
-        setTimeout(look, 100);
-      };
-      look();
-    });
-  }
-
-  // ── what this tab keeps ────────────────────────────────────────────────────
-  // The picture of the page and the raw data never reach our storage. They wait here, in
-  // this tab, for the result page to pick up. Only the last three scans are kept.
-  const KEPT = ['pic', 'aeo', 'raw'];
-  const drop = (id) => KEPT.forEach((k) => sessionStorage.removeItem('slop:' + k + ':' + id));
-  function keep(id, data, aeo) {
-    const { picture, starterDesignMd } = data;
-    const rest = { ...data, ...(aeo ? { aeo } : {}) };
-    ['picture', 'outline', 'unsaved', 'starterDesignMd'].forEach((k) => delete rest[k]);
-    const json = JSON.stringify(rest, null, 2);
-    const put = () => {
-      if (picture) sessionStorage.setItem('slop:pic:' + id, JSON.stringify({ parts: picture }));
-      if (aeo) sessionStorage.setItem('slop:aeo:' + id, JSON.stringify(aeo));
-      sessionStorage.setItem('slop:raw:' + id, JSON.stringify({ json, designMd: starterDesignMd }));
-    };
-    try {
-      let ids = JSON.parse(sessionStorage.getItem('slop:kept') || '[]').filter((x) => x !== id);
-      while (ids.length > 2) drop(ids.shift());
-      try {
-        put();
-      } catch (_) {
-        // Full: make room, then try once more. The result page works without all this.
-        ids.forEach(drop);
-        ids = [];
-        put();
-      }
-      sessionStorage.setItem('slop:kept', JSON.stringify([...ids, id]));
-    } catch (_) {
-      try {
-        drop(id);
-      } catch (__) {}
-    }
-  }
+  slopScan.mountTurnstile('#turnstile-host');
 
   // ── a scan ─────────────────────────────────────────────────────────────────
   async function scan({ refresh = false } = {}) {
@@ -244,11 +116,7 @@
       urlInput.focus();
       return;
     }
-    const host = domainOf(url).toLowerCase();
-    if (
-      /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|\[::1\])/.test(host) ||
-      /\.local$/.test(host)
-    ) {
+    if (slopScan.isLocal(url)) {
       const local = 'http://' + stripScheme(url);
       say(
         "We can't reach a page on your own machine.",
@@ -289,7 +157,9 @@
 
     const t0 = Date.now();
     try {
-      const pass = await ensureTurnstileToken();
+      const pass = await slopScan.getToken(() => {
+        $('waitLine').textContent = 'Please tick the box below first.';
+      });
       if (mine.signal.aborted) return;
       const aeoReq = $('optAeo').checked
         ? post('/api/aeo', { url })
@@ -318,12 +188,7 @@
       say("We couldn't reach our server.", 'Check your connection, then try again.');
       urlInput.focus();
     } finally {
-      token = null;
-      if (window.turnstile && widget !== null) {
-        try {
-          window.turnstile.reset(widget);
-        } catch (_) {}
-      }
+      slopScan.renewToken();
     }
   }
 
@@ -400,24 +265,14 @@
     urlInput.focus();
   })();
 
-  // A scan box or a "Scan again" link on this site leaves a note in sessionStorage first
-  // (SHELL_SCRIPT in _ui.tsx). Only our own pages can write it, so that one starts now.
   (function startIfHandedOff() {
-    let note = null;
-    try {
-      note = JSON.parse(sessionStorage.getItem('slop:scan') || 'null');
-      sessionStorage.removeItem('slop:scan');
-    } catch (_) {}
-    const asked = new URLSearchParams(location.search).get('url');
-    const fresh = note && note.url === asked && Date.now() - note.at < 15000;
-    if (!fresh) {
+    const extra = slopScan.takeNote(new URLSearchParams(location.search).get('url'));
+    if (!extra) {
       root.classList.remove('is-scanning');
       return;
     }
-    const extra = String(note.extra || '').split(' ');
     if (extra.includes('system')) $('optSystem').checked = true;
     if (extra.includes('private')) $('optPrivate').checked = true;
-    // Reloading, or coming back here later, should show the form.
     scan({ refresh: extra.includes('refresh') });
   })();
   if (location.hash === '#result')

@@ -12,6 +12,7 @@
 //   sessionStorage and resultScript draws it in; everyone else sees the outline.
 // - A missing or expired id gets a 404 that explains the 90 days.
 
+import { compareUrl } from '../_compare.js';
 import { getResult } from '../_shared.js';
 import { MonitorCard, Page, ScanInput } from '../_ui.js';
 import {
@@ -121,8 +122,8 @@ export async function onRequestGet({ params, env, request }) {
           pageUrl={hubUrl}
           links={[
             {
-              href: `${origin}/compare?a=${encodeURIComponent(domain)}`,
-              label: 'Compare it with another site',
+              href: `${origin}${compareUrl(slim)}`,
+              label: 'Compare it with another page',
             },
             { href: `${origin}/score/${domain}`, label: `See the public page for ${domain}` },
           ]}

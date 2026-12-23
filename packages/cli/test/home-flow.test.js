@@ -1,7 +1,7 @@
-// The home page's scan flow, from the keyboard (T-20) — executable browser regression test.
+// The scan flows of the home page and /compare, from the keyboard (T-20) — executable
+// browser regression test.
 //
-// Serves the REAL home page (apps/web/public/index.html) over loopback with a mocked
-// /api/scan. The mock answers with the result the real server code renders for the example
+// Serves the REAL pages (apps/web/public) over loopback with a mocked /api/scan. The mock answers with the result the real server code renders for the example
 // scan, so this covers the page, its script and the result together. It took the place of
 // the fix-prompt dialog's test: the prompt is part of the result now, not a dialog.
 //
@@ -23,18 +23,24 @@ const UNSAVED = { ...scan, unsaved: unsavedResult(slimResult(scan, 'local1')) };
 
 let server;
 let browser;
-let answer; // what the next POST /api/scan gets
+let answer; // what the next POST /api/scan gets: an answer, or a function of the request
+let asked = []; // the requests it got
 
 beforeAll(async () => {
   if (!RUN) return;
-  const html = read('public/index.html');
-  server = createServer((req, res) => {
+  const home = read('public/index.html');
+  const compare = read('public/compare/index.html');
+  server = createServer(async (req, res) => {
     if (req.url === '/api/scan' && req.method === 'POST') {
-      const { status, body } = answer;
+      let sent = '';
+      for await (const chunk of req) sent += chunk;
+      asked.push(JSON.parse(sent));
+      const { status, body } = typeof answer === 'function' ? answer(asked.at(-1)) : answer;
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     } else if (req.url.startsWith('/api/') || req.url === '/leaderboard.json') {
       res.writeHead(404).end('{}');
     } else {
+      const html = /^\/compare(\?|$)/.test(req.url) ? compare : home;
       res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
     }
   });
@@ -47,7 +53,8 @@ afterAll(async () => {
   server?.close();
 });
 
-async function openHome() {
+async function open(path = '/') {
+  asked = [];
   const context = await browser.newContext({
     permissions: ['clipboard-read', 'clipboard-write'],
   });
@@ -57,7 +64,9 @@ async function openHome() {
     (url) => url.hostname !== '127.0.0.1',
     (route) => route.abort()
   );
-  await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${server.address().port}${path}`, {
+    waitUntil: 'domcontentloaded',
+  });
   return page;
 }
 const focused = (page) =>
@@ -79,7 +88,7 @@ test(
   { skip: !RUN, timeout: 60_000 },
   async () => {
     answer = { status: 200, body: UNSAVED };
-    const page = await openHome();
+    const page = await open();
     await tabTo(page, 'url');
     await page.keyboard.type('loafbook.example');
     await page.keyboard.press('Enter');
@@ -119,7 +128,7 @@ test(
         hint: 'Check the spelling.',
       },
     };
-    const page = await openHome();
+    const page = await open();
     await page.fill('#url', 'no-such-site.example');
     await page.keyboard.press('Enter');
     const alert = page.locator('#status[role=alert]');
@@ -133,5 +142,55 @@ test(
     await page.keyboard.type('x');
     expect(await alert.innerText()).toBe('');
     expect(await page.getAttribute('#url', 'aria-invalid')).toBe(null);
+  }
+);
+
+test(
+  '/compare scans both pages, keeps the one that worked, and opens the comparison',
+  { skip: !RUN, timeout: 60_000 },
+  async () => {
+    const saved = (id, score) => ({ status: 200, body: { id, score, tier: 'Mild', url: 'x' } });
+    const missing = {
+      status: 502,
+      body: { error: 'net::ERR', message: "We couldn't find a site at that address." },
+    };
+    answer = ({ url }) =>
+      url === 'one.example'
+        ? saved('one1', 16)
+        : url === 'two.example'
+          ? saved('two2', 20)
+          : missing;
+    const page = await open('/compare');
+    await tabTo(page, 'cmpA');
+    await page.keyboard.type('one.example');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('nosuch.example');
+    await page.keyboard.press('Enter');
+
+    // One failed: the reason is next to its field, and the cursor is in it.
+    await expect.poll(() => page.innerText('#cardB')).toContain("We couldn't find a site");
+    expect(await page.innerText('#cardA')).toContain('This one worked: 16/100, Mild.');
+    expect(await focused(page)).toBe('cmpB');
+    expect(asked.map((a) => a.url)).toEqual(['one.example', 'nosuch.example']);
+
+    // The second try scans only the page that is still missing.
+    await page.fill('#cmpB', 'two.example');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/compare/one1/two2');
+    expect(asked.map((a) => a.url)).toEqual(['one.example', 'nosuch.example', 'two.example']);
+  }
+);
+
+test(
+  'a link to /compare fills in the form and never starts a scan by itself',
+  { skip: !RUN, timeout: 60_000 },
+  async () => {
+    answer = { status: 500, body: { error: 'must not be asked' } };
+    const page = await open('/compare?a=one.example&b=two.example&scan=one1');
+    await expect.poll(() => page.inputValue('#cmpB')).toBe('two.example');
+    expect(await page.getAttribute('#cardA a', 'href')).toBe('/r/one1');
+    await page.waitForTimeout(400);
+    expect(asked).toEqual([]);
+    expect(await page.isVisible('#cmpA')).toBe(true);
   }
 );

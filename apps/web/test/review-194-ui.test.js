@@ -247,7 +247,7 @@ test('live AEO probe sends a Turnstile token, probes the scanned URL, shows chec
   expect(det.hidden).toBe(false);
 });
 
-// ── /compare arena (threads 4312665093, 4312665104) ───────────────────────────
+// ── /compare: what is on record (threads 4312665093, 4312665104) ──────────────
 function compareScript() {
   const html = read('../public/compare/index.html');
   const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -260,6 +260,7 @@ async function runCompare(a, b, fetchImpl = async () => new Response(JSON.string
   doc.getElementById('cmpB').value = b;
   vi.stubGlobal('document', doc);
   vi.stubGlobal('location', { search: '' });
+  vi.stubGlobal('window', { __noTurnstile: true, addEventListener() {} });
   vi.stubGlobal('fetch', fetchImpl);
   new Function(compareScript())();
   const before = {
@@ -271,8 +272,9 @@ async function runCompare(a, b, fetchImpl = async () => new Response(JSON.string
     before,
     a: doc.getElementById('cardA').innerHTML,
     b: doc.getElementById('cardB').innerHTML,
-    radar: doc.getElementById('cmpRadarSvg').innerHTML,
     delta: doc.getElementById('cmpDeltaSummary').textContent,
+    // Everything the script wrote anywhere on the page.
+    all: [...doc.els.values()].map((el) => `${el.innerHTML} ${el.textContent}`).join('\n'),
   };
 }
 
@@ -299,8 +301,8 @@ test('compare: scored sites show the recorded count, and withhold grades without
   expect(r.a + r.b).not.toMatch(/arena-grade|arena-num/);
   expect(r.a).not.toContain(`>${stripe.score}<small>`);
   expect(r.b).not.toContain(`>${bolt.score}<small>`);
-  // only the two guide rings: no per-site polygons derived from the total score
-  expect((r.radar.match(/<polygon/g) || []).length).toBe(2);
+  // nothing anywhere on the page gives a withheld score, grade or tier away
+  expect(r.all).not.toMatch(/\d\s*\/\s*100|\b(Clean|Mild|Heavy)\b|>[A-F][+-]?</);
   expect(r.delta).toMatch(/withheld until each domain owner opts in/i);
   expect(r.delta).not.toMatch(/pts cleaner/);
   expect(r.delta).not.toContain(`${stripe.score}/100`);
