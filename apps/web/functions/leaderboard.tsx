@@ -50,7 +50,6 @@ const MIN_GROUP = 3;
 
 const PAGE_CSS = `
   .lb-hero .split-text{padding-top:64px;padding-bottom:64px}
-  .lb-hero .lead{margin-top:20px}
   .lb-hero .scan{margin-top:28px}
   .lb-note{margin-top:16px;font-size:16px;line-height:1.55;color:var(--text-3)}
   .lb-spread .hist-bars{height:220px}

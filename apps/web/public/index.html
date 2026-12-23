@@ -255,6 +255,7 @@
   .stb-tier{font-weight:700}
   .stb-meta{color:var(--text-3)}
 
+  
   /* the 0-100 scale: three bands at their true widths. The active band is coloured and
      named in bold; green and amber look alike to red-green colour-blind readers, so
      position and the word always carry the tier. */
@@ -305,13 +306,18 @@
   .sec:last-child{padding-bottom:var(--section)}
   .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
 
+  .scan-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:28px 64px;align-items:center}
+  .scan-end .sec-p,.scan-end .cta-manifesto{margin-top:12px}
+
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
   .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
   .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split-text .lead{margin-top:20px}
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
 
+  
   /* marks: red corner brackets around a place on a page, with the habit's name */
   .pic{position:relative;display:block;background:var(--panel);overflow:hidden;border-radius:4px}
   .pic>svg,.pic>img,.pic>picture>img{display:block;width:100%;height:auto}
@@ -379,7 +385,7 @@
   .cta-manifesto{font-family:var(--serif);font-style:italic;font-size:var(--fs-quote-lg);line-height:1.4;color:var(--text-3);margin-top:28px}
 
   @media(max-width:900px){
-    .split{grid-template-columns:minmax(0,1fr)}
+    .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}

@@ -32,12 +32,12 @@ import {
   VERSION_LINE,
   WATCH_ENDPOINTS,
 } from './_docs.js';
-import type { Check } from './_docs.js';
+import { TRACK_CSS, Track } from './_figures.js';
 import { aeoName } from './_findings.js';
 import { bracketPath } from './_pagemap.js';
 import { jsonForScript } from './_render.js';
 import { tierFill } from './_theme.js';
-import { CodeBlock, Page, ScanInput } from './_ui.js';
+import { CodeBlock, Page, ScanEnd } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
 const TITLE = 'How the scan works · slop-detect';
@@ -156,27 +156,6 @@ function Trace() {
 }
 
 // ── how scoring works ────────────────────────────────────────────────────────
-
-// Where a check wants you to be on its own 0 to 100 scale. The green end is the goal.
-function Track({ check }: { check: Check }) {
-  const lower = check.better === 'lower';
-  const better = `${check.better} is better`;
-  // The one check without bands aims for 100 itself.
-  const bands = check.bands.length > 1 ? check.bands : [99, 1];
-  return (
-    <>
-      <span class={`trk trk-${check.better}`} aria-hidden="true">
-        {bands.map((n) => (
-          <i style={`flex:${n}`} />
-        ))}
-      </span>
-      <span class="trk-t">
-        <b>{check.goal}</b>
-        <span class={lower ? 'trk-r' : 'trk-l'}>{better}</span>
-      </span>
-    </>
-  );
-}
 
 function FiveChecks() {
   return (
@@ -623,7 +602,6 @@ function Toc() {
 
 const PAGE_CSS = `
   .d-hero .split-text{padding-top:72px;padding-bottom:64px}
-  .d-hero .lead{margin-top:20px}
   .d-hero .d-alt{margin-top:22px;font-size:16px;color:var(--text-3)}
   .tr{min-width:0}
   .tr-l{margin-top:22px;font-size:17px;line-height:1.45;color:var(--d-text)}
@@ -670,14 +648,7 @@ const PAGE_CSS = `
   .five thead th:nth-child(1){width:196px}
   .five thead th:nth-child(3){width:264px}
   .five td,.five tbody th{padding-top:18px;padding-bottom:18px}
-  .trk{display:flex;gap:2px;margin-top:6px}
-  .trk i{height:12px;background:#D3D5CC}
-  .trk i:first-child{border-radius:3px 0 0 3px}
-  .trk i:last-child{border-radius:0 3px 3px 0;min-width:4px}
-  .trk-lower i:first-child,.trk-higher i:last-child{background:var(--clean)}
-  .trk-t{display:flex;justify-content:space-between;gap:12px;margin-top:7px;font-size:14px;line-height:1.35;color:var(--text-4)}
-  .trk-t b{font-weight:600;color:var(--text)}
-  .trk-l{order:-1}
+  ${TRACK_CSS}
 
   .add-t thead th:nth-child(1){width:196px}
   .add-t thead th:nth-child(3){width:264px}
@@ -755,8 +726,6 @@ const PAGE_CSS = `
   .pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 56px;align-items:start;margin-top:12px}
   .codes tbody th{width:72px;font-variant-numeric:tabular-nums}
 
-  .d-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:28px 64px;align-items:center}
-  .d-end .cta-manifesto{margin-top:12px}
 
   @media(max-width:900px){
     .d-hero .split-text{padding-top:44px;padding-bottom:40px}
@@ -765,7 +734,6 @@ const PAGE_CSS = `
     .toc-link{padding:8px 0;font-size:16px}
     .toc-meta{grid-column:1/-1}
     .toc-back{display:block;position:sticky;bottom:16px;z-index:2;width:max-content;margin:40px 0 0 auto;padding:13px 18px;font-size:15px;font-weight:600;line-height:20px;color:var(--bg);background:var(--text);border-radius:6px}
-    .d-end{grid-template-columns:minmax(0,1fr)}
   }
   @media(max-width:700px){
     .doc-sec+.doc-sec{margin-top:60px}
@@ -979,17 +947,9 @@ export async function onRequestGet({ request }) {
         </div>
       </div>
 
-      <section class="wrap sec" aria-labelledby="end-h">
-        <div class="d-end">
-          <div>
-            <h2 class="h2" id="end-h">
-              See it on your own page
-            </h2>
-            <p class="cta-manifesto">Empty is better than fake. Show the product.</p>
-          </div>
-          <ScanInput variant="hero" action={`${origin}/score`} id="docs-scan" label="Scan" />
-        </div>
-      </section>
+      <ScanEnd id="docs-scan" origin={origin} heading="See it on your own page">
+        <p class="cta-manifesto">Empty is better than fake. Show the product.</p>
+      </ScanEnd>
     </Page>
   );
 
