@@ -8,8 +8,10 @@ import {
   cropViews,
   mapPage,
   outlineRects,
+  nameWidth,
   placeTags,
   takePagePicture,
+  TAG_SMALL,
 } from '../functions/_pagemap.ts';
 
 const PAGE = { width: 1280, height: 4000 };
@@ -83,9 +85,9 @@ test('close-ups stay on the page and hold the places they are for', () => {
 });
 
 // A tag's box in pixels. The name's width is an estimate, the same one placeTags uses.
-const boxOf = (tag, lines, W, H) => {
-  const w = Math.max(...lines.map((l) => l.length)) * 7.1 + 16;
-  const h = lines.length * 19 + 5;
+const boxOf = (tag, lines, W, H, size) => {
+  const w = Math.max(...lines.map((l) => nameWidth(l, size)));
+  const h = size ? lines.length * size.line + size.ends : lines.length * 19 + 5;
   const x = tag.left != null ? (tag.left / 100) * W : W - (tag.right / 100) * W - w;
   const y = tag.top != null ? (tag.top / 100) * H : H - (tag.bottom / 100) * H - h;
   return [x, y, w, h];
@@ -131,6 +133,62 @@ test('a name never makes a short word disappear when it can lie on a background 
   expect(overlap(box, menu)).toBeLessThan(1);
   expect(overlap(box, background.rect), 'it lies on the background').toBeGreaterThan(0);
   expect(overlap(box, pill.rect), 'and next to its own mark').toBeLessThan(1);
+});
+
+test('names laid out for a small picture still fit when it is shown larger', () => {
+  // The places of a real page, as shares of the picture, with the names of real rules.
+  const places = [
+    { rect: [0.7, 0.02, 0.26, 0.02], lines: ['Default font'] },
+    { rect: [0.44, 0.13, 0.11, 0.03], lines: ['Pill above the headline', 'Sparkle icons'] },
+    { rect: [0.25, 0.24, 0.5, 0.07], lines: ['Gradient text'] },
+    { rect: [0.01, 0.07, 0.98, 0.46], lines: ['Gradient backgrounds'] },
+    { rect: [0.35, 0.42, 0.17, 0.05], lines: ['Purple buttons', 'Colored glow'] },
+    { rect: [0.04, 0.59, 0.91, 0.19], lines: ['Row of icon cards'] },
+    { rect: [0.04, 0.88, 0.91, 0.05], lines: ['Row of big numbers'] },
+  ];
+  const on = (W, H) =>
+    places.map((p) => ({ ...p, rect: p.rect.map((n, i) => n * (i % 2 ? H : W)) }));
+  const tags = placeTags(on(380, 332), 380, 332, [], TAG_SMALL);
+  expect(tags, 'every one has a name').not.toContain(null);
+  for (const W of [380, 430, 480, 519]) {
+    const H = (W * 332) / 380;
+    const boxes = tags.map((t, i) => boxOf(t, places[i].lines, W, H, TAG_SMALL));
+    boxes.forEach((a, i) => {
+      expect(inside(a, [0, 0, W, H]), `${places[i].lines} at ${W}`).toBe(true);
+      for (const b of boxes.slice(i + 1)) expect(overlap(a, b), `at ${W}`).toBeLessThan(1);
+    });
+  }
+});
+
+test('a name does not hide the small thing it points at', () => {
+  const pill = { rect: [150, 30, 60, 14], lines: ['Pill above the headline', 'Sparkle icons'] };
+  const headline = [90, 50, 180, 30];
+  const [tag] = placeTags([pill], 380, 332, [headline], TAG_SMALL);
+  expect(overlap(boxOf(tag, pill.lines, 380, 332, TAG_SMALL), pill.rect)).toBeLessThan(1);
+});
+
+test('one name gives way when another fits nowhere else', () => {
+  const W = 300;
+  const H = 60;
+  const short = { rect: [150, 34, 60, 24], lines: ['Glow'] };
+  const long = { rect: [4, 34, 292, 24], lines: ['A name as long as the picture'] };
+  const at = (mark, tag) => boxOf(tag, mark.lines, W, H);
+  // On its own, each of them goes above its mark, where there is room for one.
+  const alone = [short, long].map((mark) => at(mark, placeTags([mark], W, H)[0]));
+  expect(overlap(...alone)).toBeGreaterThan(0);
+  const [a, b] = placeTags([short, long], W, H);
+  expect(at(long, b)).toEqual(alone[1]);
+  expect(a).toBeTruthy();
+  expect(overlap(at(short, a), at(long, b))).toBeLessThan(1);
+});
+
+test('a name may lie on small text, but not across the headline of the page', () => {
+  const mark = { rect: [10, 40, 280, 40], lines: ['Default font'] };
+  // The same lines everywhere a name could go, once as small text and once as a headline.
+  const lines = [4, 28, 52, 76, 100].map((y) => [0, y, 300, 12]);
+  const over = (kind) => placeTags([mark], 300, 120, lines.map((l) => [...l, kind]))[0]; // prettier-ignore
+  expect(over('t')).toBeTruthy();
+  expect(over('h')).toBe(null);
 });
 
 test('marks follow the elements when the page moved after it was scored', async () => {

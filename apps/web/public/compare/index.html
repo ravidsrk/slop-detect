@@ -198,7 +198,7 @@
   .scan-monitor .scan-prefix{color:var(--d-text-4)}
   .scan-monitor .scan-go{background:var(--clean);color:var(--on-clean)}
   .scan-monitor .scan-go:hover{background:var(--clean-dark)}
-  .nav .scan-rescan{width:min(340px,34vw)}
+  .nav .scan-rescan{width:340px}
 
   /* buttons */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--sans);font-size:16px;font-weight:600;line-height:1.2;border:1px solid transparent;border-radius:6px;padding:13px 22px;cursor:pointer;text-align:center;transition:background-color var(--t),border-color var(--t)}
@@ -276,10 +276,10 @@
 
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
-  .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
-  .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split{--gut:clamp(32px,4vw,48px);display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
+  .split-text{grid-column:2;min-width:0;padding:56px var(--gut) 56px 0}
   .split-text .lead{margin-top:20px}
-  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
+  .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px var(--gut);display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
   .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
   .is-full .split-text{align-self:center;padding-top:84px;padding-bottom:84px}
@@ -311,7 +311,19 @@
   .mk-line{stroke:var(--heavy);stroke-width:3}
   .mk-tag{position:absolute;display:block;background:var(--heavy-text);color:var(--panel);font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .mk-tag span{display:block}
-  .tags-s{display:none}
+  /* names keep their size when the picture shrinks: small names, then only numbers */
+  .ov-fit .pic{container-type:inline-size}
+  .tags-m,.tags-s{display:none}
+  .tags-s .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+  @container (max-width:519px){
+    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
+    .tags-l{display:none}
+    .tags-m{display:block}
+  }
+  @container (max-width:379px){
+    .tags-m{display:none}
+    .tags-s{display:block}
+  }
   .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
 
   /* live badge: the only element with a shadow */
@@ -357,6 +369,16 @@
   .t-key{color:#7FB5E6}
   .t-kw{color:#C77DBB}
 
+  /* the same shares on a small laptop */
+  @media(max-width:1199px){
+    .split{grid-template-columns:var(--pad-x) minmax(0,500fr) minmax(0,636fr) var(--pad-x)}
+  }
+  /* a top bar with a scan box folds its links sooner, and keeps the box while it fits */
+  @media(max-width:1100px){
+    .nav-scan .nav-links{display:none}
+    .nav-scan .nav-menu{display:block}
+  }
+  @media(max-width:680px){.nav .scan-rescan{display:none}}
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
@@ -364,7 +386,6 @@
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
     .nav-menu{display:block}
-    .nav .scan-rescan{display:none}
     .ft-inner{grid-template-columns:repeat(3,minmax(0,1fr))}
     .ft-id{grid-column:1/-1}
     .mon{padding:36px 28px}
@@ -374,9 +395,6 @@
     .frame{padding:34px 28px}
     .cb-box:not(.has-lang)>.cb{padding-top:56px} /* the copy button gets its own line */
     .frame-name{font-size:clamp(21px,calc((100vw - 100px)/(var(--n)*0.5)),46px)}
-    .tags-l{display:none}
-    .tags-s{display:block}
-    .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
     .nav-inner{min-height:60px}
     .ft-inner{grid-template-columns:1fr 1fr}
     .ft-links a{padding:8px 0}
@@ -411,8 +429,8 @@
 
   /* the green table: the marked-up page, or why there is none */
   .ov .pic>svg{width:100%;height:auto}
-  .tags-l a{display:block;color:inherit}
-  .tags-l a:hover{text-decoration:underline;text-underline-offset:2px}
+  .mk-tag a{display:block;color:inherit}
+  .mk-tag a:hover{text-decoration:underline;text-underline-offset:2px}
   .mk-tag [data-n]::before{content:attr(data-n);margin-right:7px}
   .tags-s [data-n]::before{margin-right:0}
   .ov-note{max-width:440px}
@@ -508,7 +526,6 @@
   .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
   .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
   .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
-  @media screen and (max-width:640px){.ct-x{margin-right:-30px}}
 
   .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
   .cv-track{position:relative;height:14px;background:var(--off);border-radius:0 4px 4px 0}
@@ -541,6 +558,7 @@
 
   .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
 
+  @media(max-width:820px){.cbar-top{flex-direction:column;gap:2px}}
   @media(max-width:1000px){
     .fl-plain{grid-template-columns:minmax(0,1fr)}
     .f{grid-template-columns:minmax(0,1fr);padding:36px 0}
@@ -555,6 +573,7 @@
     .analytics{grid-template-columns:minmax(0,1fr)}
     .cbars{grid-template-columns:minmax(0,1fr);gap:2px}
     .cbar-item{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;padding:9px 0}
+    .cbar-top{flex-direction:row;gap:8px}
     .cbar-track{margin-top:0}
     .f-t{font-size:21px}
     .f-found{font-size:17px}
@@ -589,8 +608,6 @@
   .pair-n{font-family:var(--sans);font-size:20px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}
   .pair-h p{flex:none;font-size:17px;line-height:1.2}
   .pair-h b{font-size:24px;font-weight:600;letter-spacing:-0.02em}
-  .pair .mk-tag [data-n]::before{content:none}
-  .pair .tags-s{display:none}
   .pair-more{margin-top:14px;font-size:15px}
   .pair-more a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px;font-weight:600}
   .pair-none{display:grid;place-items:center;aspect-ratio:1280/1100;padding:24px;text-align:center;border:1px solid var(--f-text-3);border-radius:4px}
@@ -757,18 +774,18 @@
 <header class="pair-h">
 <h3 class="pair-n">Before</h3>
 <p><b>41</b>/100, Heavy</p></header>
-<figure class="ov">
+<figure class="ov ov-fit">
 <div class="pic"><svg viewBox="0 0 1280 1100" role="img" aria-label="The top of the page, with 9 findings marked."><use href="#pg-before"></use><path class="mk-halo" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path><path class="mk-line" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path></svg>
-<div class="tags-l"><span class="mk-tag" style="left:14.84%;bottom:82.34%"><a href="#f-slop_fonts" data-n="1">Default font</a></span><span class="mk-tag" style="left:75.6%;top:24.64%"><a href="#f-gradient_text" data-n="2">Gradient text</a></span><span class="mk-tag" style="left:56.38%;top:10.15%"><a href="#f-hero_eyebrow_pill" data-n="3">Pill above the headline</a><a href="#f-ai_sparkle_badges" data-n="9">Sparkle icons</a></span><span class="mk-tag" style="left:34.77%;top:48.43%"><a href="#f-purple_accent" data-n="4">Purple buttons</a><a href="#f-colored_glows" data-n="6">Colored glow</a></span><span class="mk-tag" style="left:1.2%;top:55.16%"><a href="#f-gradient_backgrounds" data-n="5">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;top:80.16%"><a href="#f-icon_card_grid" data-n="7">Row of icon cards</a></span><span class="mk-tag" style="right:4.38%;bottom:11.16%"><a href="#f-stat_banner" data-n="8">Row of big numbers</a></span></div>
-<div class="tags-s" aria-hidden="true"><span class="mk-tag" style="left:14.84%;bottom:82.88%"><span data-n="1"></span></span><span class="mk-tag" style="left:76.06%;top:24.37%"><span data-n="2"></span></span><span class="mk-tag" style="left:44.3%;bottom:88.6%"><span data-n="3, 9"></span></span><span class="mk-tag" style="left:34.77%;top:48.97%"><span data-n="4, 6"></span></span><span class="mk-tag" style="left:1.2%;top:55.69%"><span data-n="5"></span></span><span class="mk-tag" style="left:4.38%;top:80.69%"><span data-n="7"></span></span><span class="mk-tag" style="right:4.38%;bottom:11.69%"><span data-n="8"></span></span></div></div></figure></section>
+<div class="tags-l"><span class="mk-tag" style="left:14.84%;bottom:82.44%"><a href="#f-slop_fonts">Default font</a></span><span class="mk-tag" style="left:75.69%;top:24.64%"><a href="#f-gradient_text">Gradient text</a></span><span class="mk-tag" style="left:56.47%;top:9.6%"><a href="#f-hero_eyebrow_pill">Pill above the headline</a><a href="#f-ai_sparkle_badges">Sparkle icons</a></span><span class="mk-tag" style="left:34.77%;top:48.53%"><a href="#f-purple_accent">Purple buttons</a><a href="#f-colored_glows">Colored glow</a></span><span class="mk-tag" style="right:1.2%;top:55.26%"><a href="#f-gradient_backgrounds">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;bottom:40.53%"><a href="#f-icon_card_grid">Row of icon cards</a></span><span class="mk-tag" style="left:4.38%;bottom:11.26%"><a href="#f-stat_banner">Row of big numbers</a></span></div>
+<div class="tags-m"><span class="mk-tag" style="left:14.84%;bottom:82.77%"><a href="#f-slop_fonts">Default font</a></span><span class="mk-tag" style="left:75.97%;top:24.64%"><a href="#f-gradient_text">Gradient text</a></span><span class="mk-tag" style="left:56.76%;top:8.74%"><a href="#f-hero_eyebrow_pill">Pill above the headline</a><a href="#f-ai_sparkle_badges">Sparkle icons</a></span><span class="mk-tag" style="right:66.29%;top:39.52%"><a href="#f-purple_accent">Purple buttons</a><a href="#f-colored_glows">Colored glow</a></span><span class="mk-tag" style="right:1.2%;top:55.59%"><a href="#f-gradient_backgrounds">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;bottom:40.86%"><a href="#f-icon_card_grid">Row of icon cards</a></span><span class="mk-tag" style="left:4.38%;bottom:11.59%"><a href="#f-stat_banner">Row of big numbers</a></span></div></div></figure></section>
 <section class="pair-s">
 <header class="pair-h">
 <h3 class="pair-n">After</h3>
 <p><b>0</b>/100, Clean</p></header>
-<figure class="ov">
+<figure class="ov ov-fit">
 <div class="pic"><svg viewBox="0 0 1280 1100" role="img" aria-label="The top of the page. Nothing was found here."><use href="#pg-after"></use></svg>
 <div class="tags-l"></div>
-<div class="tags-s" aria-hidden="true"></div></div></figure></section></div>
+<div class="tags-m"></div></div></figure></section></div>
 <div class="ps scale-heavy scale-clean" role="img" aria-label="Before: 41 out of 100, Heavy. After: 0 out of 100, Clean. Lower is better.">
 <div class="ps-row ps-a" style="--at:41">
 <p class="ps-l"><span class="ps-n">41</span><span class="ps-w"><b>Before</b>Heavy</span></p></div><span class="sc-track"><i></i><i></i><i></i></span>

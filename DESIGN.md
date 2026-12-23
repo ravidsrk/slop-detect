@@ -111,8 +111,11 @@ view.
 Two devices carry it. Use them before you invent a third.
 
 1. **The marked-up page.** The real page, on the table, with red corner brackets around what a scan
-   found and the plain name of the habit on a red tag. When there is nothing to mark, the same four
-   corners stand empty, in white, or in green if that is good news.
+   found and the plain name of the habit on a red tag. A tag stands next to its mark, is never cut
+   off, and covers neither another tag nor the headline of the page; a mark can go without a name
+   for that. When the picture is small the names get smaller, and on a phone the number of the
+   finding stands in for the name. When there is nothing to mark, the same four corners stand
+   empty, in white, or in green if that is good news.
 2. **The scale.** One bar from 0 to 100 with a pin at the score. It is drawn the same way for a
    result, a histogram, a comparison and a share card, so a visitor learns it once.
 
@@ -158,6 +161,8 @@ tabular figures.
   edge. The padding is 32px, and 20px on phones.
 - A main page opens with the split: words on paper to the left, the table to the right, running to
   the edge of the screen. It stacks below 900px.
+- The top bar stays one line. Its links fold into a menu below 900px, and below 1100px where the
+  bar also holds a scan box.
 - Sections are 64 to 112px apart. A long page puts a 1.5px ink rule where a part begins.
 - A list is rows with a 1px line between them, not a grid of cards.
 - Every page ends with a next step, usually the scan box.

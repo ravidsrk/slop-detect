@@ -139,6 +139,7 @@ export function PairPictures({
                 sheet={sheets[i]}
                 resultUrl={url}
                 caption={false}
+                numbered={false}
               />
             ) : (
               <p class="pair-none">There is no outline of this page: the scan is an older one.</p>
@@ -344,8 +345,6 @@ export const COMPARE_CSS = `
   .pair-n{font-family:var(--sans);font-size:20px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}
   .pair-h p{flex:none;font-size:17px;line-height:1.2}
   .pair-h b{font-size:24px;font-weight:600;letter-spacing:-0.02em}
-  .pair .mk-tag [data-n]::before{content:none}
-  .pair .tags-s{display:none}
   .pair-more{margin-top:14px;font-size:15px}
   .pair-more a{color:var(--d-text);text-decoration:underline;text-underline-offset:3px;font-weight:600}
   .pair-none{display:grid;place-items:center;aspect-ratio:1280/1100;padding:24px;text-align:center;border:1px solid var(--f-text-3);border-radius:4px}

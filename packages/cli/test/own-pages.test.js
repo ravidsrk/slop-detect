@@ -1,16 +1,20 @@
 // Every page of our own website, scanned by our own detector. A tool that marks up other
 // people's template design can't wear it: no design points, no writing points, nothing
-// broken on a phone, and only the colors and typefaces of DESIGN.md.
+// broken on a phone, and only the colors and typefaces of DESIGN.md. Then every page on
+// every width of screen: nothing sticks out, and no name on a picture is cut or covered.
 //
 // Serves the real pages over loopback: the built ones from apps/web/public, the others from
 // their handlers, with the example scan as the data they show.
 //
 // Gated behind RUN_GOLDEN=1 like the other Chromium tests (see golden.test.js).
 
+/* global document, innerWidth: readonly */
 import { test, expect, describe, beforeAll, afterAll, vi } from 'vitest';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
 import { scanUrl } from '../src/index.ts';
+import { CARD_FONTS } from '../../../apps/web/functions/_card-fonts.ts';
 import { slimResult } from '../../../apps/web/functions/_data.ts';
 import { POSTS } from '../../../apps/web/functions/_posts.ts';
 import { signSession } from '../../../apps/web/functions/_session.ts';
@@ -147,6 +151,74 @@ describe.concurrent('our own pages', () => {
       expect([r.score, r.axes.copy.score, r.system.tier]).toEqual([0, 0, 'Aligned']);
     });
   }
+});
+
+// The narrowest and the widest screen, and both sides of every width where a layout changes.
+const WIDTHS = [
+  320, 390, 419, 420, 559, 640, 641, 680, 768, 900, 901, 1024, 1100, 1101, 1199, 1280, 1920,
+];
+
+// Runs in the page: what somebody would see go wrong when a layout runs out of room.
+function faults() {
+  const found = [];
+  const box = (el) => el.getBoundingClientRect();
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) {
+    const out = [...document.querySelectorAll('body *')].filter(
+      (el) => box(el).right > innerWidth && !el.closest('svg')
+    );
+    const last = out.at(-1); // the innermost one of the last group that sticks out
+    found.push(`${wide}px wider than the screen: ${last?.outerHTML.slice(0, 90)}`);
+  }
+  for (const pic of document.querySelectorAll('.pic')) {
+    const p = box(pic);
+    const names = [...pic.querySelectorAll('.mk-tag')].filter((el) =>
+      el.checkVisibility({ visibilityProperty: true })
+    );
+    names.forEach((name, i) => {
+      const a = box(name);
+      const out = Math.max(p.left - a.left, a.right - p.right, p.top - a.top, a.bottom - p.bottom);
+      if (out > 1) found.push(`"${name.textContent}" is cut off by ${Math.round(out)}px`);
+      for (const other of names.slice(i + 1)) {
+        const b = box(other);
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1)
+          found.push(`"${name.textContent}" lies on "${other.textContent}"`);
+      }
+    });
+  }
+  return found;
+}
+
+test('every page fits every screen', { skip: !RUN, timeout: 60_000 }, async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext();
+  // Our typefaces without the network: the copies that the share cards carry.
+  await context.route(
+    (url) => url.hostname !== '127.0.0.1',
+    (route) =>
+      route.request().url().includes('fonts.googleapis.com/css')
+        ? route.fulfill({ contentType: 'text/css', body: CARD_FONTS })
+        : route.abort()
+  );
+  const wrong = [];
+  const left = PAGES.map(([path]) => path);
+  const visit = async () => {
+    const page = await context.newPage();
+    for (let path = left.shift(); path; path = left.shift()) {
+      await page.goto(base + path);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const fault of await page.evaluate(faults))
+          wrong.push(`${path} at ${width}: ${fault}`);
+      }
+    }
+  };
+  await Promise.all([visit(), visit(), visit()]);
+  await browser.close();
+  expect(wrong).toEqual([]);
 });
 
 test('every page there is a handler for is in the list', () => {

@@ -32,6 +32,8 @@ import { raw } from 'hono/html';
 import { categoryCleanFractions } from './_data.js';
 import {
   OVERVIEW_HEIGHT,
+  TAG,
+  TAG_SMALL,
   bracketPath,
   clipRect,
   cropAround,
@@ -72,12 +74,12 @@ const WORDS = ['', '', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 
 const inWords = (n: number) => WORDS[n] || String(n);
 
 // "23 December 2026, 16:30 UTC"
-export function longDate(iso: unknown, withTime = true): string {
+export function longDate(iso: unknown, withTime = true, month: 'long' | 'short' = 'long'): string {
   const d = new Date(String(iso || ''));
   if (Number.isNaN(d.getTime())) return '';
   const day = d.toLocaleDateString('en-GB', {
     day: 'numeric',
-    month: 'long',
+    month,
     year: 'numeric',
     timeZone: 'UTC',
   });
@@ -448,7 +450,8 @@ export function Overview({
   sheet = 'pg',
   resultUrl = '',
   caption = true,
-  width = 588,
+  numbered = true,
+  width,
 }: {
   slim: any;
   findings: Finding[];
@@ -458,14 +461,15 @@ export function Overview({
   /** The page that lists the findings, when it isn't this one. */
   resultUrl?: string;
   caption?: boolean;
-  /** How wide it will be shown, in CSS pixels. Decides where the names fit. */
+  /** The numbers of the findings, where there is a numbered list to look them up in. */
+  numbered?: boolean;
+  /** For a picture of one size: its width in CSS pixels. */
   width?: number;
 }) {
   const page = slim.page;
   if (!page) return null;
   const view = overviewWindow(findings, page);
   const groups = groupMarks(findings, view);
-  const k = width / view[2];
   const toPx = (r: Rect, by: number): Rect => [
     (r[0] - view[0]) * by,
     (r[1] - view[1]) * by,
@@ -475,28 +479,27 @@ export function Overview({
   const words = ((page.blocks || []) as OutlineBlock[]).filter((b) => 'ht'.includes(b[4]));
   // A headline's box is taller than its letters, and a name may use that room.
   const text = (by: number) =>
-    words.map(([x, y, w, h, kind]) =>
-      toPx(kind === 'h' ? [x, y + h * 0.18, w, h * 0.64] : [x, y, w, h], by)
-    );
-  const large = placeTags(
-    groups.map((g) => ({
-      rect: toPx(g.rect, k),
-      lines: g.items.map((f) => `${f.n}  ${f.name}`),
-    })),
-    width,
-    view[3] * k,
-    text(k)
-  );
-  const ks = 350 / view[2];
-  const small = placeTags(
-    groups.map((g) => ({
-      rect: toPx(g.rect, ks),
-      lines: [g.items.map((f) => f.n).join(', ')],
-    })),
-    350,
-    view[3] * ks,
-    text(ks)
-  );
+    words.map(([x, y, w, h, kind]): [...Rect, string] => [
+      ...toPx(kind === 'h' ? [x, y + h * 0.18, w, h * 0.64] : [x, y, w, h], by),
+      kind,
+    ]);
+  // Names keep their size when the picture shrinks. So there are three sets of them: names,
+  // small names and only numbers. Each is laid out for the narrowest picture that shows it,
+  // and MARK_CSS picks one by the width of the picture.
+  const sets = [
+    { cls: 'tags-l', from: width || 520, size: TAG },
+    ...(width ? [] : [{ cls: 'tags-m', from: 380, size: TAG_SMALL }]),
+    ...(numbered ? [{ cls: 'tags-s', from: 280, size: TAG_SMALL, numbers: true }] : []),
+  ].map(({ cls, from, size, numbers = false }) => {
+    const by = from / view[2];
+    const marks = groups.map((g) => ({
+      rect: toPx(g.rect, by),
+      lines: numbers
+        ? [g.items.map((f) => f.n).join(', ')]
+        : g.items.map((f) => (numbered ? `${f.n}  ${f.name}` : f.name)),
+    }));
+    return { cls, numbers, tags: placeTags(marks, from, view[3] * by, text(by), size) };
+  });
   const at = (t: any) =>
     Object.entries(t)
       .map(([side, v]) => `${side}:${v}%`)
@@ -504,7 +507,7 @@ export function Overview({
   const shown = groups.flatMap((g) => g.items).length;
   const what = view[1] === 0 ? 'The top of the page' : 'Part of the page';
   return (
-    <figure class="ov">
+    <figure class={width ? 'ov' : 'ov ov-fit'}>
       <div class="pic">
         <svg
           viewBox={box(view)}
@@ -518,28 +521,25 @@ export function Overview({
           <use href={`#${sheet}`} />
           {groups.length ? <Marks rects={groups.map((g) => g.rect)} arm={34} /> : null}
         </svg>
-        <div class="tags-l">
-          {groups.map((g, i) =>
-            large[i] ? (
-              <span class="mk-tag" style={at(large[i])}>
-                {g.items.map((f) => (
-                  <a href={`${resultUrl}#f-${f.id}`} data-n={f.n}>
-                    {f.name}
-                  </a>
-                ))}
-              </span>
-            ) : null
-          )}
-        </div>
-        <div class="tags-s" aria-hidden="true">
-          {groups.map((g, i) =>
-            small[i] ? (
-              <span class="mk-tag" style={at(small[i])}>
-                <span data-n={g.items.map((f) => f.n).join(', ')} />
-              </span>
-            ) : null
-          )}
-        </div>
+        {sets.map(({ cls, numbers, tags }) => (
+          <div class={cls} aria-hidden={numbers ? 'true' : undefined}>
+            {groups.map((g, i) =>
+              tags[i] ? (
+                <span class="mk-tag" style={at(tags[i])}>
+                  {numbers ? (
+                    <span data-n={g.items.map((f) => f.n).join(', ')} />
+                  ) : (
+                    g.items.map((f) => (
+                      <a href={`${resultUrl}#f-${f.id}`} data-n={numbered ? f.n : undefined}>
+                        {f.name}
+                      </a>
+                    ))
+                  )}
+                </span>
+              ) : null
+            )}
+          </div>
+        ))}
       </div>
       {caption ? (
         <figcaption
@@ -601,7 +601,6 @@ export const CHART_CSS = `
   .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
   .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
   .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
-  @media screen and (max-width:640px){.ct-x{margin-right:-30px}}
 `;
 
 // Used together with BRAND_CSS + UI_CSS. No tier names in the comments here: withheld
@@ -631,8 +630,8 @@ export const RESULT_CSS = `
 
   /* the green table: the marked-up page, or why there is none */
   .ov .pic>svg{width:100%;height:auto}
-  .tags-l a{display:block;color:inherit}
-  .tags-l a:hover{text-decoration:underline;text-underline-offset:2px}
+  .mk-tag a{display:block;color:inherit}
+  .mk-tag a:hover{text-decoration:underline;text-underline-offset:2px}
   .mk-tag [data-n]::before{content:attr(data-n);margin-right:7px}
   .tags-s [data-n]::before{margin-right:0}
   .ov-note{max-width:440px}
@@ -747,6 +746,7 @@ export const RESULT_CSS = `
 
   .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
 
+  @media(max-width:820px){.cbar-top{flex-direction:column;gap:2px}}
   @media(max-width:1000px){
     .fl-plain{grid-template-columns:minmax(0,1fr)}
     .f{grid-template-columns:minmax(0,1fr);padding:36px 0}
@@ -761,6 +761,7 @@ export const RESULT_CSS = `
     .analytics{grid-template-columns:minmax(0,1fr)}
     .cbars{grid-template-columns:minmax(0,1fr);gap:2px}
     .cbar-item{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;padding:9px 0}
+    .cbar-top{flex-direction:row;gap:8px}
     .cbar-track{margin-top:0}
     .f-t{font-size:21px}
     .f-found{font-size:17px}
@@ -929,7 +930,7 @@ export function resultScript(opts: {
     });
   });
   // A mark on the overview can point at a finding that the filter has hidden.
-  document.querySelectorAll('.tags-l a').forEach(function(a){
+  document.querySelectorAll('.mk-tag a').forEach(function(a){
     a.addEventListener('click',function(){
       var f=document.getElementById(a.getAttribute('href').slice(1));
       if(f&&f.hidden)cats.forEach(function(o){if(o.getAttribute('aria-pressed')==='true')o.click();});
@@ -1673,7 +1674,12 @@ export function ScoreOverTime({ points }: { points: any[] }) {
   const y = (s: number) => (100 * (1 - s / top)).toFixed(2);
   const last = points[points.length - 1];
   const delta = last.score - points[0].score;
-  const day = (p: any) => longDate(p.t || p.createdAt, false);
+  const when = (p: any) => p.t || p.createdAt;
+  const sameDay = longDate(when(points[0]), false) === longDate(when(last), false);
+  const day = (p: any) => longDate(when(p), sameDay);
+  // Under the line: the first and the last day, or two times of one day.
+  const ends = [points[0], last].map((p) => longDate(when(p), sameDay, 'short'));
+  if (sameDay) ends[1] = ends[1].split(', ')[1];
   // Daily scans sit closer together than a dot is wide: then only the last one gets a dot.
   const dots = points
     .map((p, i) => ({ p, i }))
@@ -1716,8 +1722,8 @@ export function ScoreOverTime({ points }: { points: any[] }) {
           </b>
         </div>
         <p class="ct-x">
-          <span>{day(points[0])}</span>
-          <span>{day(last)}</span>
+          <span>{ends[0]}</span>
+          <span>{ends[1]}</span>
         </p>
       </div>
     </div>

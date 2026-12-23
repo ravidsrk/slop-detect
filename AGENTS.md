@@ -111,8 +111,9 @@ bun apps/web/scripts/card-fonts.ts   # the typefaces inside the share cards
 
 - Read [DESIGN.md](DESIGN.md) before you change how something looks. `design-md.test.js`
   fails when a color or a corner in the styles is not in it.
-- Every page has to score Clean on our own scan (design 0, writing 0). `bun run test:golden`
-  scans them all; a new page goes in the list in `packages/cli/test/own-pages.test.js`.
+- Every page has to score Clean on our own scan (design 0, writing 0) and fit every screen from
+  320px up. `bun run test:golden` checks them all; a new page goes in the list in
+  `packages/cli/test/own-pages.test.js`.
 - People read plain names ("Row of icon cards"), from `packages/core/src/plain-words.ts`.
   Rule IDs go in the small print.
 - A score, grade or tier of someone else's site stays off `/score`, `/leaderboard`,
