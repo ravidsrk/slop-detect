@@ -139,27 +139,111 @@ const RULES: Record<string, RuleText> = {
   },
 
   // ── design, watched but not scored yet ──────────────────────────────────────
-  slop_fonts_2026: { name: 'Newer default font' },
-  accent_stripe_2026: { name: 'Thin colored edge on cards' },
-  all_caps_labels: { name: 'All-caps labels' },
-  eyebrow_label: { name: 'Small label above every heading' },
-  scaffold_defaults_unedited: { name: 'Starter-kit defaults left in' },
-  hero_accent_word: { name: 'One styled word in the headline' },
-  template_chrome_2026: { name: 'Template trimmings' },
-  uniform_radius_shadow: { name: 'Same corners and shadow everywhere' },
-  editorial_cream_kit: { name: 'Warm editorial kit' },
-  template_page_order: { name: 'Standard section order' },
-  pulsing_status_badge: { name: 'Pulsing status dot' },
-  display_mono_heading: { name: 'Monospace heading' },
-  chip_rainbow: { name: 'Rainbow of chips' },
-  fake_macos_terminal: { name: 'Fake terminal window' },
-  fake_logo_bar: { name: 'Placeholder logo row' },
-  infinite_marquee_ticker: { name: 'Endless scrolling strip' },
-  fade_up_monoculture: { name: 'Everything fades up' },
-  cursor_spotlight_gradient: { name: 'Cursor spotlight' },
-  uniform_card_hover: { name: 'Same hover on every card' },
-  section_template_repetition: { name: 'Repeated section layout' },
-  unthemed_browser_surfaces: { name: 'Unstyled browser parts' },
+  slop_fonts_2026: {
+    name: 'Newer default font',
+    why: 'Fraunces, Outfit, Sora, Syne and a few others are becoming the next round of template picks.',
+    fix: 'Pick a typeface for a reason you can name and declare it in DESIGN.md. Keep monospace for code.',
+  },
+  accent_stripe_2026: {
+    name: 'Thin colored edge on cards',
+    why: 'A thin colored edge, or one along the bottom, is the same stock card style in a quieter form.',
+    fix: 'Remove it, or give every card one thin neutral border.',
+  },
+  all_caps_labels: {
+    name: 'All-caps labels',
+    why: 'This rule is retired. The one about small labels above headings took its place.',
+    fix: 'Use sentence case and let the headings do the work.',
+  },
+  eyebrow_label: {
+    name: 'Small label above every heading',
+    why: 'A tiny label above every heading repeats what the heading already says.',
+    fix: 'Delete the labels. Keep one only where it adds a fact.',
+  },
+  scaffold_defaults_unedited: {
+    name: 'Starter-kit defaults left in',
+    why: 'A title like "Create Next App" or the stock icon tells visitors the page is unfinished.',
+    fix: 'Write your own page title and description, and add your own icon.',
+  },
+  hero_accent_word: {
+    name: 'One styled word in the headline',
+    why: 'One word in italics or in a second color is a widely repeated headline ornament.',
+    fix: 'Set the whole headline in one style.',
+  },
+  template_chrome_2026: {
+    name: 'Template trimmings',
+    why: 'Middle dots, an arrow on every button and tiny monospace labels tend to arrive as a set.',
+    fix: 'Drop the ones that carry no information. A button can simply say what it does.',
+  },
+  uniform_radius_shadow: {
+    name: 'Same corners and shadow everywhere',
+    why: 'When every box has the same big corners and the same shadow, nothing looks more important than the rest.',
+    fix: 'Use small corners by default, and save shadows for things that float, such as menus.',
+  },
+  editorial_cream_kit: {
+    name: 'Warm editorial kit',
+    why: 'Cream paper, a serif headline and a brick-red or brass accent have become a ready-made look.',
+    fix: 'If it really is your look, declare it in DESIGN.md. Otherwise change the background or the accent.',
+  },
+  template_page_order: {
+    name: 'Standard section order',
+    why: 'Headline, logos, features, quotes, numbers, prices, questions, sign-up: countless pages run in this order.',
+    fix: 'Start with what your visitors ask first, and leave out sections you have nothing to say in.',
+  },
+  pulsing_status_badge: {
+    name: 'Pulsing status dot',
+    why: 'A dot that never stops pulsing pulls the eye away from the text, usually with no live data behind it.',
+    fix: 'Use a still dot or a word. Animate it only when it shows a real status.',
+  },
+  display_mono_heading: {
+    name: 'Monospace heading',
+    why: 'Big monospace headings borrow the look of a terminal on pages that have nothing to do with code.',
+    fix: 'Use a display or text face for headings and keep monospace for code.',
+  },
+  chip_rainbow: {
+    name: 'Rainbow of chips',
+    why: 'Many small tags in many colors look busy, and the colors rarely mean anything.',
+    fix: 'Use one neutral tag style. Add a color only when it stands for something.',
+  },
+  fake_macos_terminal: {
+    name: 'Fake terminal window',
+    why: "Red, yellow and green dots above a code sample suggest a window that isn't there.",
+    fix: 'Label the sample with its file name or language, and add a copy button.',
+  },
+  fake_logo_bar: {
+    name: 'Placeholder logo row',
+    why: 'Placeholder logos, or one logo repeated, make visitors doubt the rest of the page.',
+    fix: 'Show real customers who agreed to it, or remove the row.',
+  },
+  infinite_marquee_ticker: {
+    name: 'Endless scrolling strip',
+    why: 'A strip that scrolls forever is hard to read and keeps pulling the eye back.',
+    fix: 'Lay the items out in a plain row or list.',
+  },
+  fade_up_monoculture: {
+    name: 'Everything fades up',
+    why: 'When everything fades in from below, visitors wait for content that could simply be there.',
+    fix: 'Show the content straight away. Animate one thing at most.',
+  },
+  cursor_spotlight_gradient: {
+    name: 'Cursor spotlight',
+    why: 'A glow that follows the mouse is a stock effect, and phones never show it.',
+    fix: 'Remove it.',
+  },
+  uniform_card_hover: {
+    name: 'Same hover on every card',
+    why: 'Cards that all lift the same way look clickable, even when they lead nowhere.',
+    fix: 'Keep the effect for cards that are links.',
+  },
+  section_template_repetition: {
+    name: 'Repeated section layout',
+    why: 'Three or more sections built the same way blur into each other.',
+    fix: 'Give each section the layout its content needs.',
+  },
+  unthemed_browser_surfaces: {
+    name: 'Unstyled browser parts',
+    why: 'Light scrollbars and form fields on a dark page look like a mistake, and changing numbers jump about.',
+    fix: 'Set color-scheme to dark, and use tabular figures for numbers that change or line up.',
+  },
 
   // ── writing, scored ─────────────────────────────────────────────────────────
   buzzword_density: {
@@ -209,67 +293,146 @@ const RULES: Record<string, RuleText> = {
   },
 
   // ── writing, watched ────────────────────────────────────────────────────────
-  unicode_artifacts: { name: 'Odd Unicode characters' },
-  hidden_tag_characters: { name: 'Hidden instruction characters' },
-  invisible_characters: { name: 'Invisible characters' },
-  chatbot_markup_leak: { name: 'Chatbot markup left in' },
-  chatbot_reply_residue: { name: 'Chatbot reply left in' },
-  ai_referral_utm_links: { name: 'Links tagged by a chatbot' },
-  unfilled_placeholders: { name: 'Unfilled placeholders' },
-  leaked_markdown: { name: 'Raw Markdown showing' },
-  structural_fake_social_proof: { name: 'Placeholder testimonials' },
-  bare_antithesis: { name: '"It\'s not X, it\'s Y"' },
-  emoji_heading_ratio: { name: 'Emoji in front of headings' },
-  announced_structure: { name: '"In this post, we\'ll…"' },
-  restated_thesis_closer: { name: 'Ending repeats the opening' },
-  context_leak_copy: { name: 'Developer text left in' },
-  trailing_participial_clauses: { name: 'Trailing "-ing" clauses' },
-  sentence_length_uniformity: { name: 'Sentences all one length' },
-  excess_vocabulary_log_odds: { name: 'Overused vocabulary' },
+  unicode_artifacts: {
+    name: 'Odd Unicode characters',
+    why: 'This rule is retired. Separate rules for invisible characters and fake bold letters took its place.',
+    fix: 'Replace odd characters with plain text.',
+  },
+  hidden_tag_characters: {
+    name: 'Hidden instruction characters',
+    why: "People can't see these characters, but programs read them. They are a known way to smuggle in instructions.",
+    fix: 'Remove them, and find out which tool put them there.',
+  },
+  invisible_characters: {
+    name: 'Invisible characters',
+    why: 'They break search, copying and screen readers, and nobody can see why.',
+    fix: 'Strip them from the text before you publish.',
+  },
+  chatbot_markup_leak: {
+    name: 'Chatbot markup left in',
+    why: 'Citation codes from a chat tool ended up in the page.',
+    fix: 'Delete them and link to the real source.',
+  },
+  chatbot_reply_residue: {
+    name: 'Chatbot reply left in',
+    why: 'Part of a conversation with a chatbot was pasted along with the text.',
+    fix: 'Delete it and check the text around it.',
+  },
+  ai_referral_utm_links: {
+    name: 'Links tagged by a chatbot',
+    why: 'The links still say which chat tool they were copied from.',
+    fix: 'Remove the tracking part of each address.',
+  },
+  unfilled_placeholders: {
+    name: 'Unfilled placeholders',
+    why: 'A gap that still says "insert name here" shows that nobody read the page before it went live.',
+    fix: 'Fill it in, or remove the section.',
+  },
+  leaked_markdown: {
+    name: 'Raw Markdown showing',
+    why: 'Stars, hashes and brackets show up as text because nothing turned them into formatting.',
+    fix: 'Render the Markdown, or take the symbols out.',
+  },
+  structural_fake_social_proof: {
+    name: 'Placeholder testimonials',
+    why: 'Stock portraits, repeated faces and quotes without a name make people doubt the rest.',
+    fix: 'Use real people who agreed to be named, or remove the quotes.',
+  },
+  bare_antithesis: {
+    name: '"It\'s not X, it\'s Y"',
+    why: 'Knocking down a claim nobody made delays the point.',
+    fix: 'Say the second half on its own.',
+  },
+  emoji_heading_ratio: {
+    name: 'Emoji in front of headings',
+    why: 'When most headings start with an emoji, none of them stands out.',
+    fix: 'Take them out of headings and lists.',
+  },
+  announced_structure: {
+    name: '"In this post, we\'ll…"',
+    why: 'Telling readers what they are about to read makes them wait for it.',
+    fix: 'Cut the announcement and start.',
+  },
+  restated_thesis_closer: {
+    name: 'Ending repeats the opening',
+    why: 'The last paragraph says the first one again.',
+    fix: 'End on the next step, or stop earlier.',
+  },
+  context_leak_copy: {
+    name: 'Developer text left in',
+    why: 'Phrases meant for developers turn up where visitors have no use for them.',
+    fix: 'Say what it means for the visitor, or cut it.',
+  },
+  trailing_participial_clauses: {
+    name: 'Trailing "-ing" clauses',
+    why: 'Endings such as ", ensuring a smooth experience" add words and no fact.',
+    fix: 'Stop the sentence at the comma, or name a real result.',
+  },
+  sentence_length_uniformity: {
+    name: 'Sentences all one length',
+    why: 'Sentences of equal length sound mechanical when you read them aloud.',
+    fix: 'Mix short ones with long ones.',
+  },
+  excess_vocabulary_log_odds: {
+    name: 'Overused vocabulary',
+    why: 'The text leans on words that are far more common in template copy than in other writing.',
+    fix: 'Swap them for the words your customers use.',
+  },
 
   // ── usability basics ────────────────────────────────────────────────────────
   gray_on_color: {
     name: 'Grey text on a colored background',
+    why: 'Grey sinks into a colored background and is hard to read.',
     fix: 'Use white, near-black or a much darker shade of the background.',
   },
   wide_body_tracking: {
     name: 'Letters spaced too far apart',
+    why: 'Widely spaced letters slow down reading.',
     fix: 'Set letter spacing back to normal in body text.',
   },
   viewport_meta_missing: {
     name: 'No mobile viewport tag',
+    why: 'Without it, phones show the whole desktop page at a tiny size.',
     fix: 'Add the viewport meta tag so phones show the page at a readable size.',
   },
   zoom_disabled: {
     name: 'Pinch-to-zoom is blocked',
+    why: "People who need larger text can't zoom in.",
     fix: 'Remove user-scalable=no and maximum-scale from the viewport tag.',
   },
   mobile_reflow_failure: {
     name: 'Content spills off a phone screen',
+    why: "Phone visitors have to scroll sideways, or can't reach part of the page.",
     fix: 'Find the element that is wider than the screen and let it shrink or wrap.',
   },
   focus_indicator_missing: {
     name: 'No visible keyboard focus',
+    why: "People who use the keyboard can't see where they are.",
     fix: 'Give links and buttons a clear outline when they are reached with the keyboard.',
   },
   content_stuck_hidden: {
     name: 'Content stuck invisible',
+    why: 'If an animation never runs, part of the page never appears.',
     fix: 'Make sure every section ends up visible, even if its animation never runs.',
   },
   dead_cta_controls: {
     name: 'Buttons that do nothing',
+    why: 'A button that does nothing loses the visitor at the moment they decide.',
     fix: 'Point each button at a real destination.',
   },
   reduced_motion_ignored: {
     name: 'Ignores the reduce-motion setting',
+    why: 'Large movement makes some people dizzy, and browsers have a setting to ask for less.',
     fix: 'Turn off large movement when the visitor asks for less.',
   },
   generic_control_labels: {
     name: 'Vague link text',
+    why: 'Screen reader users jump from link to link, and "click here" tells them nothing.',
     fix: 'Say where the link goes, for example "See pricing".',
   },
   form_no_failure_feedback: {
     name: 'Form shows no error message',
+    why: "The visitor presses Send, nothing happens, and they don't know why.",
     fix: 'Show a message next to the field when something is missing.',
   },
 };
@@ -285,6 +448,29 @@ export function plainName(p: { id?: string; short?: string; label?: string } | n
 }
 export const plainWhy = (id: string): string => RULES[id]?.why || fallback(id, 'problem');
 export const plainFix = (id: string): string => RULES[id]?.fix || fallback(id, 'fix');
+
+// The AI readability checks, each as the thing that should be true. The engine's own
+// label is the precise version and is shown next to these in the docs.
+const AEO_NAMES: Record<string, string> = {
+  'html.reachable': 'The page opens',
+  'edge.access': 'Your firewall lets automated visitors in',
+  'robots.searchAllowed': 'robots.txt lets AI search crawlers in',
+  'html.indexable': 'The page isn’t hidden from search engines',
+  'ai.previewControls': 'Google, Bing and Apple may quote it',
+  'html.serverTextCoverage': 'The text is there before any script runs',
+  'md.twin': 'There is a Markdown version',
+  'html.linkAlternate': 'The page links to its Markdown version',
+  'site.llmsTxt': 'The site has a valid llms.txt',
+  'html.vary': 'Caches keep the two versions apart',
+  'ai.manipulation': 'It has no hidden instructions for AI',
+  'agent.operability': 'Buttons and fields have names, and nothing covers them',
+  'agent.discovery': 'Agents can find the files you made for them',
+  'ai.usagePolicy': 'The site says how AI may use it',
+  'content.dates': 'The publication dates agree with each other',
+  'jsonld.hygiene': 'Structured data is valid and matches the page',
+};
+export const aeoName = (c: { id: string; label?: string }): string =>
+  AEO_NAMES[c.id] || c.label || c.id;
 
 // ── measured facts ───────────────────────────────────────────────────────────
 const clean = (v: unknown, max = 60) => sanitizeUntrustedScalar(v, max);
@@ -305,7 +491,7 @@ const FACTS: Record<string, (e: any) => string | null> = {
   slop_fonts: (e) => {
     const share = pct(e.ratio);
     if (e.heroIsSlop && e.heroFam) {
-      const rest = share >= 10 ? `, and so is ${share}% of the text` : '';
+      const rest = share >= 10 ? `, and so is ${share > 99 ? 'all' : `${share}%`} of the text` : '';
       return `The headline is set in ${face(e.heroFam)}${rest}.`;
     }
     return share ? `${share}% of the text uses a default font.` : null;

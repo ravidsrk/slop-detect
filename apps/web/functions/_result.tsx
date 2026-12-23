@@ -23,7 +23,14 @@ import {
 } from '@slop-detect/core';
 import { raw } from 'hono/html';
 import { categoryCleanFractions } from './_data.js';
-import { discountText, heaviestFirst, plainFix, plainName, plainWhy } from './_findings.js';
+import {
+  aeoName,
+  discountText,
+  heaviestFirst,
+  plainFix,
+  plainName,
+  plainWhy,
+} from './_findings.js';
 import type { Spot } from './_findings.js';
 import {
   OVERVIEW_HEIGHT,
@@ -1592,7 +1599,7 @@ export function AxisStrip({
             <div class="aeo-row" data-aeo-id={chk.id}>
               <span class="aeo-mark" aria-hidden="true" />
               <span>
-                {chk.label}
+                {aeoName(chk)}
                 <span class="aeo-detail" hidden />
               </span>
             </div>

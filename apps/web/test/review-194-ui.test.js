@@ -372,7 +372,7 @@ test('compare: a public score shows its own pattern count, not the corpus count'
 // ── docs grade table (thread 4312665223) ──────────────────────────────────────
 test('docs.md grade table matches GRADE_BANDS exactly', () => {
   const md = read('../public/docs.md');
-  const section = md.slice(md.indexOf('## 11 · Tiers & grades'));
+  const section = md.slice(md.indexOf('## Points and grades'));
   const pairs = [...section.matchAll(/`([A-F][+-]?)` \(`(\d+)–(\d+)`\)/g)].map((m) => ({
     grade: m[1],
     min: Number(m[2]),

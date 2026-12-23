@@ -69,7 +69,7 @@ measured them. Every rule, with its weight: https://slop-detect.com/api/patterns
 
 ### Terminal
 
-Scan a live page, or the one you are working on. It runs a browser on your own machine and downloads one (about 150 MB) the first time. [Terminal commands](https://slop-detect.com/docs#ci).
+Scan a live page, or the one you are working on. It runs a browser on your own machine and downloads one (about 150 MB) the first time. [Terminal commands](https://slop-detect.com/docs#cli).
 
 ```bash
 # A live page
@@ -92,7 +92,7 @@ A GitHub Action scans the preview, comments with the result and fails the check 
 
 ### Coding agents
 
-Add this to Claude Code, Cursor or Windsurf. Your agent can then scan its own work with 7 tools: scan_page, check_aeo, check_design_system, fix_prompt, lint_design_md, diff_design_md, extract_design_system. [What each tool does](https://slop-detect.com/docs#api).
+Add this to Claude Code, Cursor or Windsurf. Your agent can then scan its own work with 7 tools: scan_page, check_aeo, check_design_system, fix_prompt, lint_design_md, diff_design_md, extract_design_system. [What each tool does](https://slop-detect.com/docs#agents).
 
 ```json
 {
