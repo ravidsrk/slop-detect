@@ -344,8 +344,8 @@
   .cb-box{position:relative}
   .cb-copy{position:absolute;top:10px;right:10px;font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;color:var(--d-text-2);background:var(--ink-raised);border:1px solid var(--d-border);border-radius:5px;padding:8px 11px;cursor:pointer}
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
-  .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
-  .cb code{font-size:14px;line-height:1.7;color:var(--d-text-2);white-space:pre}
+  .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto;font-size:14px;line-height:1.7}
+  .cb code{color:var(--d-text-2);white-space:pre}
   .cb-box .cb{padding-right:84px}
   .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
   .has-lang .cb{padding:48px 22px 20px}
@@ -470,8 +470,7 @@
   .fx-row{margin-top:24px;display:flex;flex-wrap:wrap;gap:10px}
   .fx-cli{margin-top:26px;font-size:15px;color:var(--text-4)}
   .fx-cli .cb-box{margin-top:8px}
-  .fx-pre{max-height:430px}
-  .fx-pre code{font-size:13px;line-height:1.65}
+  .cb.fx-pre{max-height:430px;font-size:13px;line-height:1.65}
 
   /* the other checks */
   .ck{margin-top:32px;border-top:1px solid var(--border)}
@@ -758,7 +757,7 @@
 <p><b>41</b>/100, Heavy</p></header>
 <figure class="ov">
 <div class="pic"><svg viewBox="0 0 1280 1100" role="img" aria-label="The top of the page, with 9 findings marked."><use href="#pg-before"></use><path class="mk-halo" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path><path class="mk-line" d="M190 237V203H224M1056 203H1090V237M1090 316V350H1056M224 350H190V316M321 296.6V271H355M925 271H959V296.6M959 327.4V353H925M355 353H321V327.4M567 151.6V140H601M679 140H713V151.6M713 165.4V177H679M601 177H567V165.4M445 486.9V470H479M624 470H658V486.9M658 507.1V524H624M479 524H445V507.1M15.4 102V68H49.4M1230.6 68H1264.6V102M1264.6 564V598H1230.6M49.4 598H15.4V564M56 698V664H90M1190 664H1224V698M1224 839V873H1190M90 873H56V839M56 1003.5V986H90M1190 986H1224V1003.5M1224 1024.5V1042H1190M90 1042H56V1024.5"></path></svg>
-<div class="tags-l"><span class="mk-tag" style="left:14.84%;bottom:82.34%"><a href="#f-slop_fonts" data-n="1">Default font</a></span><span class="mk-tag" style="left:75.6%;top:24.64%"><a href="#f-gradient_text" data-n="2">Gradient text</a></span><span class="mk-tag" style="left:44.3%;bottom:88.06%"><a href="#f-hero_eyebrow_pill" data-n="3">Pill above the headline</a><a href="#f-ai_sparkle_badges" data-n="9">Sparkle icons</a></span><span class="mk-tag" style="left:34.77%;top:48.43%"><a href="#f-purple_accent" data-n="4">Purple buttons</a><a href="#f-colored_glows" data-n="6">Colored glow</a></span><span class="mk-tag" style="left:1.2%;top:55.16%"><a href="#f-gradient_backgrounds" data-n="5">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;top:80.16%"><a href="#f-icon_card_grid" data-n="7">Row of icon cards</a></span><span class="mk-tag" style="right:4.38%;bottom:11.16%"><a href="#f-stat_banner" data-n="8">Row of big numbers</a></span></div>
+<div class="tags-l"><span class="mk-tag" style="left:14.84%;bottom:82.34%"><a href="#f-slop_fonts" data-n="1">Default font</a></span><span class="mk-tag" style="left:75.6%;top:24.64%"><a href="#f-gradient_text" data-n="2">Gradient text</a></span><span class="mk-tag" style="left:56.38%;top:10.15%"><a href="#f-hero_eyebrow_pill" data-n="3">Pill above the headline</a><a href="#f-ai_sparkle_badges" data-n="9">Sparkle icons</a></span><span class="mk-tag" style="left:34.77%;top:48.43%"><a href="#f-purple_accent" data-n="4">Purple buttons</a><a href="#f-colored_glows" data-n="6">Colored glow</a></span><span class="mk-tag" style="left:1.2%;top:55.16%"><a href="#f-gradient_backgrounds" data-n="5">Gradient backgrounds</a></span><span class="mk-tag" style="left:4.38%;top:80.16%"><a href="#f-icon_card_grid" data-n="7">Row of icon cards</a></span><span class="mk-tag" style="right:4.38%;bottom:11.16%"><a href="#f-stat_banner" data-n="8">Row of big numbers</a></span></div>
 <div class="tags-s" aria-hidden="true"><span class="mk-tag" style="left:14.84%;bottom:82.88%"><span data-n="1"></span></span><span class="mk-tag" style="left:76.06%;top:24.37%"><span data-n="2"></span></span><span class="mk-tag" style="left:44.3%;bottom:88.6%"><span data-n="3, 9"></span></span><span class="mk-tag" style="left:34.77%;top:48.97%"><span data-n="4, 6"></span></span><span class="mk-tag" style="left:1.2%;top:55.69%"><span data-n="5"></span></span><span class="mk-tag" style="left:4.38%;top:80.69%"><span data-n="7"></span></span><span class="mk-tag" style="right:4.38%;bottom:11.69%"><span data-n="8"></span></span></div></div></figure></section>
 <section class="pair-s">
 <header class="pair-h">

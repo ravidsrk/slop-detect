@@ -122,6 +122,17 @@ test('a name moves off the page’s own text when there is room, and gives up wh
   ]);
 });
 
+test('a name never makes a short word disappear when it can lie on a background instead', () => {
+  const background = { rect: [0, 40, 600, 260], lines: ['Gradient backgrounds'] };
+  const pill = { rect: [260, 70, 60, 16], lines: ['Pill above the headline', 'Sparkle icons'] };
+  const menu = [390, 26, 34, 12]; // one word, right where the name would go first
+  const tags = placeTags([background, pill], 600, 420, [menu]);
+  const box = boxOf(tags[1], pill.lines, 600, 420);
+  expect(overlap(box, menu)).toBeLessThan(1);
+  expect(overlap(box, background.rect), 'it lies on the background').toBeGreaterThan(0);
+  expect(overlap(box, pill.rect), 'and next to its own mark').toBeLessThan(1);
+});
+
 test('marks follow the elements when the page moved after it was scored', async () => {
   const signals = {
     gradient_text: {

@@ -440,7 +440,11 @@ export function Overview({
     r[3] * by,
   ];
   const words = ((page.blocks || []) as OutlineBlock[]).filter((b) => 'ht'.includes(b[4]));
-  const text = (by: number) => words.map(([x, y, w, h]) => toPx([x, y, w, h], by));
+  // A headline's box is taller than its letters, and a name may use that room.
+  const text = (by: number) =>
+    words.map(([x, y, w, h, kind]) =>
+      toPx(kind === 'h' ? [x, y + h * 0.18, w, h * 0.64] : [x, y, w, h], by)
+    );
   const large = placeTags(
     groups.map((g) => ({
       rect: toPx(g.rect, k),
@@ -653,8 +657,7 @@ export const RESULT_CSS = `
   .fx-row{margin-top:24px;display:flex;flex-wrap:wrap;gap:10px}
   .fx-cli{margin-top:26px;font-size:15px;color:var(--text-4)}
   .fx-cli .cb-box{margin-top:8px}
-  .fx-pre{max-height:430px}
-  .fx-pre code{font-size:13px;line-height:1.65}
+  .cb.fx-pre{max-height:430px;font-size:13px;line-height:1.65}
 
   /* the other checks */
   .ck{margin-top:32px;border-top:1px solid var(--border)}

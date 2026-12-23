@@ -34,8 +34,8 @@ const PAGE_CSS = `
   .prose li{margin:10px 0}
   .prose li::marker{color:var(--text-4)}
   .prose code{font-family:var(--mono);font-size:0.88em;color:var(--text);overflow-wrap:anywhere}
-  .prose pre{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto;margin:0 0 22px}
-  .prose pre code{font-size:14px;line-height:1.7;color:var(--d-text-2);white-space:pre-wrap;overflow-wrap:anywhere}
+  .prose pre{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto;margin:0 0 22px;font-size:14px;line-height:1.7}
+  .prose pre code{font-size:inherit;color:var(--d-text-2);white-space:pre-wrap;overflow-wrap:anywhere}
 
   .bp-more{position:sticky;top:96px;padding-top:16px}
   .bp-more h2{font-size:16px;font-weight:600;line-height:1.4;color:var(--text)}

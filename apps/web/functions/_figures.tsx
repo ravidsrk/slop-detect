@@ -68,7 +68,7 @@ function Points() {
       return { ...h, from };
     });
   return (
-    <table class="fg-pts" style={`--mild:${at(10)};--heavy:${at(28)}`}>
+    <table class="fg-pts" style={`--at-mild:${at(10)};--at-heavy:${at(28)}`}>
       <thead>
         <tr>
           <th scope="col">
@@ -231,11 +231,11 @@ export const FIGURE_CSS = `
   .fg-pts thead tr>:last-child{font-weight:400;padding-bottom:7px}
   .fg-bar{position:relative}
   .fg-bar::before,.fg-bar::after{content:'';position:absolute;top:0;bottom:0;border-left:1px solid rgba(244,245,242,0.32)}
-  .fg-bar::before{left:var(--mild)}
-  .fg-bar::after{left:var(--heavy)}
+  .fg-bar::before{left:var(--at-mild)}
+  .fg-bar::after{left:var(--at-heavy)}
   .fg-pts thead .fg-bar::before,.fg-pts thead .fg-bar::after{top:auto;height:6px}
-  .fg-pts thead span:not(.sr-only){position:absolute;bottom:8px;left:var(--mild)}
-  .fg-pts thead span+span{left:var(--heavy) !important}
+  .fg-pts thead span:not(.sr-only){position:absolute;bottom:8px;left:var(--at-mild)}
+  .fg-pts thead span+span{left:var(--at-heavy) !important}
   .fg-bar i{position:absolute;top:9px;height:14px;background:var(--heavy-dark);border-radius:2px}
   .fg-pts tfoot tr>*{padding:14px 0 0 !important;font-size:18px;font-weight:600}
   .fg-pts tfoot .fg-bar i{top:20px;background:var(--d-text)}

@@ -197,7 +197,7 @@ function AddUp() {
     return { ...h, from };
   });
   return (
-    <figure class="add" style={`--mild:${(10 / span) * 100}%;--heavy:${(28 / span) * 100}%`}>
+    <figure class="add" style={`--at-mild:${(10 / span) * 100}%;--at-heavy:${(28 / span) * 100}%`}>
       <table class="ref nums add-t">
         <caption class="sr-only">How the example page gets to {EXAMPLE.score} points</caption>
         <thead>
@@ -658,12 +658,12 @@ const PAGE_CSS = `
   .add-c{position:relative}
   .add-c i{position:absolute;top:17px;height:14px;background:var(--heavy);border-radius:2px}
   .add-c::before,.add-c::after{content:'';position:absolute;top:0;bottom:0;border-left:1px solid var(--border-btn)}
-  .add-c::before{left:var(--mild)}
-  .add-c::after{left:var(--heavy)}
+  .add-c::before{left:var(--at-mild)}
+  .add-c::after{left:var(--at-heavy)}
   thead .add-c::before,thead .add-c::after{top:auto;height:8px}
   .add-m,.add-h{position:absolute;bottom:10px}
-  .add-m{left:var(--mild)}
-  .add-h{left:var(--heavy)}
+  .add-m{left:var(--at-mild)}
+  .add-h{left:var(--at-heavy)}
   .add-t tfoot th,.add-t tfoot td{border-bottom:0;font-size:18px;font-weight:600;color:var(--text);padding-top:16px}
   .add-t tfoot .add-c i{top:20px;background:var(--text)}
 

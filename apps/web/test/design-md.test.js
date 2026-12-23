@@ -83,3 +83,28 @@ test('the colors of a result are the same in the styles, the badge and DESIGN.md
     expect(badgeColors(tier).bg).toBe(token(t));
   }
 });
+
+// The docs page once lost ten bars this way: a table put a position in --heavy, and the
+// bars inside it take their red from a token with that name.
+test('no element gives a shared token a second meaning', () => {
+  const tokens = new Set([...BRAND_CSS.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  expect(tokens.has('--heavy')).toBe(true);
+  const reused = sources.flatMap(({ file, text }) =>
+    [...text.matchAll(/style=\{?[`"']([^`"']*)/g)].flatMap(([, style]) =>
+      [...style.matchAll(/(--[\w-]+)\s*:/g)]
+        .filter(([, name]) => tokens.has(name))
+        .map(([, name]) => `${name} in ${file}`)
+    )
+  );
+  expect(reused).toEqual([]);
+});
+
+test('every token the styles ask for exists', () => {
+  const all = sources.map((s) => s.text).join('\n');
+  const known = new Set([...all.matchAll(/(--[a-z][\w-]*)\s*:/g)].map((m) => m[1]));
+  const missing = new Set();
+  for (const { file, text } of sources)
+    for (const [, name] of text.matchAll(/var\((--[a-z][\w-]*)\)/g))
+      if (!known.has(name)) missing.add(`${name} in ${file}`);
+  expect([...missing]).toEqual([]);
+});
