@@ -128,16 +128,16 @@ const MONITOR_SCRIPT = `(function(){
           ...($('watchSystem').checked ? { system: true } : {}),
           ...($('watchList').checked ? { list: true } : {})
         })
-      });
-      const data = await r.json();
-      if (!r.ok || data.error) throw new Error(data.message || data.error || ('HTTP ' + r.status));
+      }).catch(() => { throw new Error('We could not reach the server. Check your connection and try again.'); });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) throw new Error(data.message || data.error || 'That did not save. Try again in a minute.');
       const dom = data.domain || domain;
       const bits = ['<b>' + esc(dom) + '</b> is registered.'];
       if (data.verificationSent) bits.push('Check your inbox and confirm to switch alerts on.');
       bits.push('<a href="/report/' + encodeURIComponent(dom) + '">See its report</a> or <a href="/dashboard">open your dashboard</a>.');
       say('ok', bits.join(' '));
     } catch (err) {
-      say('err', 'That did not save: ' + esc(err.message));
+      say('err', esc(err.message));
     } finally {
       btn.disabled = false; btn.textContent = 'Watch this domain';
     }
@@ -325,6 +325,19 @@ export const UI_CSS = `
   .split-text .lead{margin-top:20px}
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
+  .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
+  .is-full .split-text{align-self:center}
+
+  /* the four corners of the mark, around whatever stands inside them */
+  .frame{position:relative;padding:44px 48px;color:var(--d-text)}
+  .frame::before,.frame::after,.frame-in::before,.frame-in::after{content:'';position:absolute;width:44px;height:44px;border:0 solid var(--d-text)}
+  .frame::before{top:0;left:0;border-width:5px 0 0 5px}
+  .frame::after{top:0;right:0;border-width:5px 5px 0 0}
+  .frame-in::before{bottom:0;left:0;border-width:0 0 5px 5px}
+  .frame-in::after{bottom:0;right:0;border-width:0 5px 5px 0}
+  .frame.is-clean::before,.frame.is-clean::after,.is-clean>.frame-in::before,.is-clean>.frame-in::after{border-color:var(--clean-dark)}
+  .frame-h{font-family:var(--serif);font-weight:500;font-size:clamp(30px,3.4vw,46px);line-height:1.12;letter-spacing:-0.02em;overflow-wrap:anywhere}
+  .frame-p{margin-top:16px;font-size:17px;line-height:1.55;color:var(--d-text-2)}
 
   ${MARK_CSS}
   /* live badge: the only element with a shadow */
@@ -786,6 +799,16 @@ export function ScanEnd({
         <ScanInput variant="hero" action={`${origin}/score`} id={id} label="Scan" />
       </div>
     </section>
+  );
+}
+
+// The corners of the mark around something, on the green table. Empty, or around a clean
+// page: the red ones (MARK_CSS) are for what a scan found.
+export function Frame({ children, clean = false }: { children: any; clean?: boolean }) {
+  return (
+    <div class={clean ? 'frame is-clean' : 'frame'}>
+      <div class="frame-in">{children}</div>
+    </div>
   );
 }
 

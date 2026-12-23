@@ -1,133 +1,155 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /directory — the public, crawlable catalogue of opt-in scanned sites.
+// GET /directory: the sites whose owners made their score public.
 //
-// Server-rendered (so search engines index it) listing of every domain whose
-// owner opted in via the claim/monitor flow (POST /api/watch { list:true }) AND
-// verified the claim by email. Each row links OUT to the original site with
-// rel="ugc nofollow": these are user-submitted links, and passing ranking
-// credit for them would make the directory a link farm and a spam magnet.
-// Opt-in only: the directory never publishes an unrequested verdict on a
-// company (MNR-27).
-//
-// Rebuilt as a full page in the design's "3. Leaderboard > 6. Directory (opt-in
-// only)" language: the shared nav/footer shell, the 1.5px ink section-ledger,
-// then owner-listed rows on the directory grid `26px 22px 1fr auto auto`
-// (rank, letter-avatar chip, name + domain, "listed <date>", score/grade).
-//
-// Anti-slop by construction: it composes the shared _ui components and the light
-// BRAND_CSS tokens — no Inter/Geist, no gradient text, no VibeCode purple, flat
-// 1px surfaces — so this page itself scores Clean on slop-detect.
+// A site is here because its owner asked for it (POST /api/watch { list: true }) and
+// confirmed it by email. We never list a site because somebody scanned it (MNR-27). The
+// links out are submitted by users, so they carry rel="ugc nofollow": passing ranking
+// credit for them would turn this page into a link farm.
 
 import { raw } from 'hono/html';
-import { listAllSites, tierColors, jsonForScript } from './_shared.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { Nav, Footer, LetterAvatar, ScanInput, SectionLedger, UI_CSS } from './_ui.js';
+import { jsonForScript, listAllSites } from './_shared.js';
+import { longDate } from './_result.js';
+import { Frame, Page, Scale, ScanInput } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
+const DESCRIPTION =
+  'Sites whose owners made their slop-detect score public. Every listing was asked for and confirmed by email.';
 
 const PAGE_CSS = `
-  .wrap{max-width:760px;margin:0 auto;padding:52px var(--pad-x) 0}
-  h1{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-a);line-height:1.14;
-     letter-spacing:-0.02em;color:var(--text);margin:14px 0 0}
-  .dir-count{font-family:var(--mono);font-size:13px;color:var(--text-4);margin-top:16px}
-  .dir-count strong{color:var(--text);font-weight:700}
-  .dir-explain{max-width:60ch;margin-top:10px}
+  .dir-hero .split-text{padding-top:72px;padding-bottom:72px}
+  .dir-hero .scan{margin-top:28px}
+  .dir-note{margin-top:16px;font-size:16px;line-height:1.55;color:var(--text-3)}
+  /* the address in one line where that leaves it readable; --n is how many letters it has */
+  .dir-name{font-size:clamp(21px,calc((min(100vw,650px) - 140px)/(var(--n)*0.5)),46px)}
+  .dir-first{font-size:17px;line-height:1.4;color:var(--d-text-2);margin-bottom:8px}
+  .frame .scale{margin-top:26px}
+  .dir-go{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px;font-size:17px}
+  .dir-go a{color:var(--d-text);text-decoration:underline;text-underline-offset:4px}
 
-  .dir-bar{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
-     font-family:var(--mono);font-size:12px;color:var(--text-4);margin:30px 0 2px}
-  .dir-bar a{color:var(--text-3);border-bottom:1px solid var(--border)}
-  .dir-bar a:hover{color:var(--text);border-color:var(--text)}
+  .dir-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px 32px}
+  .dir-sort{display:flex;gap:22px;font-size:16px;color:var(--text-3)}
+  .dir-sort a{text-decoration:underline;text-decoration-color:var(--border-btn);text-underline-offset:4px}
+  .dir-sort a:hover{color:var(--text)}
+  .dir-sort b{color:var(--text);font-weight:600}
 
-  ol.dir{list-style:none}
-  .dir-row{display:grid;grid-template-columns:26px 22px 1fr auto auto;gap:14px;
-     align-items:center;padding:11px 4px;border-bottom:1px solid var(--row)}
-  .dir-row:hover{background:var(--bg-2)}
-  .dir-rank{font-family:var(--mono);font-size:12px;color:var(--text-6);text-align:right}
-  .dir-name{min-width:0;display:flex;flex-direction:column;gap:1px}
-  .dir-link{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dir-link:hover{text-decoration:underline;text-underline-offset:2px}
-  .dir-dom{font-family:var(--mono);font-size:12px;color:var(--text-5);
-     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dir-listed{font-family:var(--mono);font-size:12px;color:var(--text-6);white-space:nowrap;text-align:right}
-  .dir-score{font-family:var(--mono);font-size:13px;color:var(--text-3);white-space:nowrap}
-  .dir-score:hover .dir-sc{color:var(--text)}
-  .dir-grade{font-weight:700}
-  .dir-pending{font-family:var(--mono);font-size:12px;color:var(--text-6);white-space:nowrap}
+  .dir{width:100%;margin-top:24px;border-collapse:collapse;font-size:17px;line-height:1.4;font-variant-numeric:tabular-nums}
+  .dir th,.dir td{padding:15px 28px 15px 0;border-bottom:1px solid var(--border);text-align:left;font-weight:400;vertical-align:middle}
+  .dir thead th,.dir thead td{padding-top:0;padding-bottom:10px;border-bottom:1.5px solid var(--text);font-size:15px;color:var(--text-3)}
+  .dir tbody th{width:38%}
+  .dir tbody th a{font-weight:600;overflow-wrap:anywhere}
+  .dir tbody th a:hover{text-decoration:underline;text-underline-offset:3px}
+  .dir small{display:block;margin-top:2px;font-size:15px;color:var(--text-3);overflow-wrap:anywhere}
+  .dir-date{width:20%;color:var(--text-3);white-space:nowrap}
+  .dir .dir-score{width:120px;padding-right:0;text-align:right;white-space:nowrap}
+  .dir-score a{text-decoration:underline;text-decoration-color:var(--border-btn);text-underline-offset:4px}
+  .dir-score a:hover{text-decoration-color:var(--text)}
+  .dir-score b{font-weight:600}
+  .dir .scale{margin-top:-7px}
 
-  .dir-empty{padding:30px 4px;color:var(--text-4);font-size:var(--fs-body);border-bottom:1px solid var(--row)}
-  .dir-empty a{color:var(--text);border-bottom:1px solid var(--border)}
-  .dir-empty a:hover{border-color:var(--text)}
-
-  .dir-add{margin:48px 0 80px;border-top:1.5px solid var(--text);padding-top:22px}
-  .dir-add-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-c);
-     line-height:1.18;letter-spacing:-0.02em;color:var(--text)}
-  .dir-add-body{color:var(--text-2);margin:8px 0 18px;max-width:54ch}
-  .dir-add .scan{max-width:440px}
-
-  @media (max-width:560px){
-    .wrap{padding-top:36px}
-    .dir-row{grid-template-columns:22px 1fr auto;gap:10px}
-    .dir-rank,.dir-listed{display:none}
+  @media(max-width:900px){
+    .dir-hero .split-text{padding-top:44px;padding-bottom:40px}
+    .dir-date{display:none}
+    .dir tbody th{width:46%}
+  }
+  @media(max-width:640px){
+    .dir thead{display:none}
+    .dir,.dir tbody{display:block}
+    .dir{border-top:1.5px solid var(--text)}
+    .dir tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 20px;padding:16px 0;border-bottom:1px solid var(--border)}
+    .dir tbody th,.dir td,.dir .dir-score{width:auto;padding:0;border:0}
+    .dir-bar{grid-column:1/-1;grid-row:2}
   }
 `;
 
-// Listing dates arrive as ISO strings from KV metadata (listedAt). Format them by
-// slicing the date part — no Date object, so it's deterministic and TZ-free.
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function formatListed(iso) {
-  if (typeof iso !== 'string' || iso.length < 10) return null;
-  const mon = MONTHS[parseInt(iso.slice(5, 7), 10) - 1];
-  const day = parseInt(iso.slice(8, 10), 10);
-  const year = iso.slice(0, 4);
-  if (!mon || !day || !/^\d{4}$/.test(year)) return null;
-  return `${mon} ${day}, ${year}`;
-}
+type Site = {
+  domain: string;
+  title?: string | null;
+  score?: number | null;
+  grade?: string | null;
+  tier?: string | null;
+  listedAt?: string | null;
+};
 
-// One directory row on the `26px 22px 1fr auto auto` grid. The domain link is
-// rel="ugc nofollow noopener" (user-submitted link; no ranking credit). The score/grade
-// readout links to the per-domain score hub, closing the re-scan loop. A listed-
-// but-not-yet-scored domain shows "Pending", never "Unlisted" — it IS listed.
-function Row({ site, rank, origin }) {
-  const c = tierColors(site.tier);
-  const name = site.title || site.domain;
-  const listed = formatListed(site.listedAt);
+const Out = ({ site, children }: { site: Site; children: any }) => (
+  <a href={`https://${site.domain}`} rel="ugc nofollow noopener">
+    {children}
+  </a>
+);
+
+// Listings keep the first 60 letters of a title (listingMeta in _data.ts).
+const nameOf = (s: Site) =>
+  s.title && s.title.length >= 60 ? `${s.title.slice(0, 59).trimEnd()}…` : s.title || s.domain;
+
+// A listed site that was never scanned shows "Pending": it is on the list all the same.
+function Row({ site, origin }: { site: Site; origin: string }) {
   const scored = site.score != null;
   return (
-    <li class="dir-row">
-      <span class="dir-rank">{rank}</span>
-      <LetterAvatar name={site.domain} size={20} />
-      <span class="dir-name">
-        <a class="dir-link" href={`https://${site.domain}`} rel="ugc nofollow noopener">
-          {name}
-        </a>
-        {site.title ? <span class="dir-dom">{site.domain}</span> : null}
-      </span>
-      <span class="dir-listed">{listed ? `listed ${listed}` : ''}</span>
+    <tr>
+      <th scope="row">
+        <Out site={site}>{nameOf(site)}</Out>
+        {site.title ? <small>{site.domain}</small> : null}
+      </th>
+      <td class="dir-date">{longDate(site.listedAt, false)}</td>
       {scored ? (
-        <a
-          class="dir-score"
-          href={`${origin}/score/${site.domain}`}
-          aria-label={`${site.domain}: slop score ${site.score}, grade ${site.grade || '—'}`}
-        >
-          <span class="dir-sc">{site.score}</span>{' '}
-          <span class="dir-grade" style={`color:${c.fg}`}>
-            {site.grade || '—'}
-          </span>
-        </a>
+        <td class="dir-bar">
+          <Scale score={site.score as number} tier={site.tier || ''} bare />
+        </td>
       ) : (
-        <span class="dir-pending">Pending</span>
+        <td class="dir-bar" />
       )}
-    </li>
+      <td class="dir-score">
+        {scored ? (
+          <a
+            href={`${origin}/score/${site.domain}`}
+            aria-label={`${site.domain}: ${site.score} out of 100, ${site.tier}, grade ${site.grade || 'unknown'}`}
+          >
+            <b>{site.score}</b>
+            {site.grade ? `, ${site.grade}` : ''}
+          </a>
+        ) : (
+          'Pending'
+        )}
+      </td>
+    </tr>
   );
 }
 
-// ItemList JSON-LD so the catalogue is machine-readable for search/AEO crawlers.
-function jsonLd(sites) {
+// The green table: the cleanest site on the list, or the place that is waiting for one.
+function First({ site, origin }: { site?: Site; origin: string }) {
+  if (!site) {
+    return (
+      <Frame>
+        <p class="frame-h">This spot is for the cleanest site on the list.</p>
+        <p class="frame-p">Nobody has taken it yet.</p>
+      </Frame>
+    );
+  }
+  return (
+    <Frame clean={site.tier === 'Clean'}>
+      <p class="dir-first">The cleanest one so far</p>
+      <p class="frame-h dir-name" style={`--n:${site.domain.length}`}>
+        {site.domain}
+      </p>
+      <Scale score={site.score as number} tier={site.tier || ''} dark bare />
+      <p class="frame-p">
+        {site.score} out of 100, {site.tier}
+        {site.grade ? `, grade ${site.grade}` : ''}
+      </p>
+      <p class="dir-go">
+        <a href={`${origin}/score/${site.domain}`}>See its result</a>
+        <Out site={site}>Visit the site</Out>
+      </p>
+    </Frame>
+  );
+}
+
+// ItemList JSON-LD, so crawlers can read the list without the markup.
+function jsonLd(sites: Site[]) {
   return jsonForScript({
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: 'Slop Detector — directory of scanned sites',
-    description: 'Opt-in catalogue of sites scored against the AI-design-slop fingerprint.',
+    name: 'slop-detect directory',
+    description: DESCRIPTION,
     numberOfItems: sites.length,
     itemListElement: sites.slice(0, 200).map((s, i) => ({
       '@type': 'ListItem',
@@ -141,94 +163,115 @@ function jsonLd(sites) {
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const origin = url.origin;
-  const sort = url.searchParams.get('sort') === 'slop' ? 'slop' : 'clean';
+  const most = url.searchParams.get('sort') === 'slop';
 
-  // Works with no RESULTS binding: an unconfigured environment renders the empty
-  // state rather than erroring.
-  let sites = [];
-  if (env?.RESULTS) {
-    sites = await listAllSites(env.RESULTS).catch(() => []);
-  }
-  sites.sort((a, b) => {
-    // Pending (unscored) entries always sink to the end, in both sort modes.
-    if (a.score == null && b.score == null) return 0;
-    if (a.score == null) return 1;
-    if (b.score == null) return -1;
-    return sort === 'slop' ? b.score - a.score : a.score - b.score;
+  // An environment without storage shows the empty list rather than an error.
+  const sites: Site[] = env?.RESULTS ? await listAllSites(env.RESULTS).catch(() => []) : [];
+  // Scored sites first, whichever way round; of two equal ones, the newer listing.
+  const newest = (a: Site, b: Site) =>
+    String(b.listedAt || '').localeCompare(String(a.listedAt || ''));
+  const cleanest = [...sites].sort((a, b) => {
+    if (a.score == null || b.score == null) {
+      return Number(a.score == null) - Number(b.score == null) || newest(a, b);
+    }
+    return a.score - b.score || newest(a, b);
   });
-
+  const scored = cleanest.filter((s) => s.score != null);
+  const list = most
+    ? [...scored].reverse().concat(cleanest.filter((s) => s.score == null))
+    : cleanest;
   const n = sites.length;
-  const other = sort === 'slop' ? 'clean' : 'slop';
-  const otherLabel = sort === 'slop' ? 'cleanest first' : 'sloppiest first';
-  const sortLabel = sort === 'slop' ? 'sloppiest first' : 'cleanest first';
 
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Directory — sites scored for AI design slop · slop-detect</title>
-        <meta
-          name="description"
-          content="An opt-in catalogue of websites scored against the AI-design-slop fingerprint, ranked by how generic their design reads."
-        />
-        <link rel="canonical" href={`${ORIGIN}/directory`} />
-        <meta property="og:title" content="Directory of sites scored for AI design slop" />
-        <meta
-          property="og:description"
-          content="Opt-in catalogue of sites ranked by the AI-design-slop fingerprint."
-        />
-        <meta property="og:url" content={`${ORIGIN}/directory`} />
-        <meta property="og:image" content={`${ORIGIN}/og.png`} />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <script type="application/ld+json">{raw(jsonLd(sites))}</script>
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} />
-        <main class="wrap">
-          <SectionLedger tag="/directory" label="opt-in only" />
-          <h1>The directory</h1>
-          <p class="dir-count">
-            <strong>{n}</strong> site{n === 1 ? '' : 's'} listed {raw('&middot;')} owner-verified
+    <Page
+      origin={origin}
+      css={PAGE_CSS}
+      head={
+        <>
+          <title>Directory of sites with a public score · slop-detect</title>
+          <meta name="description" content={DESCRIPTION} />
+          <link rel="canonical" href={`${ORIGIN}/directory`} />
+          <meta property="og:title" content="Sites that put their score in public" />
+          <meta property="og:description" content={DESCRIPTION} />
+          <meta property="og:url" content={`${ORIGIN}/directory`} />
+          <meta property="og:image" content={`${ORIGIN}/og.png`} />
+          <script type="application/ld+json">{raw(jsonLd(cleanest))}</script>
+        </>
+      }
+    >
+      <header class="split dir-hero">
+        <div class="split-text">
+          <h1 class="display-page">Sites that put their score in public</h1>
+          <p class="lead">
+            Every owner here asked to be listed and confirmed it by email. We never list a site
+            because somebody scanned it.
           </p>
-          <p class="lead dir-explain">
-            Owners opt in to appear here. Scanning is free; listing is a choice. Each row links to
-            the live site and to its score over time.
+          <ScanInput
+            variant="hero"
+            action={`${origin}/score`}
+            id="dir-scan"
+            label="Scan"
+            describedBy="dirHow"
+          />
+          <p class="dir-note" id="dirHow">
+            To add your site, scan it and claim it on the result page. Listing is free.
           </p>
+        </div>
+        <div class="split-field">
+          <First site={scored[0]} origin={origin} />
+        </div>
+      </header>
 
-          {n > 0 ? (
-            <div class="dir-bar">
-              <span>{sortLabel}</span>
-              <a href={`${origin}/directory?sort=${other}`}>sort: {otherLabel}</a>
-            </div>
-          ) : null}
-
-          <ol class="dir" id="dirList">
-            {n > 0 ? (
-              sites.map((s, i) => <Row site={s} rank={i + 1} origin={origin} />)
-            ) : (
-              <li class="dir-empty">
-                No sites listed yet. <a href={`${origin}/`}>Scan a site</a>, then claim it to appear
-                here with a backlink.
-              </li>
-            )}
-          </ol>
-
-          <section class="dir-add" aria-labelledby="dir-add-h">
-            <h2 class="dir-add-h" id="dir-add-h">
-              Don't see your site?
-            </h2>
-            <p class="dir-add-body">
-              Scan it, then opt in from the result to list it here with a backlink.
+      <section class="wrap sec" aria-labelledby="dir-h">
+        <div class="dir-top">
+          <h2 class="h2" id="dir-h">
+            {n ? `${n} ${n === 1 ? 'site' : 'sites'} on the list` : 'No sites listed yet'}
+          </h2>
+          {scored.length > 1 ? (
+            <p class="dir-sort">
+              {most ? (
+                <a href={`${origin}/directory`}>Cleanest first</a>
+              ) : (
+                <b aria-current="true">Cleanest first</b>
+              )}
+              {most ? (
+                <b aria-current="true">Most points first</b>
+              ) : (
+                <a href={`${origin}/directory?sort=slop`}>Most points first</a>
+              )}
             </p>
-            <ScanInput variant="leaderboard" id="dir-scan" label="Scan" />
-          </section>
-        </main>
-        <Footer origin={origin} />
-      </body>
-    </html>
+          ) : null}
+        </div>
+        {n ? (
+          <table class="dir" id="dirList">
+            <thead>
+              <tr>
+                <th scope="col">Site</th>
+                <th scope="col" class="dir-date">
+                  Listed
+                </th>
+                <td />
+                <th scope="col" class="dir-score">
+                  Score
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <Row site={s} origin={origin} />
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p class="sec-p" id="dirList">
+            <a class="link" href={`${origin}/`}>
+              Scan your site
+            </a>
+            , then claim it on the result page. The first one gets the place above.
+          </p>
+        )}
+      </section>
+    </Page>
   );
 
   return new Response('<!doctype html>' + doc.toString(), {

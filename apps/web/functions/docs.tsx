@@ -679,7 +679,6 @@ const PAGE_CSS = `
   .tiers+.doc-p{margin-top:32px}
 
   .r-bar{display:flex;align-items:end;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;margin-top:28px}
-  .r-bar[hidden]{display:none}
   .r-tabs{display:flex;gap:26px}
   .r-tabs button{font:inherit;font-size:18px;color:var(--text-3);background:none;border:0;padding:8px 0;cursor:pointer}
   .r-tabs button:hover{color:var(--text)}
@@ -696,7 +695,6 @@ const PAGE_CSS = `
   .is-tabbed .r-name{display:none}
   .is-tabbed.is-finding .r-name{display:block}
   .is-finding .r-intro{display:none}
-  .r-group[hidden],[data-rule][hidden],.r-group [hidden]{display:none}
   .r-intro{max-width:66ch;font-size:16px;line-height:1.55;color:var(--text-3)}
   .r-t thead th:nth-child(1){width:226px}
   .r-t thead th:nth-child(3){width:38%}

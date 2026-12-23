@@ -487,3 +487,83 @@ test('POST /dashboard?logout=1 rejects foreign origins and clears cookie for sam
   expect(ok.status).toBe(200);
   expect(ok.headers.get('Set-Cookie')).toMatch(/Max-Age=0/);
 });
+
+// ── what the owner reads ─────────────────────────────────────────────────────
+async function signedIn(entries) {
+  const kv = makeKv();
+  await seedWatches(kv, entries);
+  const tok = await signSession('agency@x.io', SECRET);
+  const res = await dashGet({
+    request: getReq('https://slop-detect.com/dashboard', `sd_session=${tok}`),
+    env: { RESULTS: kv, SESSION_SECRET: SECRET },
+  });
+  return res.text();
+}
+const mine = (domain, over) => ({ domain, email: 'agency@x.io', over });
+
+test('domains that need a look come first, with the reason in words', async () => {
+  const html = await signedIn([
+    mine('a-fine.com', { baselineScore: 8, baselineAt: '2026-11-03T04:00:00.000Z' }),
+    mine('z-worse.com', {
+      baselineScore: 6,
+      baselineAt: '2026-11-03T04:00:00.000Z',
+      lastScore: 31,
+      lastGrade: 'D+',
+      lastTier: 'Heavy',
+      regressed: true,
+    }),
+  ]);
+  expect(html.indexOf('z-worse.com')).toBeLessThan(html.indexOf('a-fine.com'));
+  expect(html).toContain('2 domains. 1 needs a look.');
+  expect(html).toContain('Slipped from 6 to 31 since 3 November 2026');
+  expect(html).toContain('No change since 3 November 2026');
+});
+
+test('a rise too small for an alert is said, not reported as no change', async () => {
+  const html = await signedIn([
+    mine('a.com', { baselineScore: 4, lastScore: 6, baselineAt: '2026-11-03T04:00:00.000Z' }),
+  ]);
+  expect(html).toContain('2 points worse than on 3 November 2026, too little for an alert');
+  expect(html).toContain('1 domain. Nothing needs a look today.');
+});
+
+test('an unconfirmed domain never claims to be in the directory', async () => {
+  const html = await signedIn([mine('a.com', { verified: false, listed: true })]);
+  expect(html).toContain('1 domain. 1 waits for your confirmation.');
+  expect(html).toContain('Joins the directory once confirmed');
+  expect(html).not.toContain('Listed in the directory');
+});
+
+test('a domain nobody scanned yet offers a scan and no empty report', async () => {
+  const html = await signedIn([
+    mine('a.com', { lastScore: null, lastGrade: null, lastTier: null }),
+  ]);
+  expect(html).toContain('Not scanned yet');
+  expect(html).toContain('/?url=a.com');
+  expect(html).not.toContain('/report/a.com');
+});
+
+test('the signed-in script parses, and stopping asks before it deletes', async () => {
+  const html = await signedIn([mine('a.com', { listed: true })]);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  expect(scripts.length).toBeGreaterThan(0);
+  for (const s of scripts) expect(() => new Function(s)).not.toThrow();
+  expect(html).toMatch(
+    /Stop watching a\.com\? We delete its starting score\s+and take it off the directory\./
+  );
+  expect(html).toMatch(/<div class="d-ask" hidden=""/);
+});
+
+test('a visitor to a server without sign-in never reads its settings', async () => {
+  const res = await dashGet({
+    request: getReq('https://slop-detect.com/dashboard'),
+    env: { RESULTS: makeKv() },
+  });
+  expect(res.status).toBe(503);
+  expect(await res.text()).not.toMatch(/SESSION_SECRET|RESEND|MAIL_/);
+  const link = await linkPost({
+    request: postReq({ email: 'a@x.io' }),
+    env: { RESULTS: makeKv() },
+  });
+  expect((await link.json()).message).not.toMatch(/SESSION_SECRET|provider/);
+});

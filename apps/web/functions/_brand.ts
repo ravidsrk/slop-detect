@@ -84,6 +84,7 @@ export const BRAND_CSS = `
   }
 
   *{margin:0;padding:0;box-sizing:border-box}
+  [hidden]{display:none!important}
   html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
   main{flex:1;width:100%}

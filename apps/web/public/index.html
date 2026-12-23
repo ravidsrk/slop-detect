@@ -92,6 +92,7 @@
   }
 
   *{margin:0;padding:0;box-sizing:border-box}
+  [hidden]{display:none!important}
   html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
   main{flex:1;width:100%}
@@ -316,6 +317,19 @@
   .split-text .lead{margin-top:20px}
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
+  .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
+  .is-full .split-text{align-self:center}
+
+  /* the four corners of the mark, around whatever stands inside them */
+  .frame{position:relative;padding:44px 48px;color:var(--d-text)}
+  .frame::before,.frame::after,.frame-in::before,.frame-in::after{content:'';position:absolute;width:44px;height:44px;border:0 solid var(--d-text)}
+  .frame::before{top:0;left:0;border-width:5px 0 0 5px}
+  .frame::after{top:0;right:0;border-width:5px 5px 0 0}
+  .frame-in::before{bottom:0;left:0;border-width:0 0 5px 5px}
+  .frame-in::after{bottom:0;right:0;border-width:0 5px 5px 0}
+  .frame.is-clean::before,.frame.is-clean::after,.is-clean>.frame-in::before,.is-clean>.frame-in::after{border-color:var(--clean-dark)}
+  .frame-h{font-family:var(--serif);font-weight:500;font-size:clamp(30px,3.4vw,46px);line-height:1.12;letter-spacing:-0.02em;overflow-wrap:anywhere}
+  .frame-p{margin-top:16px;font-size:17px;line-height:1.55;color:var(--d-text-2)}
 
   
   /* marks: red corner brackets around a place on a page, with the habit's name */
@@ -458,7 +472,6 @@
   .f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:22px 64px;align-items:start;padding:44px 0;border-top:1px solid var(--border);scroll-margin-top:72px}
   .fl-plain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
   .fl-plain .f{grid-template-columns:minmax(0,1fr);padding:30px 0 34px}
-  .f[hidden]{display:none}
   .f-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:baseline}
   .f-n{min-width:28px;padding:0 7px;background:#A83223;color:#FBFBF9;font-size:16px;font-weight:600;line-height:28px;text-align:center;border-radius:2px}
   .f-n::before{content:attr(data-n)}
@@ -481,7 +494,6 @@
   .crop-sel{flex:1;min-width:0;font-family:var(--mono);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .crop-more{flex:none}
   .crop-nav{display:flex;align-items:center;gap:8px;flex:none;font-variant-numeric:tabular-nums}
-  .crop-nav[hidden]{display:none}
   .crop-nav button{font-family:inherit;font-size:14px;font-weight:600;line-height:1;color:var(--d-text);background:none;border:1px solid rgba(244,245,242,0.4);border-radius:5px;padding:8px 11px;cursor:pointer}
   .crop-nav button:hover{border-color:var(--d-text)}
 
@@ -509,12 +521,10 @@
   .ck-list b{font-weight:600}
   .ck-more p+p,.ck-more .btn,#starter{margin-top:14px}
   .link-btn{font:inherit;background:none;border:0;padding:0;cursor:pointer}
-  .link-btn[hidden]{display:none}
   .aeo-list{margin-top:18px;font-size:15px}
   .aeo-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px;padding:7px 0;border-top:1px solid var(--row)}
   .aeo-mark{font-weight:700}
   .aeo-detail{display:block;color:var(--text-4)}
-  .aeo-detail[hidden],.aeo-list[hidden]{display:none}
   .aeo-foot{margin-top:12px;font-size:15px;color:var(--text-4)}
 
   /* how the page compares */
@@ -703,7 +713,6 @@
 
   .tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,680px);gap:32px 64px;align-items:start}
   .tabs{margin-top:28px;display:grid}
-  .tabs[hidden]{display:none}
   .tabs button{font:inherit;font-size:18px;text-align:left;color:var(--text-3);background:none;border:0;border-top:1px solid var(--border);padding:13px 0;cursor:pointer}
   .tabs button:last-child{border-bottom:1px solid var(--border)}
   .tabs button:hover{color:var(--text)}
@@ -715,7 +724,6 @@
   .is-tabbed .tool>.h3{display:none}
   .is-tabbed .tool .cb-box{margin-top:0}
   .is-tabbed .tool .cb{min-height:236px}
-  .is-tabbed .tool[hidden]{display:none}
 
   @media(max-width:1000px){
     .prompt,.score-top,.tools{grid-template-columns:minmax(0,1fr)}
@@ -975,16 +983,16 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
           ...($('watchSystem').checked ? { system: true } : {}),
           ...($('watchList').checked ? { list: true } : {})
         })
-      });
-      const data = await r.json();
-      if (!r.ok || data.error) throw new Error(data.message || data.error || ('HTTP ' + r.status));
+      }).catch(() => { throw new Error('We could not reach the server. Check your connection and try again.'); });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) throw new Error(data.message || data.error || 'That did not save. Try again in a minute.');
       const dom = data.domain || domain;
       const bits = ['<b>' + esc(dom) + '</b> is registered.'];
       if (data.verificationSent) bits.push('Check your inbox and confirm to switch alerts on.');
       bits.push('<a href="/report/' + encodeURIComponent(dom) + '">See its report</a> or <a href="/dashboard">open your dashboard</a>.');
       say('ok', bits.join(' '));
     } catch (err) {
-      say('err', 'That did not save: ' + esc(err.message));
+      say('err', esc(err.message));
     } finally {
       btn.disabled = false; btn.textContent = 'Watch this domain';
     }
