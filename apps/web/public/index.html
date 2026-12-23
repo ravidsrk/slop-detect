@@ -610,6 +610,30 @@
     .ex-marks.is-narrow{display:block}
   }
 
+  .scan-msg{margin-top:14px;font-size:16px;line-height:1.5;color:var(--heavy-text)}
+  .scan-msg:empty{display:none}
+  .scan-msg b{display:block;font-weight:600}
+  .scan-msg code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+  .scan:has([aria-invalid=true]){border-color:var(--heavy)}
+  .is-http .scan-prefix{display:none}
+  .is-http .scan-input{padding-left:16px}
+  .examples{margin-top:18px;font-size:16px;color:var(--text-4)}
+  .examples button{font:inherit;color:var(--text);background:none;border:0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;padding:4px 0}
+  .examples button:hover{color:var(--clean-text);text-decoration-thickness:2px}
+  #turnstile-host:not(:empty){margin-top:18px}
+
+  .wait-line{margin-top:26px;min-height:1.4em;font-size:20px;line-height:1.4;font-weight:600}
+  #waitName{min-height:1.06em}
+  #waitName:focus{outline:none}
+  .wait-sheet{aspect-ratio:1280/1100}
+  .wait-sheet i{position:absolute;background:#E4E6DF;border-radius:3px}
+  @keyframes look{0.0%,13.0%{left:62.6%;top:2.0%;width:34.4%;height:5.8%}16.7%,29.7%{left:3.0%;top:13.4%;width:44.8%;height:9.6%}33.3%,46.3%{left:3.0%;top:43.8%;width:17.8%;height:9.0%}50.0%,63.0%{left:52.6%;top:12.4%;width:44.4%;height:43.2%}66.7%,79.7%{left:3.0%;top:61.4%;width:31.4%;height:26.2%}83.3%,96.3%{left:65.6%;top:61.4%;width:31.4%;height:26.2%}100%{left:62.6%;top:2.0%;width:34.4%;height:5.8%}}
+  .wait-frame{position:absolute;left:3%;top:13.4%;width:44.8%;height:9.6%;animation:look 12s cubic-bezier(0.3,0,0.2,1) infinite}
+  .wait-frame b{position:absolute;width:22px;height:22px;max-width:40%;max-height:40%;border:solid var(--heavy);border-width:3px 0 0 3px;top:0;left:0}
+  .wait-frame b:nth-child(2){left:auto;right:0;border-width:3px 3px 0 0}
+  .wait-frame b:nth-child(3){top:auto;bottom:0;left:auto;right:0;border-width:0 3px 3px 0}
+  .wait-frame b:nth-child(4){top:auto;bottom:0;border-width:0 0 3px 3px}
+
   /* the page shows the form, a running scan or a result; see home.client.js */
   .hero-wait,#result,.is-scanning .hero-idle,.has-result .hero,.has-result .home-more{display:none}
   .is-scanning .hero-wait,.has-result #result{display:block}
@@ -619,13 +643,6 @@
   .hero .split-field{align-content:start;padding-top:56px;padding-bottom:48px}
   .hero .lead{margin-top:22px}
   .hero .scan{margin-top:30px}
-  .scan-msg{margin-top:14px;font-size:16px;line-height:1.5;color:var(--heavy-text)}
-  .scan-msg:empty{display:none}
-  .scan-msg b{display:block;font-weight:600}
-  .scan-msg code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
-  .scan:has([aria-invalid=true]){border-color:var(--heavy)}
-  .is-http .scan-prefix{display:none}
-  .is-http .scan-input{padding-left:16px}
   .hero-reassure{margin-top:14px;font-size:15px;color:var(--text-4)}
   .hero-adv{margin-top:18px;font-size:16px}
   .hero-adv-sum{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;padding:4px 0;list-style:none}
@@ -643,22 +660,8 @@
   .opt-set{margin-top:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .opt-set label{font-weight:600}
   .opt-set select{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--text);background:var(--panel);border:1px solid var(--border-btn);border-radius:6px;padding:10px 12px}
-  .examples{margin-top:18px;font-size:16px;color:var(--text-4)}
-  .examples button{font:inherit;color:var(--text);background:none;border:0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;padding:4px 0}
-  .examples button:hover{color:var(--clean-text);text-decoration-thickness:2px}
-  #turnstile-host:not(:empty){margin-top:18px}
 
   .is-scanning .hero{min-height:calc(100vh - 65px)}
-  .wait-line{margin-top:26px;min-height:1.4em;font-size:20px;line-height:1.4;font-weight:600}
-  #waitName{min-height:1.06em}
-  #waitName:focus{outline:none}
-  .wait-sheet{aspect-ratio:1280/1118}
-  .wait-sheet i{position:absolute;background:#E4E6DF;border-radius:3px}
-  .wait-frame{position:absolute;left:3%;top:13%;width:45%;height:10.4%;transition:left 420ms cubic-bezier(0.3,0,0.2,1),top 420ms cubic-bezier(0.3,0,0.2,1),width 420ms cubic-bezier(0.3,0,0.2,1),height 420ms cubic-bezier(0.3,0,0.2,1)}
-  .wait-frame b{position:absolute;width:22px;height:22px;max-width:40%;max-height:40%;border:solid var(--heavy);border-width:3px 0 0 3px;top:0;left:0}
-  .wait-frame b:nth-child(2){left:auto;right:0;border-width:3px 3px 0 0}
-  .wait-frame b:nth-child(3){top:auto;bottom:0;left:auto;right:0;border-width:0 3px 3px 0}
-  .wait-frame b:nth-child(4){top:auto;bottom:0;border-width:0 0 3px 3px}
 
   .home-more .sec:last-child{padding-bottom:0}
   .home-more .f{padding:36px 0 0;border-top:0}
@@ -773,9 +776,9 @@
 <div class="scale scale-heavy scale-dark" style="--at:41" role="img" aria-label="41 out of 100, Heavy. Lower is better: Clean is 0 to 9, Mild is 10 to 27, Heavy is 28 and up."><span class="sc-track"><i></i><i></i><i></i></span><span class="sc-pin"></span><span class="sc-names" aria-hidden="true"><span>Clean</span><span>Mild</span><span>Heavy</span></span></div></div>
 <p class="pic-cap ex-before">We made this page up to show the marks. Its 9 habits add up to 41 points.</p>
 <p class="pic-cap ex-after">The same product with those habits gone. Nothing left to count.</p></fieldset></div>
-<div class="hero-wait" aria-hidden="true">
-<div class="pic wait-sheet" id="waitSheet"><i style="left:4.4%;top:3.6%;width:11%;height:2.6%"></i><i style="left:64%;top:3.6%;width:31.6%;height:2.6%" data-stop=""></i><i style="left:4.4%;top:15%;width:42%;height:6.4%" data-stop=""></i><i style="left:4.4%;top:23.4%;width:35%;height:6.4%"></i><i style="left:4.4%;top:34.6%;width:40%;height:2.2%"></i><i style="left:4.4%;top:38.6%;width:36%;height:2.2%"></i><i style="left:4.4%;top:45.4%;width:15%;height:5.8%" data-stop=""></i><i style="left:54%;top:14%;width:41.6%;height:40%" data-stop=""></i><i style="left:4.4%;top:63%;width:28.6%;height:23%" data-stop=""></i><i style="left:35.7%;top:63%;width:28.6%;height:23%"></i><i style="left:67%;top:63%;width:28.6%;height:23%" data-stop=""></i><i style="left:4.4%;top:92.6%;width:91.2%;height:3%"></i>
-<div class="wait-frame" id="waitFrame"><b></b><b></b><b></b><b></b></div></div>
+<div class="hero-wait">
+<div class="pic wait-sheet" aria-hidden="true"><i style="left:4.4%;top:3.6%;width:11%;height:2.6%"></i><i style="left:64%;top:3.6%;width:31.6%;height:2.6%"></i><i style="left:4.4%;top:15%;width:42%;height:6.4%"></i><i style="left:4.4%;top:23.4%;width:35%;height:6.4%"></i><i style="left:4.4%;top:34.6%;width:40%;height:2.2%"></i><i style="left:4.4%;top:38.6%;width:36%;height:2.2%"></i><i style="left:4.4%;top:45.4%;width:15%;height:5.8%"></i><i style="left:54%;top:14%;width:41.6%;height:40%"></i><i style="left:4.4%;top:63%;width:28.6%;height:23%"></i><i style="left:35.7%;top:63%;width:28.6%;height:23%"></i><i style="left:67%;top:63%;width:28.6%;height:23%"></i><i style="left:4.4%;top:92.6%;width:91.2%;height:3%"></i>
+<div class="wait-frame"><b></b><b></b><b></b><b></b></div></div>
 <p class="pic-cap">Your page will appear here, with everything we find marked on it.</p></div></div></section>
 <div id="result"></div>
 <div class="home-more" id="more">
@@ -984,7 +987,7 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
 <p class="ft-repro">Reproduce: npx slop-detect &lt;domain&gt;</p>
 <p class="ft-meta">© 2026 slop-detect. MIT licensed.</p></div>
 <div class="ft-links">
-<p class="ft-h">Use it</p><a href="/">Scan a page</a><a href="/compare">Compare two sites</a><a href="/leaderboard">Leaderboard</a><a href="/directory">Directory</a><a href="/dashboard">Dashboard</a></div>
+<p class="ft-h">Use it</p><a href="/">Scan a page</a><a href="/compare">Compare two pages</a><a href="/leaderboard">Leaderboard</a><a href="/directory">Directory</a><a href="/dashboard">Dashboard</a></div>
 <div class="ft-links">
 <p class="ft-h">Build with it</p><a href="/docs">Docs</a><a href="/docs#api">API</a><a href="/openapi.json">OpenAPI spec</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/ravidsrk/slop-detect" target="_blank" rel="noopener noreferrer">GitHub</a></div>
 <div class="ft-links">
@@ -1032,24 +1035,15 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
   });
 })();</script></footer>
 <div class="flash" id="flash" role="status" aria-live="polite"></div>
-<script>/* global document, window, location, history, matchMedia */
-// The home page's behaviour, inlined into public/index.html by scripts/build-pages.ts.
-//
-// One scan has three outcomes. Saved: go to /r/<id>. Not saved (a private scan, or
-// storage is down): show the same result here, from the HTML the server sent. Failed:
-// come back to the form with the address still in it and say what went wrong.
-(function () {
+<script>/* global window, location */
+// What every page that runs a scan shares: reading an address, proving that a person
+// asked, saying what went wrong, and keeping the picture for the result page. The page
+// sources put this in front of their own script, inside the same <script> tag.
+// eslint-disable-next-line no-unused-vars -- used by the script that follows it
+const slopScan = (function () {
   'use strict';
-  const $ = (id) => document.getElementById(id);
-  const root = document.documentElement;
-  const form = $('form'),
-    urlInput = $('url'),
-    goBtn = $('go'),
-    statusEl = $('status'),
-    resultEl = $('result');
-  const TITLE = document.title;
 
-  // ── the address field ──────────────────────────────────────────────────────
+  // ── addresses ──────────────────────────────────────────────────────────────
   // The field shows a fixed "https://", so an address put into it must not bring its own.
   function stripScheme(u) {
     return String(u == null ? '' : u)
@@ -1066,6 +1060,175 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
   // An address with http:// keeps it, since that site may not have https. The fixed part in
   // front of the field then steps aside.
   const isHttp = (u) => /^http:\/\//i.test(u.trim());
+  // A page on the visitor's own machine or network. Our browser can't open it.
+  function isLocal(u) {
+    const host = domainOf(u).toLowerCase();
+    return (
+      /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|\[::1\])/.test(host) || /\.local$/.test(host)
+    );
+  }
+
+  // ── what to say when the server says no ────────────────────────────────────
+  function explain(status, d) {
+    if (status === 429)
+      return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
+    if (d.error === 'turnstile_required')
+      return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
+    if (status === 400)
+      return [
+        d.error || "That address didn't work.",
+        'Use the address of a public page, like yourdomain.com.',
+      ];
+    const later = status >= 500 ? 'Nothing was saved. Try again in a minute.' : '';
+    return [d.message || d.error || 'Something went wrong on our side.', d.hint || later];
+  }
+
+  // ── proof that a person asked (Cloudflare Turnstile) ───────────────────────
+  // A token is used once, so ask for a new one after each scan.
+  let token = null;
+  let widget = null;
+  let asking = false; // the widget is waiting for a click
+  let failedAt = 0;
+  function mount(host) {
+    if (widget !== null || !window.turnstile || window.__noTurnstile) return;
+    widget = window.turnstile.render(host, {
+      sitekey: window.__TURNSTILE_SITEKEY || '0x4AAAAAADWirXpm1gXBhB5E', // public
+      theme: 'light',
+      appearance: 'interaction-only', // stays invisible unless a person has to act
+      callback: (t) => {
+        token = t;
+        asking = false;
+      },
+      'before-interactive-callback': () => {
+        asking = true;
+      },
+      'error-callback': () => {
+        token = null;
+        asking = false;
+        failedAt = Date.now();
+      },
+      'expired-callback': () => {
+        token = null;
+      },
+    });
+  }
+  function mountTurnstile(host) {
+    // Our key only works on our own domain, so a local copy of the site goes without.
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.__TURNSTILE_SITEKEY)
+      window.__noTurnstile = true;
+    if (window.__noTurnstile) return;
+    const mounting = setInterval(() => {
+      mount(host);
+      if (widget !== null || window.__noTurnstile) clearInterval(mounting);
+    }, 100);
+    setTimeout(() => clearInterval(mounting), 15000);
+  }
+  // Resolves to a token, or to null when there is none to be had; the server decides
+  // whether that is good enough. `onAsk` runs while the widget waits for a click.
+  function getToken(onAsk) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const look = () => {
+        // After an error the widget tries again by itself, so give it a moment.
+        const limit = asking ? 60000 : failedAt ? 2500 : 7000;
+        if (token) return resolve(token);
+        if (window.__noTurnstile || Date.now() - start > limit) return resolve(null);
+        if (asking && onAsk) onAsk();
+        setTimeout(look, 100);
+      };
+      look();
+    });
+  }
+  function renewToken() {
+    token = null;
+    if (window.turnstile && widget !== null) {
+      try {
+        window.turnstile.reset(widget);
+      } catch (_) {}
+    }
+  }
+
+  // ── what this tab keeps ────────────────────────────────────────────────────
+  // The picture of the page and the raw data never reach our storage. They wait here, in
+  // this tab, for the result page to pick up. Only the last three scans are kept.
+  const KEPT = ['pic', 'aeo', 'raw'];
+  const drop = (id) => KEPT.forEach((k) => sessionStorage.removeItem('slop:' + k + ':' + id));
+  function keep(id, data, aeo) {
+    const { picture, starterDesignMd } = data;
+    const rest = { ...data, ...(aeo ? { aeo } : {}) };
+    ['picture', 'outline', 'unsaved', 'starterDesignMd'].forEach((k) => delete rest[k]);
+    const json = JSON.stringify(rest, null, 2);
+    const put = () => {
+      if (picture) sessionStorage.setItem('slop:pic:' + id, JSON.stringify({ parts: picture }));
+      if (aeo) sessionStorage.setItem('slop:aeo:' + id, JSON.stringify(aeo));
+      sessionStorage.setItem('slop:raw:' + id, JSON.stringify({ json, designMd: starterDesignMd }));
+    };
+    try {
+      let ids = JSON.parse(sessionStorage.getItem('slop:kept') || '[]').filter((x) => x !== id);
+      while (ids.length > 2) drop(ids.shift());
+      try {
+        put();
+      } catch (_) {
+        // Full: make room, then try once more. The result page works without all this.
+        ids.forEach(drop);
+        ids = [];
+        put();
+      }
+      sessionStorage.setItem('slop:kept', JSON.stringify([...ids, id]));
+    } catch (_) {
+      try {
+        drop(id);
+      } catch (__) {}
+    }
+  }
+
+  // A scan box or a "Scan again" link on this site leaves a note in sessionStorage before
+  // it comes here (SHELL_SCRIPT in _ui.tsx). Only our own pages can write one, so a scan
+  // may start at once when the note is about `address`. Returns its extras, or null.
+  function takeNote(address) {
+    let note = null;
+    try {
+      note = JSON.parse(sessionStorage.getItem('slop:scan') || 'null');
+      // Reloading, or coming back here later, should show the form.
+      sessionStorage.removeItem('slop:scan');
+    } catch (_) {}
+    const fresh = note && address && note.url === address && Date.now() - note.at < 15000;
+    return fresh ? String(note.extra || '').split(' ') : null;
+  }
+
+  return {
+    stripScheme,
+    domainOf,
+    isHttp,
+    isLocal,
+    explain,
+    mountTurnstile,
+    getToken,
+    renewToken,
+    keep,
+    drop,
+    takeNote,
+  };
+})();
+/* global document, window, location, history, slopScan */
+// The home page's behaviour, inlined into public/index.html by scripts/build-pages.ts.
+//
+// One scan has three outcomes. Saved: go to /r/<id>. Not saved (a private scan, or
+// storage is down): show the same result here, from the HTML the server sent. Failed:
+// come back to the form with the address still in it and say what went wrong.
+(function () {
+  'use strict';
+  const { stripScheme, domainOf, isHttp, explain, keep, drop } = slopScan;
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const form = $('form'),
+    urlInput = $('url'),
+    goBtn = $('go'),
+    statusEl = $('status'),
+    resultEl = $('result');
+  const TITLE = document.title;
+
+  // ── the address field ──────────────────────────────────────────────────────
   const showScheme = () => form.classList.toggle('is-http', isHttp(urlInput.value));
   urlInput.addEventListener('input', () => {
     if (/^https:\/\//i.test(urlInput.value)) urlInput.value = stripScheme(urlInput.value);
@@ -1107,21 +1270,6 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
     setTimeout(() => el.classList.remove('show'), 2400);
   }
 
-  // What to tell someone when the server says no.
-  function explain(status, d) {
-    if (status === 429)
-      return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
-    if (d.error === 'turnstile_required')
-      return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
-    if (status === 400)
-      return [
-        d.error || "That address didn't work.",
-        'Use the address of a public page, like yourdomain.com.',
-      ];
-    const later = status >= 500 ? 'Nothing was saved. Try again in a minute.' : '';
-    return [d.message || d.error || 'Something went wrong on our side.', d.hint || later];
-  }
-
   // ── the waiting state ──────────────────────────────────────────────────────
   // The server sends one answer at the end, so these lines go by the clock. They name what
   // a scan does in that order, not a measured progress.
@@ -1141,22 +1289,12 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
     $('waitName').textContent = name;
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
-    const stops = [...document.querySelectorAll('#waitSheet [data-stop]')];
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const t0 = Date.now();
-    let at = 0;
     const tick = () => {
       const s = Math.floor((Date.now() - t0) / 1000);
       $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
       const line = STEPS.filter(([from]) => s >= from).pop()[1];
       if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-      if (s % 2 || !stops.length || (still && s)) return;
-      const box = stops[at++ % stops.length].style;
-      const frame = $('waitFrame').style;
-      frame.left = parseFloat(box.left) - 1.4 + '%';
-      frame.top = parseFloat(box.top) - 1.6 + '%';
-      frame.width = parseFloat(box.width) + 2.8 + '%';
-      frame.height = parseFloat(box.height) + 3.2 + '%';
     };
     clearInterval(clock);
     tick();
@@ -1180,95 +1318,7 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
     if (e.persisted) showForm();
   });
 
-  // ── proof that a person asked (Cloudflare Turnstile) ───────────────────────
-  // The site key is public. A token is used once, so ask for a new one after each scan.
-  const TURNSTILE_SITEKEY = window.__TURNSTILE_SITEKEY || '0x4AAAAAADWirXpm1gXBhB5E';
-  let token = null;
-  let widget = null;
-  let asking = false; // the widget is waiting for a click
-  let failedAt = 0;
-  // Our key only works on our own domain, so a local copy of the site goes without.
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.__TURNSTILE_SITEKEY)
-    window.__noTurnstile = true;
-  function mountTurnstile() {
-    if (widget !== null || !window.turnstile || window.__noTurnstile) return;
-    widget = window.turnstile.render('#turnstile-host', {
-      sitekey: TURNSTILE_SITEKEY,
-      theme: 'light',
-      appearance: 'interaction-only', // stays invisible unless a person has to act
-      callback: (t) => {
-        token = t;
-        asking = false;
-      },
-      'before-interactive-callback': () => {
-        asking = true;
-      },
-      'error-callback': () => {
-        token = null;
-        asking = false;
-        failedAt = Date.now();
-      },
-      'expired-callback': () => {
-        token = null;
-      },
-    });
-  }
-  const mounting = setInterval(() => {
-    mountTurnstile();
-    if (widget !== null || window.__noTurnstile) clearInterval(mounting);
-  }, 100);
-  setTimeout(() => clearInterval(mounting), 15000);
-
-  // Resolves to a token, or to null when there is none to be had; the server decides
-  // whether that is good enough.
-  function ensureTurnstileToken() {
-    return new Promise((resolve) => {
-      const start = Date.now();
-      const look = () => {
-        // After an error the widget tries again by itself, so give it a moment.
-        const limit = asking ? 60000 : failedAt ? 2500 : 7000;
-        if (token) return resolve(token);
-        if (window.__noTurnstile || Date.now() - start > limit) return resolve(null);
-        if (asking) $('waitLine').textContent = 'Please tick the box below first.';
-        setTimeout(look, 100);
-      };
-      look();
-    });
-  }
-
-  // ── what this tab keeps ────────────────────────────────────────────────────
-  // The picture of the page and the raw data never reach our storage. They wait here, in
-  // this tab, for the result page to pick up. Only the last three scans are kept.
-  const KEPT = ['pic', 'aeo', 'raw'];
-  const drop = (id) => KEPT.forEach((k) => sessionStorage.removeItem('slop:' + k + ':' + id));
-  function keep(id, data, aeo) {
-    const { picture, starterDesignMd } = data;
-    const rest = { ...data, ...(aeo ? { aeo } : {}) };
-    ['picture', 'outline', 'unsaved', 'starterDesignMd'].forEach((k) => delete rest[k]);
-    const json = JSON.stringify(rest, null, 2);
-    const put = () => {
-      if (picture) sessionStorage.setItem('slop:pic:' + id, JSON.stringify({ parts: picture }));
-      if (aeo) sessionStorage.setItem('slop:aeo:' + id, JSON.stringify(aeo));
-      sessionStorage.setItem('slop:raw:' + id, JSON.stringify({ json, designMd: starterDesignMd }));
-    };
-    try {
-      let ids = JSON.parse(sessionStorage.getItem('slop:kept') || '[]').filter((x) => x !== id);
-      while (ids.length > 2) drop(ids.shift());
-      try {
-        put();
-      } catch (_) {
-        // Full: make room, then try once more. The result page works without all this.
-        ids.forEach(drop);
-        ids = [];
-        put();
-      }
-      sessionStorage.setItem('slop:kept', JSON.stringify([...ids, id]));
-    } catch (_) {
-      try {
-        drop(id);
-      } catch (__) {}
-    }
-  }
+  slopScan.mountTurnstile('#turnstile-host');
 
   // ── a scan ─────────────────────────────────────────────────────────────────
   async function scan({ refresh = false } = {}) {
@@ -1278,11 +1328,7 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
       urlInput.focus();
       return;
     }
-    const host = domainOf(url).toLowerCase();
-    if (
-      /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|\[::1\])/.test(host) ||
-      /\.local$/.test(host)
-    ) {
+    if (slopScan.isLocal(url)) {
       const local = 'http://' + stripScheme(url);
       say(
         "We can't reach a page on your own machine.",
@@ -1323,7 +1369,9 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
 
     const t0 = Date.now();
     try {
-      const pass = await ensureTurnstileToken();
+      const pass = await slopScan.getToken(() => {
+        $('waitLine').textContent = 'Please tick the box below first.';
+      });
       if (mine.signal.aborted) return;
       const aeoReq = $('optAeo').checked
         ? post('/api/aeo', { url })
@@ -1352,12 +1400,7 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
       say("We couldn't reach our server.", 'Check your connection, then try again.');
       urlInput.focus();
     } finally {
-      token = null;
-      if (window.turnstile && widget !== null) {
-        try {
-          window.turnstile.reset(widget);
-        } catch (_) {}
-      }
+      slopScan.renewToken();
     }
   }
 
@@ -1434,24 +1477,14 @@ npx slop-detect https://your-site.com --design-md ./DESIGN.md --fail-on drift</c
     urlInput.focus();
   })();
 
-  // A scan box or a "Scan again" link on this site leaves a note in sessionStorage first
-  // (SHELL_SCRIPT in _ui.tsx). Only our own pages can write it, so that one starts now.
   (function startIfHandedOff() {
-    let note = null;
-    try {
-      note = JSON.parse(sessionStorage.getItem('slop:scan') || 'null');
-      sessionStorage.removeItem('slop:scan');
-    } catch (_) {}
-    const asked = new URLSearchParams(location.search).get('url');
-    const fresh = note && note.url === asked && Date.now() - note.at < 15000;
-    if (!fresh) {
+    const extra = slopScan.takeNote(new URLSearchParams(location.search).get('url'));
+    if (!extra) {
       root.classList.remove('is-scanning');
       return;
     }
-    const extra = String(note.extra || '').split(' ');
     if (extra.includes('system')) $('optSystem').checked = true;
     if (extra.includes('private')) $('optPrivate').checked = true;
-    // Reloading, or coming back here later, should show the form.
     scan({ refresh: extra.includes('refresh') });
   })();
   if (location.hash === '#result')

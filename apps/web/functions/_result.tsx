@@ -35,7 +35,7 @@ import {
   placeTags,
   union,
 } from './_pagemap.js';
-import type { CropView, Rect } from './_pagemap.js';
+import type { CropView, OutlineBlock, Rect } from './_pagemap.js';
 import { jsonForScript } from './_render.js';
 import { systemAxisColor, tierText } from './_theme.js';
 import { Button, CodeBlock, LiveBadge, Scale, ScoreHistogram } from './_ui.js';
@@ -79,7 +79,7 @@ export function longDate(iso: unknown, withTime = true): string {
   return withTime ? `${day}, ${d.toISOString().slice(11, 16)} UTC` : day;
 }
 
-const Beta = () => (
+export const Beta = () => (
   <a class="link" href={CALIBRATION_URL} target="_blank" rel="noopener noreferrer">
     uncalibrated beta
   </a>
@@ -391,26 +391,34 @@ function Marks({ rects, arm }: { rects: Rect[]; arm: number }) {
   );
 }
 
-// The page itself, drawn once and reused by every figure below. It holds the stored
-// outline; the script adds the picture on top when this browser ran the scan.
-export function PageSheet({ page }: { page: any }) {
+// The page itself, drawn once and reused by every figure that shows part of it. It holds
+// the stored outline; the script adds the picture on top when this browser ran the scan.
+export function PageSheet({ page, sheet = 'pg' }: { page: any; sheet?: string }) {
   if (!page) return null;
   return (
     <svg class="sheet" width="0" height="0" aria-hidden="true" focusable="false">
-      <defs>{raw(`<g id="pg">${outlineRects(page)}</g>`)}</defs>
+      <defs>{raw(`<g id="${sheet}">${outlineRects(page)}</g>`)}</defs>
     </svg>
   );
 }
 
-// The marked-up overview beside the score.
+// The marked-up overview: beside the score, or one of two in a comparison.
 export function Overview({
   slim,
   findings,
   isPrivate = false,
+  sheet = 'pg',
+  resultUrl = '',
+  caption = true,
 }: {
   slim: any;
   findings: Finding[];
   isPrivate?: boolean;
+  /** Which PageSheet to show. */
+  sheet?: string;
+  /** The page that lists the findings, when it isn't this one. */
+  resultUrl?: string;
+  caption?: boolean;
 }) {
   const page = slim.page;
   if (!page) return null;
@@ -423,13 +431,16 @@ export function Overview({
     r[2] * by,
     r[3] * by,
   ];
+  const words = ((page.blocks || []) as OutlineBlock[]).filter((b) => 'ht'.includes(b[4]));
+  const text = (by: number) => words.map(([x, y, w, h]) => toPx([x, y, w, h], by));
   const large = placeTags(
     groups.map((g) => ({
       rect: toPx(g.rect, k),
       lines: g.items.map((f) => `${f.n}  ${f.name}`),
     })),
     588,
-    view[3] * k
+    view[3] * k,
+    text(k)
   );
   const ks = 350 / view[2];
   const small = placeTags(
@@ -438,7 +449,8 @@ export function Overview({
       lines: [g.items.map((f) => f.n).join(', ')],
     })),
     350,
-    view[3] * ks
+    view[3] * ks,
+    text(ks)
   );
   const at = (t: any) =>
     Object.entries(t)
@@ -458,7 +470,7 @@ export function Overview({
               : `${what}. Nothing was found here.`
           }
         >
-          <use href="#pg" />
+          <use href={`#${sheet}`} />
           {groups.length ? <Marks rects={groups.map((g) => g.rect)} arm={34} /> : null}
         </svg>
         <div class="tags-l">
@@ -466,7 +478,7 @@ export function Overview({
             large[i] ? (
               <span class="mk-tag" style={at(large[i])}>
                 {g.items.map((f) => (
-                  <a href={`#f-${f.id}`} data-n={f.n}>
+                  <a href={`${resultUrl}#f-${f.id}`} data-n={f.n}>
                     {f.name}
                   </a>
                 ))}
@@ -484,15 +496,17 @@ export function Overview({
           )}
         </div>
       </div>
-      <figcaption
-        class="pic-cap"
-        id="picCap"
-        data-own={`${what}, 1280 pixels wide. This picture stays in your browser. ${
-          isPrivate ? 'We kept no copy.' : 'Anyone you share the link with sees an outline.'
-        }`}
-      >
-        {what}, drawn as an outline. We don't store pictures of the pages we scan.
-      </figcaption>
+      {caption ? (
+        <figcaption
+          class="pic-cap"
+          id="picCap"
+          data-own={`${what}, 1280 pixels wide. This picture stays in your browser. ${
+            isPrivate ? 'We kept no copy.' : 'Anyone you share the link with sees an outline.'
+          }`}
+        >
+          {what}, drawn as an outline. We don't store pictures of the pages we scan.
+        </figcaption>
+      ) : null}
     </figure>
   );
 }
@@ -709,6 +723,24 @@ export const RESULT_CSS = `
   }
 `;
 
+// Draws the picture of scan `id` onto its outline and says how many parts it drew. Only
+// the browser that ran the scan has one: the home page leaves it in sessionStorage.
+export const PICTURE_SCRIPT = `function drawPicture(id,sheet){
+    var pic=null,drawn=0;
+    try{pic=JSON.parse(sessionStorage.getItem('slop:pic:'+id)||'null');}catch(_){}
+    if(!pic||!sheet||!Array.isArray(pic.parts))return 0;
+    pic.parts.slice(0,12).forEach(function(p){
+      if(!p||!/^data:image\\/(jpeg|webp|png);base64,[A-Za-z0-9+\\/=]+$/.test(p.src)||!(p.w>0)||!(p.h>0))return;
+      var im=document.createElementNS('http://www.w3.org/2000/svg','image');
+      im.setAttribute('href',p.src);
+      im.setAttribute('x',+p.x||0);im.setAttribute('y',+p.y||0);
+      im.setAttribute('width',p.w);im.setAttribute('height',p.h);
+      im.setAttribute('preserveAspectRatio','none');
+      sheet.appendChild(im);drawn++;
+    });
+    return drawn;
+  }`;
+
 // ── behaviour ────────────────────────────────────────────────────────────────
 // Progressive enhancement: everything on the page reads fine without it. All values go
 // through jsonForScript, and anything that comes back from a request is written as text.
@@ -777,23 +809,11 @@ export function resultScript(opts: {
   var fcl=$('fixClaude');if(fcl)fcl.addEventListener('click',function(){handoff('claude');});
   var fcur=$('fixCursor');if(fcur)fcur.addEventListener('click',function(){handoff('cursor');});
 
-  // The picture of the page. Only the browser that ran the scan has it.
+  // The picture of the page, and what else this browser kept from the scan.
   function kept(key){try{return JSON.parse(sessionStorage.getItem(key+ID)||'null');}catch(_){return null;}}
-  var pic=ID?kept('slop:pic:'):null,sheet=$('pg');
-  if(pic&&sheet&&Array.isArray(pic.parts)){
-    var drawn=0;
-    pic.parts.slice(0,12).forEach(function(p){
-      if(!p||!/^data:image\\/(jpeg|webp|png);base64,[A-Za-z0-9+\\/=]+$/.test(p.src)||!(p.w>0)||!(p.h>0))return;
-      var im=document.createElementNS('http://www.w3.org/2000/svg','image');
-      im.setAttribute('href',p.src);
-      im.setAttribute('x',+p.x||0);im.setAttribute('y',+p.y||0);
-      im.setAttribute('width',p.w);im.setAttribute('height',p.h);
-      im.setAttribute('preserveAspectRatio','none');
-      sheet.appendChild(im);drawn++;
-    });
-    var cap=$('picCap');
-    if(drawn&&cap&&cap.getAttribute('data-own'))cap.textContent=cap.getAttribute('data-own');
-  }
+  ${PICTURE_SCRIPT}
+  var cap=$('picCap');
+  if(ID&&drawPicture(ID,$('pg'))&&cap&&cap.getAttribute('data-own'))cap.textContent=cap.getAttribute('data-own');
 
   // Files only the browser that ran the scan can offer: the raw data, and a DESIGN.md
   // drafted from the page when the site has none.
@@ -814,17 +834,23 @@ export function resultScript(opts: {
     offer($('dlStarter'),$('starter'),'DESIGN.md','text/markdown',own.designMd);
   }
 
-  // Compare with the last time this address was scanned in this tab.
+  // Compare with the last time this address was scanned in this tab, in words here and side
+  // by side when both results are saved.
   if(ID&&SCORE!==null){
     try{
       var k='slop:last:'+AEO_URL,last=JSON.parse(sessionStorage.getItem(k)||'null');
-      var before=last?(last.id===ID?last.before:last.score):null;
+      var before=last?(last.id===ID?last.before:last.score):null,from=last?(last.id===ID?last.from:last.saved):'';
       if(typeof before==='number'){
         var was=$('bsWas'),d=before-SCORE;
         was.textContent=d>0?'It was '+before+' last time. That is '+d+(d===1?' point':' points')+' better.':d<0?'It was '+before+' last time. That is '+(-d)+(d===-1?' point':' points')+' worse.':'Same score as last time.';
+        if(SHARE_URL&&/^[a-z0-9]+$/i.test(from||'')){
+          var see=document.createElement('a');
+          see.className='link';see.href='/compare/'+from+'/'+ID;see.textContent=d?'See what changed':'Put them side by side';
+          was.append(' ',see);
+        }
         was.hidden=false;
       }
-      sessionStorage.setItem(k,JSON.stringify({id:ID,score:SCORE,before:before}));
+      sessionStorage.setItem(k,JSON.stringify({id:ID,score:SCORE,before:before,from:from,saved:SHARE_URL?ID:''}));
     }catch(_){}
   }
 

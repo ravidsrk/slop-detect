@@ -7,16 +7,19 @@
 ## Surface Overview
 
 ### Web Pages & Interactive Routes
-- `GET /` (`public/index.html` + `functions/index.ts`) — Interactive 5-axis DOM spectrometer, X-Ray pattern overlay, and machine-readable `?mode=agent` capability endpoint.
+- `GET /` (`pages/home.tsx` + `functions/index.ts`): scan a page, with a marked-up example of the result. `?mode=agent` answers with a machine-readable summary.
 - `GET /docs` (`functions/docs.tsx`, alias `/methodology`, markdown twin `/docs.md`) — Live engine-derived methodology reference and interactive rule explorer.
-- `GET /compare` (`functions/compare.tsx`, markdown twin `/compare.md`) — Positioning comparison against ML detectors, Lighthouse, and static linters.
-- `GET /leaderboard` (`functions/leaderboard.tsx`) — Aggregate research telemetry ("The State of AI Design Slop").
+- `GET /compare` (`pages/compare.tsx`, markdown twin `/compare/index.md`): scan two pages at once, and how the tool differs from AI detectors and Lighthouse.
+- `GET /compare/:a/:b` (`functions/compare/[a]/[b].tsx`): two saved scans side by side. Two scans of one page show what changed.
+- `GET /leaderboard` (`functions/leaderboard.tsx`): how well-known sites are spread over the scale, and the habits they share.
 - `GET /directory` (`functions/directory.tsx`) — Opt-in owner-verified directory of scored domains.
-- `GET /r/:id` (`functions/r/[id].tsx`) — Immutable scan result permalink with `GET /og/:id.png` social card.
+- `GET /r/:id` (`functions/r/[id].tsx`): the result of one scan (marked-up page, findings, fix prompt) with a `GET /og/:id.png` social card. Kept for 90 days.
 - `GET /score/:domain` (`functions/score/[domain].tsx`) — Canonical per-domain telemetry hub and history.
 - `GET /report/:domain` (`functions/report/[domain].tsx`) — Print-friendly (`@media print`) agency audit report.
 - `GET /badge/:domain.svg` (`functions/badge/[domain].ts`) — Live tier-colored shields-style SVG badge.
 - `GET /dashboard` (`functions/dashboard.tsx`) — Passwordless magic-link dashboard for monitored domains, with GDPR/DPDP self-serve export (`/api/me/export`) and erasure (`/api/me/erase`).
+
+`pages/` holds the sources of the pages that are plain files in production. After changing one of them, a shared component in `functions/` or a rule in the engine, run `bun run pages:build` from the repo root and commit what it writes to `public/`. The example on the home page comes from `specimen/`; `bun run specimen:build` scans and photographs it again.
 
 ### Public API & Agent Protocol Endpoints
 - `POST /api/scan` — Headless Chromium scan across Design, Copy, Craft Floor, and `DESIGN.md` System compliance.

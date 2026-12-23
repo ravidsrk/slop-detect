@@ -77,7 +77,7 @@ drifts from its own DESIGN.md. Double opt-in: nothing is sent until you confirm.
 
 - [Documentation](${site}/docs.md)
 - [Leaderboard: how well-known sites are spread over the scale](${site}/leaderboard)
-- [Compare two sites](${site}/compare)
+- [Compare two pages](${site}/compare)
 - [Directory of sites whose owners opted in](${site}/directory)
 - [OpenAPI description](${site}/openapi.json)
 - [Source code](https://github.com/ravidsrk/slop-detect)
