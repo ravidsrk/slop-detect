@@ -14,7 +14,7 @@
 
 import { compareUrl } from '../_compare.js';
 import { getResult } from '../_shared.js';
-import { MonitorCard, Page, ScanInput } from '../_ui.js';
+import { Frame, Message, MonitorCard, Page, ScanInput } from '../_ui.js';
 import {
   RESULT_CSS,
   ResultBody,
@@ -51,17 +51,24 @@ export async function onRequestGet({ params, env, request }) {
             <meta name="robots" content="noindex" />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
+        mainClass="is-full"
       >
-        <div class="wrap re">
-          <h1 class="display">This result is gone</h1>
+        <Message
+          heading="This result is gone"
+          field={
+            <Frame>
+              <p class="frame-h">Nothing left to mark.</p>
+              <p class="frame-p">A new scan shows how the page looks today.</p>
+            </Frame>
+          }
+        >
           <p class="lead">
             Shared results are kept for 90 days. This one has expired, or the link is incomplete.
             Run a new scan and you get a fresh link in about 10 seconds.
           </p>
           <ScanInput variant="hero" id="expired-scan" label="Scan" />
-        </div>
+        </Message>
       </Page>
     );
     return htmlResponse(node, { status: 404, cache: 'public, max-age=300' });

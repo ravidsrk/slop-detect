@@ -1,320 +1,237 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /api/watch/confirm?token=...  — double-opt-in confirmation (MNR-13).
+// /api/watch/confirm?token=...: the link in the confirmation email (double opt-in, MNR-13).
 //
-// Clicking the link in the verification email burns the single-use token (7-day
-// TTL) and flips the watch to verified:true — the only state in which regression
-// alert emails are sent. People click these in a browser, so it returns a small
-// HTML page; it now wears the same light editorial-instrument shell as the rest
-// of the product (Nav / Footer / SectionLedger) and the confirmation micro-state
-// language (design "Motion and interaction states > confirmation micro-states").
+// GET says what will be switched on and changes nothing, because mail security scanners
+// (Defender Safe Links, Proofpoint, Mimecast) and link previews open every link (#382).
+// POST, from the button on that page, uses up the single-use token (7 days) and sets
+// verified:true, the only state in which alerts are sent.
 //
-// Status contract preserved: 200 verified, 503 no storage, 400 missing token,
-// 410 expired/used/superseded (token bound to a different email), 404 watch gone (alerts.test.js covers the lifecycle).
+// Status: 200 confirmed or ready to confirm, 503 no storage, 400 no token, 410 expired,
+// used or replaced (the token belongs to a different email), 404 no longer watched.
+// alerts.test.js covers the lifecycle.
 
-import { raw } from 'hono/html';
 import {
   consumeWatchToken,
+  readWatchToken,
   getWatch,
   putWatch,
   addToEmailIndex,
   deferFlowBump,
   activateListing,
+  REGRESSION_SCORE_DELTA,
 } from '../../_shared.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from '../../_brand.js';
-import { Nav, Footer, SectionLedger, Button, UI_CSS } from '../../_ui.js';
+import { Button, Scale } from '../../_ui.js';
+import { Watched, messagePage, nothing, offline } from './_message.js';
 
-// Page-specific layout: a left-aligned confirmation card centered as a block in
-// the space between the sticky nav and the footer. Centering the column is fine;
-// the prose stays left-aligned because centered sans body copy is itself a slop
-// tell (design "Screen and section inventory > Landing").
-const PAGE_CSS = `
-  body{display:flex;flex-direction:column;min-height:100vh}
-  .confirm{flex:1;display:flex;align-items:center;justify-content:center;padding:56px var(--pad-x)}
-  .confirm-card{max-width:34rem;width:100%}
-  .confirm-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-static);line-height:1.06;letter-spacing:-0.02em;color:var(--text);margin:12px 0 0}
-  .confirm-state{font-family:var(--mono);font-size:var(--fs-mono);margin:12px 0 0}
-  .confirm-state.ok{color:var(--clean-text)}
-  .confirm-state.warn{color:var(--mild-text)}
-  .confirm-state.err{color:var(--heavy-text)}
-  .confirm-body{font-size:var(--fs-body);line-height:1.6;color:var(--text-2);margin:14px 0 0;max-width:54ch}
-  .confirm-body strong{color:var(--text)}
-  .confirm-next{font-family:var(--mono);font-size:var(--fs-body-xs);line-height:1.75;color:var(--text-4);margin:16px 0 0;max-width:54ch}
-  .confirm-next code{background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:1px 5px;color:var(--text-3)}
-  .confirm-actions{margin-top:24px}
-  .confirm-meta{font-family:var(--mono);font-size:var(--fs-mono-label);color:var(--text-6);margin-top:28px}
-  @media(max-width:640px){.confirm{padding:40px 20px}}
-`;
+const NEW_LINK = '/#monitor';
+const unchanged = nothing('Nothing was changed.', 'Opening an old link does no harm.');
 
-// One confirmation card, one of the five states. `tone` selects the mono
-// micro-state color (ok / warn / err); `state` is the short confirmation line
-// echoed under the heading; `body` is the prose; `action` is the outline button.
-function page({
-  title,
-  status = 200,
-  ledger,
-  heading,
-  tone,
-  state,
-  body,
-  action,
-  domain = '',
-}: {
-  title: string;
-  status?: number;
-  ledger: { tag: string; label: string };
-  heading: any;
-  tone: string;
-  state: any;
-  body: any;
-  action?: { href: string; label: string };
-  domain?: string;
-}) {
-  const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="noindex" />
-        <title>{`${title} · slop-detect`}</title>
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS)}</style>
-        <style>{raw(UI_CSS)}</style>
-        <style>{raw(PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav />
-        <main class="confirm">
-          <div class="confirm-card">
-            <SectionLedger tag={ledger.tag} label={ledger.label} />
-            <h1 class="confirm-h">{heading}</h1>
-            <p class={`confirm-state ${tone}`}>{state}</p>
-            {body}
-            {action ? (
-              <div class="confirm-actions">
-                <Button variant="outline" href={action.href} label={action.label} />
-              </div>
-            ) : null}
-            <p class="confirm-meta">slop-detect.com</p>
-          </div>
-        </main>
-        <Footer domain={domain || '<domain>'} />
-      </body>
-    </html>
-  );
-  return new Response('<!doctype html>' + doc.toString(), {
-    status,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-    },
-  });
-}
-
-function isPrefetchRequest(request) {
-  const hdrs = request?.headers;
-  if (!hdrs || typeof hdrs.get !== 'function') return false;
-  const purpose = (
-    hdrs.get('sec-purpose') ||
-    hdrs.get('purpose') ||
-    hdrs.get('x-purpose') ||
-    hdrs.get('x-moz') ||
-    ''
-  ).toLowerCase();
-  return purpose.includes('prefetch') || purpose.includes('preview');
-}
-
-async function performConfirm({ request, env, waitUntil }) {
-  if (!env.RESULTS)
-    return page({
-      title: 'Unavailable',
-      status: 503,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'Temporarily unavailable',
-      tone: 'warn',
-      state: 'storage offline',
-      body: (
-        <p class="confirm-body">
-          Monitoring storage is offline. Open the link again in a few minutes.
-        </p>
-      ),
-      action: { href: '/', label: 'Back to slop-detect' },
-    });
-
-  const token = new URL(request.url).searchParams.get('token');
-  if (!token)
-    return page({
-      title: 'Invalid link',
-      status: 400,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'Invalid confirmation link',
-      tone: 'err',
-      state: 'token missing',
-      body: (
-        <p class="confirm-body">
-          This link is missing its token. Open it straight from the verification email, or
-          re-subscribe for a fresh one.
-        </p>
-      ),
-      action: { href: '/', label: 'Re-subscribe' },
-    });
-
-  const claim = await consumeWatchToken(env.RESULTS, token);
-  const domain = claim?.domain;
-  if (!domain)
-    return page({
-      title: 'Link expired',
-      status: 410,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'This link has expired or was already used',
-      tone: 'warn',
-      state: 'link expired or used',
-      body: (
-        <p class="confirm-body">
-          Confirmation links are single-use and valid for 7 days. Re-subscribe to get a fresh one.
-        </p>
-      ),
-      action: { href: '/', label: 'Re-subscribe' },
-    });
-
-  const watch = await getWatch(env.RESULTS, domain);
-  if (!watch)
-    return page({
-      title: 'Not monitored',
-      status: 404,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: `${domain} isn't being monitored`,
-      tone: 'err',
-      state: 'monitor not found',
-      domain,
-      body: (
-        <p class="confirm-body">
-          The monitor may have been removed. Re-subscribe to start watching it again.
-        </p>
-      ),
-      action: { href: '/', label: 'Re-subscribe' },
-    });
-
-  // The token only proves control of the address it was emailed to. If the
-  // unverified claim has since been replaced by a different email (or this is
-  // a legacy domain-only token), the link must not verify the current claim.
-  if (!claim.email || claim.email !== String(watch.email || '').toLowerCase())
-    return page({
-      title: 'Link superseded',
-      status: 410,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'This link is no longer valid',
-      tone: 'warn',
-      state: 'claim changed',
-      domain,
-      body: (
-        <p class="confirm-body">
-          The monitoring claim for <strong>{domain}</strong> changed after this link was sent.
-          Re-subscribe to get a fresh confirmation link.
-        </p>
-      ),
-      action: { href: '/', label: 'Re-subscribe' },
-    });
-
-  watch.verified = true;
-  watch.verifiedAt = new Date().toISOString();
-  await putWatch(env.RESULTS, watch);
-  await addToEmailIndex(env.RESULTS, watch.email, domain);
-  // Verification is what makes a directory listing public: an opted-in but
-  // unconfirmed claim stays out of /directory until this click.
-  if (watch.listed) {
-    try {
-      await activateListing(env.RESULTS, watch);
-    } catch {
-      /* derived row — reconciled on the domain's next scan */
-    }
-  }
-  deferFlowBump(env, 'watch', 'confirmed', 1, waitUntil);
-
-  return page({
-    title: 'Confirmed',
-    status: 200,
-    ledger: { tag: 'monitoring', label: 'double opt-in confirmed' },
-    heading: "You're all set",
-    tone: 'ok',
-    state: `${domain} verified ✓`,
-    domain,
-    body: (
+const incomplete = () =>
+  messagePage({
+    title: 'Incomplete link',
+    status: 400,
+    heading: 'This link is incomplete',
+    field: unchanged,
+    children: (
       <>
-        <p class="confirm-body">
-          <strong>{domain}</strong> is now monitored. We email you only when its slop score or
-          DESIGN.md alignment regresses, never on a schedule.
+        <p class="lead">
+          The end of the address is missing. Open it straight from the email, or ask for a new one.
         </p>
-        <p class="confirm-next">
-          Stop anytime: POST <code>{'{ unsubscribe: true }'}</code> with your email to{' '}
-          <code>/api/watch</code>.
+        <p class="go">
+          <Button variant="primary" href={NEW_LINK} label="Get a new link" />
         </p>
       </>
     ),
-    action: { href: '/dashboard', label: 'Your monitored domains' },
   });
+
+const expired = () =>
+  messagePage({
+    title: 'Link expired or used',
+    status: 410,
+    heading: 'This link no longer works',
+    field: unchanged,
+    children: (
+      <>
+        <p class="lead">
+          Each link works once, for 7 days. If you already confirmed, your alerts are on and there
+          is nothing left to do.
+        </p>
+        <p class="go">
+          <Button variant="primary" href="/dashboard" label="Check in your dashboard" />
+          <Button variant="outline" href={NEW_LINK} label="Get a new link" />
+        </p>
+        <p class="note">Asked for it a moment ago? Wait a minute and open the link again.</p>
+      </>
+    ),
+  });
+
+const gone = (domain: string) =>
+  messagePage({
+    title: 'Not watched',
+    status: 404,
+    heading: `We no longer watch ${domain}`,
+    domain,
+    field: unchanged,
+    children: (
+      <>
+        <p class="lead">
+          It was removed after this email was sent. You can start again whenever you like.
+        </p>
+        <p class="go">
+          <Button variant="primary" href={NEW_LINK} label={`Watch ${domain} again`} />
+        </p>
+      </>
+    ),
+  });
+
+const replaced = (domain: string) =>
+  messagePage({
+    title: 'Link replaced',
+    status: 410,
+    heading: 'This link is out of date',
+    domain,
+    field: unchanged,
+    children: (
+      <>
+        <p class="lead">
+          The request to watch {domain} changed after this email was sent. Use the newest email, or
+          ask for a new link.
+        </p>
+        <p class="go">
+          <Button variant="primary" href={NEW_LINK} label="Get a new link" />
+        </p>
+      </>
+    ),
+  });
+
+// The watch a claim stands for, or the page that says why there is none.
+async function watchFor(kv, claim): Promise<{ watch?: any; problem?: Response }> {
+  if (!claim?.domain) return { problem: expired() };
+  const watch = await getWatch(kv, claim.domain);
+  if (!watch) return { problem: gone(claim.domain) };
+  // The token only proves control of the address it was sent to. If the unverified claim has
+  // since been replaced by a different email (or this is an old token without an email), the
+  // link must not verify the current claim.
+  if (!claim.email || claim.email !== String(watch.email || '').toLowerCase())
+    return { problem: replaced(claim.domain) };
+  return { watch };
 }
 
 export async function onRequestGet({ request, env }) {
-  // Always keep GET idempotent (never burn tokens or opt-in on GET) so
-  // enterprise email security scanners (Defender Safe Links, Proofpoint,
-  // Mimecast) and prefetchers cannot involuntarily verify/publish domains (#382).
-  if (!env.RESULTS)
-    return page({
-      title: 'Unavailable',
-      status: 503,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'Temporarily unavailable',
-      tone: 'warn',
-      state: 'storage offline',
-      body: (
-        <p class="confirm-body">
-          Monitoring storage is offline. Open the link again in a few minutes.
-        </p>
-      ),
-      action: { href: '/', label: 'Back to slop-detect' },
-    });
-
+  if (!env.RESULTS) return offline();
   const token = new URL(request.url).searchParams.get('token') || '';
-  if (!token)
-    return page({
-      title: 'Invalid link',
-      status: 400,
-      ledger: { tag: 'monitoring', label: 'double opt-in' },
-      heading: 'Invalid confirmation link',
-      tone: 'err',
-      state: 'token missing',
-      body: (
-        <p class="confirm-body">
-          This link is missing its token. Open it straight from the verification email, or
-          re-subscribe for a fresh one.
-        </p>
-      ),
-      action: { href: '/', label: 'Re-subscribe' },
-    });
+  if (!token) return incomplete();
 
-  return page({
+  // Reading a claim does not use it up, so the page can name the site.
+  const { watch, problem } = await watchFor(env.RESULTS, await readWatchToken(env.RESULTS, token));
+  if (!watch) return problem;
+
+  return messagePage({
     title: 'Confirm monitoring',
-    status: 200,
-    ledger: { tag: 'monitoring', label: 'double opt-in' },
-    heading: 'Confirm monitoring',
-    tone: 'warn',
-    state: 'awaiting confirmation',
-    body: (
+    heading: `Switch on alerts for ${watch.domain}?`,
+    domain: watch.domain,
+    field: (
+      <Watched domain={watch.domain}>
+        <p class="frame-p">Waiting for you to confirm.</p>
+      </Watched>
+    ),
+    children: (
       <>
-        <p class="confirm-body">Click below to confirm email alerts for this domain monitor.</p>
-        <form method="post" action={`/api/watch/confirm?token=${encodeURIComponent(token)}`}>
-          <div class="confirm-actions">
-            <button type="submit" class="btn btn-outline">
-              Confirm email alerts
-            </button>
-          </div>
+        <p class="lead">
+          We check the page every day and email you only when it gets worse:{' '}
+          {REGRESSION_SCORE_DELTA} points or more, or a move from Clean to Mild or from Mild to
+          Heavy.
+          {watch.system ? ' We also tell you when it drifts from its own DESIGN.md.' : ''}
+        </p>
+        {watch.listed ? (
+          <p class="note">
+            You also asked for a place in the public directory. Confirming makes the site's score
+            public there.
+          </p>
+        ) : null}
+        <form
+          class="go"
+          method="post"
+          action={`/api/watch/confirm?token=${encodeURIComponent(token)}`}
+        >
+          <Button variant="primary" type="submit" label="Switch on alerts" />
         </form>
+        <p class="note">Not you? Close this page. Until somebody confirms, nothing is sent.</p>
       </>
     ),
   });
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
-  return performConfirm({ request, env, waitUntil });
+  if (!env.RESULTS) return offline();
+  const token = new URL(request.url).searchParams.get('token');
+  if (!token) return incomplete();
+
+  const { watch, problem } = await watchFor(
+    env.RESULTS,
+    await consumeWatchToken(env.RESULTS, token)
+  );
+  if (!watch) return problem;
+
+  watch.verified = true;
+  watch.verifiedAt = new Date().toISOString();
+  await putWatch(env.RESULTS, watch);
+  await addToEmailIndex(env.RESULTS, watch.email, watch.domain);
+  // Verification is what makes a directory listing public: an opted-in but unconfirmed
+  // claim stays out of /directory until this click.
+  if (watch.listed) {
+    try {
+      await activateListing(env.RESULTS, watch);
+    } catch {
+      /* derived row, reconciled on the domain's next scan */
+    }
+  }
+  deferFlowBump(env, 'watch', 'confirmed', 1, waitUntil);
+
+  const scored = watch.lastScore != null && watch.lastTier;
+  return messagePage({
+    title: 'Confirmed',
+    heading: "You're all set",
+    domain: watch.domain,
+    field: (
+      <Watched domain={watch.domain} clean>
+        {scored ? <Scale score={watch.lastScore} tier={watch.lastTier} dark bare /> : null}
+        <p class="frame-p">
+          {scored
+            ? `It starts at ${watch.lastScore} out of 100, ${watch.lastTier}. We measure every change from there.`
+            : 'We have no score for it yet. The next scan sets the starting point.'}
+        </p>
+      </Watched>
+    ),
+    children: (
+      <>
+        <p class="lead">
+          We watch {watch.domain} from now on and email you only when it gets worse. No news means
+          nothing slipped.
+        </p>
+        <p class="go">
+          {watch.lastId ? (
+            <Button variant="primary" href={`/r/${watch.lastId}`} label="See the latest result" />
+          ) : null}
+          <Button
+            variant={watch.lastId ? 'outline' : 'primary'}
+            href="/dashboard"
+            label="Open your dashboard"
+          />
+        </p>
+        <p class="note">
+          {watch.listed ? (
+            <>
+              The site is now in the{' '}
+              <a class="link" href="/directory">
+                public directory
+              </a>
+              .{' '}
+            </>
+          ) : null}
+          To stop, use the link in any alert email or your dashboard.
+        </p>
+      </>
+    ),
+  });
 }

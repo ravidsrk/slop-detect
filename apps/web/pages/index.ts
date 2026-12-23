@@ -5,6 +5,7 @@ import { renderCompare } from './compare.js';
 import { docsMarkdown } from './docs.md.js';
 import { homeMarkdown } from './home.md.js';
 import { SITE, renderHome } from './home.js';
+import { renderNotFound } from './not-found.js';
 
 const NOTE =
   '<!-- Built from apps/web/pages by `bun run pages:build`. Edit the source, not this file. -->';
@@ -35,5 +36,6 @@ export function staticPages(): { path: string; text: string }[] {
     { path: 'compare/index.html', text: page(renderCompare(SITE)) },
     { path: 'compare/index.md', text: compareMarkdown(SITE) },
     { path: 'docs.md', text: docsMarkdown(SITE) },
+    { path: '404.html', text: page(renderNotFound()) },
   ];
 }

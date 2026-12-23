@@ -22,24 +22,21 @@ import {
   isForeignOrigin,
 } from './_session.js';
 import { longDate } from './_result.js';
-import { Button, Frame, Page, Scale } from './_ui.js';
+import { Button, Frame, Message, Page, Scale } from './_ui.js';
 
 const SETUP_GUIDE =
   'https://github.com/ravidsrk/slop-detect/blob/main/docs/operations/PRODUCTION.md';
 
 const DASH_CSS = `
   /* signing in */
-  .d-hero .split-text{padding-top:84px;padding-bottom:84px}
   .d-in{display:flex;gap:10px;margin-top:28px}
   .d-in input,.d-f input{width:100%;min-width:0;font-size:16px;line-height:1.3;padding:12px 14px;background:var(--panel);color:var(--text);border:1px solid var(--border-btn);border-radius:6px}
   .d-in input:hover,.d-f input:hover{border-color:var(--text)}
   .d-in .btn{flex:none}
-  .d-note{margin-top:22px;font-size:16px;line-height:1.55;color:var(--text-3)}
   .d-msg{margin-top:14px;font-size:16px;line-height:1.5;color:var(--text-2)}
   .d-msg:empty{display:none}
   .d-msg.ok{color:var(--clean-text)}
   .d-msg.err{color:var(--heavy-text)}
-  .d-go{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 
   /* what it looks like, on the green table */
   .d-pre{list-style:none;color:var(--d-text);font-size:17px;line-height:1.35}
@@ -85,7 +82,6 @@ const DASH_CSS = `
   .d-add{display:grid;gap:16px;margin-top:22px;max-width:520px}
 
   @media(max-width:900px){
-    .d-hero .split-text{padding-top:44px;padding-bottom:40px}
     .d-page{padding-top:36px}
     .d-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px}
     .d-act{flex-direction:row;justify-content:flex-start;gap:24px}
@@ -192,6 +188,7 @@ type Watch = {
   systemRegressed?: boolean;
   baselineScore?: number | null;
   baselineAt?: string | null;
+  lastId?: string | null;
   lastScore?: number | null;
   lastGrade?: string | null;
   lastTier?: string | null;
@@ -256,21 +253,9 @@ function Preview() {
   );
 }
 
-function Hero({ heading, field, children }: { heading: string; field?: any; children: any }) {
-  return (
-    <div class="split d-hero">
-      <div class="split-text">
-        <h1 class="display-page">{heading}</h1>
-        {children}
-      </div>
-      <div class="split-field">{field || <Preview />}</div>
-    </div>
-  );
-}
-
 function NotConfiguredView({ origin }) {
   return (
-    <Hero
+    <Message
       heading="No dashboard on this server"
       field={
         <Frame>
@@ -280,18 +265,18 @@ function NotConfiguredView({ origin }) {
       }
     >
       <p class="lead">Signing in is not configured on this copy of slop-detect.</p>
-      <p class="d-go">
+      <p class="go">
         <Button variant="primary" href={`${origin}/`} label="Scan a page" />
         <Button variant="outline" href={`${origin}/#monitor`} label="Watch a domain" />
       </p>
-      <p class="d-note">
+      <p class="note">
         Is this your server? The{' '}
         <a class="link" href={SETUP_GUIDE}>
           setup guide
         </a>{' '}
         says what to add.
       </p>
-    </Hero>
+    </Message>
   );
 }
 
@@ -305,7 +290,7 @@ function LoginView({
   lead?: string;
 }) {
   return (
-    <Hero heading={heading}>
+    <Message heading={heading} field={<Preview />}>
       <p class="lead">{lead}</p>
       <form class="d-in" id="loginForm">
         <label class="sr-only" for="loginEmail">
@@ -325,7 +310,7 @@ function LoginView({
         </button>
       </form>
       <p class="d-msg" id="loginMsg" role="status" aria-live="polite" />
-      <p class="d-note">
+      <p class="note">
         There is no password. The link goes to addresses that watch at least one domain, so if you
         are new here,{' '}
         <a class="link" href={`${origin}/#monitor`}>
@@ -333,16 +318,16 @@ function LoginView({
         </a>
         .
       </p>
-    </Hero>
+    </Message>
   );
 }
 
 function ConfirmView({ origin, token }) {
   return (
-    <Hero heading="Continue to your dashboard">
+    <Message heading="Continue to your dashboard" field={<Preview />}>
       <p class="lead">One more press and you are in. The link in the email works once.</p>
       <form
-        class="d-go"
+        class="go"
         method="post"
         action={`${origin}/dashboard?token=${encodeURIComponent(token)}`}
       >
@@ -350,7 +335,7 @@ function ConfirmView({ origin, token }) {
           Sign in
         </button>
       </form>
-    </Hero>
+    </Message>
   );
 }
 
@@ -391,7 +376,7 @@ function Row({ w, i, origin }: { w: Watch; i: number; origin: string }) {
     <li class="d-row">
       <div>
         <h2 class="d-name">
-          <a href={`${origin}/score/${path}`}>{w.domain}</a>
+          <a href={w.lastId ? `${origin}/r/${w.lastId}` : `${origin}/score/${path}`}>{w.domain}</a>
         </h2>
         {news(w).map((n) => (
           <p class={n.bad ? 'd-say is-bad' : 'd-say'}>{n.text}</p>
@@ -575,7 +560,7 @@ function DashboardView({ origin, email, watches }: any) {
             </a>{' '}
             has the details.
           </p>
-          <div class="d-go">
+          <div class="go">
             <Button variant="outline" href={`${origin}/api/me/export`} label="Download my data" />
             <button type="button" class="btn btn-outline" id="dashEraseBtn">
               Delete everything

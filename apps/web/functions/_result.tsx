@@ -45,7 +45,7 @@ import {
 import type { CropView, OutlineBlock, Rect } from './_pagemap.js';
 import { jsonForScript } from './_render.js';
 import { systemAxisColor, tierText } from './_theme.js';
-import { Button, CodeBlock, LiveBadge, Scale, ScoreHistogram } from './_ui.js';
+import { Button, CodeBlock, Frame, LiveBadge, Message, Scale, ScoreHistogram } from './_ui.js';
 
 // The five groups a design rule can belong to, with the names people see.
 const CATS = [
@@ -552,6 +552,23 @@ export function OverviewNote({
 }
 
 // ── styles ───────────────────────────────────────────────────────────────────
+// The small charts. The printable report uses them too.
+export const CHART_CSS = `
+  .ch-h{font-size:18px;font-weight:600;line-height:1.35}
+  .ch-p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--text-4)}
+  .ch{margin-top:18px}
+  .ct{margin-top:18px;padding:8px 40px 0 34px;font-size:14px;line-height:1;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .ct-plot{position:relative;height:150px}
+  .ct svg{position:absolute;width:100%;height:100%;overflow:visible}
+  .ct path{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+  .ct .ct-grid{stroke:var(--border-2);stroke-width:1}
+  .ct-y{position:absolute;right:100%;margin-right:10px;transform:translateY(-50%)}
+  .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
+  .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
+  .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
+  @media screen and (max-width:640px){.ct-x{margin-right:-30px}}
+`;
+
 // Used together with BRAND_CSS + UI_CSS. No tier names in the comments here: withheld
 // pages embed this block and must not contain them.
 export const RESULT_CSS = `
@@ -662,12 +679,7 @@ export const RESULT_CSS = `
 
   /* how the page compares */
   .analytics{margin-top:34px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 64px}
-  .ch-h{font-size:18px;font-weight:600;line-height:1.35}
-  .ch-p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--text-4)}
-  .ch{margin-top:18px}
-  .ch svg{display:block;width:100%;height:auto;overflow:visible}
-  .ch text{font-family:var(--sans);font-size:13px;fill:#565750}
-  .ch .ch-val{font-size:15px;font-weight:600;fill:#181815}
+  ${CHART_CSS}
   .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
   .cv-track{position:relative;height:14px;background:var(--track);border-radius:0 4px 4px 0}
   .cv-fill{position:absolute;inset:0 auto 0 0;background:var(--text);border-radius:0 4px 4px 0}
@@ -697,14 +709,7 @@ export const RESULT_CSS = `
   .claim-form input:hover{border-color:var(--text)}
   .claim-msg{margin-top:12px;font-size:15px;line-height:1.5}
 
-  /* loading, missing and failed results */
   .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
-  .re{max-width:680px;padding-top:var(--section);padding-bottom:var(--section)}
-  .re .display{font-size:var(--fs-display-2)}
-  .re .lead{margin-top:16px}
-  .re-row{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px}
-  .re .scan{margin-top:28px}
-  .rl-bar{margin-top:18px;height:12px;border-radius:3px;background:var(--track)}
 
   @media(max-width:1000px){
     .fl-plain{grid-template-columns:minmax(0,1fr)}
@@ -1618,22 +1623,18 @@ export function AxisStrip({
 // ── how the page compares (the public page of a domain) ──────────────────────
 
 // Score over time. The scale runs from 0 at the bottom, with the two tier limits drawn in.
-function ScoreOverTime({ points }: { points: any[] }) {
-  const W = 536,
-    H = 190,
-    L = 34,
-    R = 40,
-    T = 14,
-    B = 26;
+export function ScoreOverTime({ points }: { points: any[] }) {
+  // The line stretches with the column; the words around it are HTML and keep their size.
   const top = Math.min(100, Math.max(40, ...points.map((p) => p.score + 6)));
-  const x = (i: number) => L + ((W - L - R) * i) / (points.length - 1);
-  const y = (s: number) => T + (H - T - B) * (1 - s / top);
-  const d = points
-    .map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.score).toFixed(1)}`)
-    .join('');
+  const x = (i: number) => ((100 * i) / (points.length - 1)).toFixed(2);
+  const y = (s: number) => (100 * (1 - s / top)).toFixed(2);
   const last = points[points.length - 1];
   const delta = last.score - points[0].score;
-  const day = (p: any) => longDate(p.t || p.createdAt).split(',')[0];
+  const day = (p: any) => longDate(p.t || p.createdAt, false);
+  // Daily scans sit closer together than a dot is wide: then only the last one gets a dot.
+  const dots = points
+    .map((p, i) => ({ p, i }))
+    .filter(({ i }) => points.length <= 16 || i === points.length - 1);
   return (
     <div>
       <h3 class="ch-h">Score over time</h3>
@@ -1643,43 +1644,38 @@ function ScoreOverTime({ points }: { points: any[] }) {
           : `${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'point' : 'points'} ${delta < 0 ? 'better' : 'worse'} than the first scan.`}{' '}
         Lower is better.
       </p>
-      <div class="ch">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          role="img"
-          aria-label={`Slop score over ${points.length} scans, now ${last.score}`}
-        >
+      <div
+        class="ct"
+        role="img"
+        aria-label={`Slop score over ${points.length} scans: ${points[0].score} on ${day(points[0])}, ${last.score} on ${day(last)}`}
+      >
+        <div class="ct-plot">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            {[0, 10, 28].map((s) => (
+              <path class="ct-grid" d={`M0 ${y(s)}H100`} />
+            ))}
+            <path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.score)}`).join('')} />
+          </svg>
           {[0, 10, 28].map((s) => (
-            <>
-              <line x1={L} x2={W - R} y1={y(s)} y2={y(s)} stroke="#DBDDD6" stroke-width="1" />
-              <text x={L - 8} y={y(s) + 4} text-anchor="end">
-                {s}
-              </text>
-            </>
+            <span class="ct-y" style={`top:${y(s)}%`}>
+              {s}
+            </span>
           ))}
-          <path d={d} fill="none" stroke="#181815" stroke-width="2" stroke-linejoin="round" />
-          {points.map((p, i) => (
-            <circle
-              cx={x(i).toFixed(1)}
-              cy={y(p.score).toFixed(1)}
-              r={i === points.length - 1 ? 5 : 3}
-              fill="#181815"
-              stroke="#F4F5F2"
-              stroke-width="2"
-            >
-              <title>{`${day(p)}: ${p.score}`}</title>
-            </circle>
+          {dots.map(({ p, i }) => (
+            <i
+              class="ct-dot"
+              style={`left:${x(i)}%;top:${y(p.score)}%`}
+              title={`${day(p)}: ${p.score}`}
+            />
           ))}
-          <text class="ch-val" x={x(points.length - 1) + 12} y={y(last.score) + 5}>
+          <b class="ct-now" style={`top:${y(last.score)}%`}>
             {last.score}
-          </text>
-          <text x={L} y={H - 4}>
-            {day(points[0])}
-          </text>
-          <text x={W - R} y={H - 4} text-anchor="end">
-            {day(last)}
-          </text>
-        </svg>
+          </b>
+        </div>
+        <p class="ct-x">
+          <span>{day(points[0])}</span>
+          <span>{day(last)}</span>
+        </p>
       </div>
     </div>
   );
@@ -1999,12 +1995,18 @@ export function ClaimPanel({
 // Reachable on /score/:domain?preview=loading. The home page has its own live version.
 export function ResultLoading({ domain }: { domain: string }) {
   return (
-    <div class="wrap re" aria-busy="true">
-      <h1 class="display">{domain}</h1>
+    <Message
+      busy
+      heading={domain}
+      field={
+        <Frame>
+          <p class="frame-h">Looking at the page.</p>
+          <p class="frame-p">What it finds is marked here in a moment.</p>
+        </Frame>
+      }
+    >
       <p class="lead">scanning…</p>
-      <div class="rl-bar" style="width:72%" />
-      <div class="rl-bar" style="width:46%" />
-    </div>
+    </Message>
   );
 }
 
@@ -2019,13 +2021,20 @@ export function ResultError({
   message?: string;
 }) {
   return (
-    <div class="wrap re">
-      <h1 class="display">Score unavailable</h1>
+    <Message
+      heading="Score unavailable"
+      field={
+        <Frame>
+          <p class="frame-h">The fault is ours.</p>
+          <p class="frame-p">This has nothing to do with {domain}.</p>
+        </Frame>
+      }
+    >
       <p class="lead">
         {message} The scanner itself is working; reading the saved result failed. Retry in a moment,
         or scan {domain} again.
       </p>
-      <div class="re-row">
+      <p class="go">
         <Button variant="primary" href={`${origin}/score/${domain}`} label="Retry" />
         <a
           class="btn btn-outline"
@@ -2034,8 +2043,8 @@ export function ResultError({
         >
           Scan {domain}
         </a>
-      </div>
-    </div>
+      </p>
+    </Message>
   );
 }
 

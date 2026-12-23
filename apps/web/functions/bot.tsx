@@ -1,63 +1,170 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /bot — scanner identity (A-08). One user agent, no vendor impersonation.
+// GET /bot: who "SlopDetector" is (A-08). Its user agent links here, so the reader is
+// somebody who found it in a server log and wants to know what it did and how to stop it.
+//
+// The page says what the code does. When one of these changes, change the words too:
+// functions/api/scan.ts and packages/cli/src/detector.ts (the browser visit), core's aeo.ts
+// (the plain requests), and the schedules in .github/workflows.
 
-import { raw } from 'hono/html';
 import { AEO_SCANNER_USER_AGENT, SCANNER_USER_AGENT } from '@slop-detect/core';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { Nav, Footer, SectionLedger, UI_CSS } from './_ui.js';
+import { Button, CodeBlock, Frame, Page, ScanEnd } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
+const ISSUES = 'https://github.com/ravidsrk/slop-detect/issues';
 
 const PAGE_CSS = `
-  .bot-wrap{max-width:760px;margin:0 auto;padding:56px var(--pad-x) 72px}
-  .bot-h1{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-2);line-height:1.12;letter-spacing:-0.02em;color:var(--text);margin:14px 0 16px}
-  .bot-lead{font-size:var(--fs-lead);line-height:1.6;color:var(--text-2);max-width:60ch;margin-bottom:24px}
-  .bot-ua{display:block;padding:16px 18px;background:var(--panel);border:1px solid var(--border);border-radius:4px;font-family:var(--mono);font-size:13.5px;color:var(--text);white-space:pre-wrap;word-break:break-all;margin-bottom:24px}
-  .bot-p{font-size:15px;line-height:1.65;color:var(--text-2);margin-bottom:14px}
-  .bot-p a{color:var(--clean-text);text-decoration:underline;text-underline-offset:3px}
+  .bot-ua{display:grid;gap:26px}
+  .bot-ua code{display:block;font-size:15px;line-height:1.5;color:var(--d-text);overflow-wrap:anywhere}
+  .bot-ua dd{margin-top:7px;font-size:17px;line-height:1.5}
+  .bot-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 72px;align-items:start}
+  .bot-code{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+  .bot-code p{margin-bottom:8px;font-size:16px;font-weight:600}
+  @media(max-width:900px){.bot-two{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:560px){.bot-ua code{font-size:14px}}
 `;
 
 export async function onRequestGet({ request }: { request?: { url: string } } = {}) {
   const origin = request?.url ? new URL(request.url).origin : ORIGIN;
-  const ua = AEO_SCANNER_USER_AGENT || SCANNER_USER_AGENT;
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Scanner identity · slop-detect</title>
-        <link rel="canonical" href={`${ORIGIN}/bot`} />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta
-          name="description"
-          content="The user agent slop-detect sends when it fetches a page. It does not impersonate another crawler."
-        />
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="/bot" />
-        <main class="bot-wrap">
-          <SectionLedger tag="" label="scanner identity · honest user-agent" />
-          <h1 class="bot-h1">Scanner identity</h1>
-          <p class="bot-lead">
-            Fetches from this service send one transparent user agent. The scanner does not pretend
-            to be Googlebot, GPTBot, or any other vendor crawler.
+    <Page
+      origin={origin}
+      css={PAGE_CSS}
+      head={
+        <>
+          <title>SlopDetector in your logs · slop-detect</title>
+          <link rel="canonical" href={`${ORIGIN}/bot`} />
+          <meta
+            name="description"
+            content="SlopDetector is the scanner behind slop-detect. What it does on a page, when it comes, the user agents it sends, and how to keep it out."
+          />
+        </>
+      }
+    >
+      <div class="split">
+        <div class="split-text">
+          <h1 class="display-page">SlopDetector opened one of your pages</h1>
+          <p class="lead">
+            It is the scanner behind slop-detect. Somebody wanted to know how much a page looks like
+            a template, so it opened that page, measured it and left.
           </p>
-          <code class="bot-ua">{ua}</code>
-          <p class="bot-p">
-            Site operators can explicitly allow or block this user-agent token in{' '}
-            <code>robots.txt</code>. Local CLI and <code>slop-detect-mcp --local</code> runs happen
-            directly from the developer&rsquo;s machine.
+          <p class="go">
+            <Button variant="primary" href={`${origin}/`} label="Scan the page yourself" />
+            <Button variant="outline" href="#keep-out" label="Keep it out" />
           </p>
-          <p class="bot-p">
-            Read the <a href={`${origin}/docs`}>methodology</a> for the full list of HTTP and
-            headless-Chromium checks, or return to the <a href={`${origin}/`}>scanner</a>.
-          </p>
-        </main>
-        <Footer origin={origin} />
-      </body>
-    </html>
+        </div>
+        <div class="split-field">
+          <Frame>
+            <dl class="bot-ua">
+              <div>
+                <dt>
+                  <code>{SCANNER_USER_AGENT}</code>
+                </dt>
+                <dd>A browser that opens the page once and measures how it looks.</dd>
+              </div>
+              <div>
+                <dt>
+                  <code>{AEO_SCANNER_USER_AGENT}</code>
+                </dt>
+                <dd>A few plain requests that check whether AI tools can read the page.</dd>
+              </div>
+            </dl>
+          </Frame>
+          <p class="pic-cap">These are the names it sends, so this is what your log shows.</p>
+        </div>
+      </div>
+
+      <section class="wrap sec">
+        <div class="bot-two">
+          <div>
+            <h2 class="h2">What it does on the page</h2>
+            <p class="sec-p">
+              The browser loads the page with its styles, fonts and images, like any visitor's
+              would, measures it at desktop width and for some checks at phone width, and closes. It
+              clicks nothing, signs in nowhere, follows no links and keeps no cookies.
+            </p>
+            <p class="sec-p">
+              The check for AI tools asks for the page itself, <code>/robots.txt</code>,{' '}
+              <code>/llms.txt</code> and a Markdown copy of the page. A scan that compares a page
+              with its design rules also asks for <code>/DESIGN.md</code>.
+            </p>
+            <p class="sec-p">
+              It does not pretend to be Googlebot, GPTBot or anybody else's crawler.
+            </p>
+          </div>
+          <div>
+            <h2 class="h2">When it comes</h2>
+            <p class="sec-p">
+              When a person, or a program they run, asks about a page. They can do that here,
+              through the API, or from their own computer, where the tool sends the same names.
+            </p>
+            <p class="sec-p">
+              Some visits are scheduled. We check a page every day if somebody watches it, and a
+              short list of well-known sites once a month, for the leaderboard and to test the
+              scanner.
+            </p>
+            <p class="sec-p">
+              What we keep, and for how long, is in the{' '}
+              <a class="link" href={`${origin}/privacy.md`}>
+                privacy policy
+              </a>
+              .
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap sec" id="keep-out" aria-labelledby="keep-out-h">
+        <div class="bot-two">
+          <div>
+            <h2 class="h2" id="keep-out-h">
+              How to keep it out
+            </h2>
+            <p class="sec-p">
+              Refuse requests whose user agent contains <code>SlopDetector</code>. The scan then
+              ends without a score.
+            </p>
+            <p class="sec-p">
+              A rule in <code>robots.txt</code> does not stop it. That file is meant for crawlers,
+              and a scan is a visit to one page that somebody asked for. We read the file only to
+              report what it tells AI tools.
+            </p>
+            <p class="sec-p">
+              Did it do something it shouldn't?{' '}
+              <a class="link" href={ISSUES}>
+                Tell us on GitHub
+              </a>
+              .
+            </p>
+          </div>
+          <div class="bot-code">
+            <div>
+              <p>In nginx, inside the server block</p>
+              <CodeBlock
+                label="nginx rule"
+                copy
+                code={'if ($http_user_agent ~ SlopDetector) {\n  return 403;\n}'}
+              />
+            </div>
+            <div>
+              <p>In a Cloudflare rule with the action Block</p>
+              <CodeBlock
+                label="Cloudflare rule"
+                copy
+                wrap
+                code={'(http.user_agent contains "SlopDetector")'}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <ScanEnd id="bot-scan" heading="See what it found" origin={origin}>
+        <p class="sec-p">
+          Enter the address from your log. You get the marks, the reasons and the score, the way the
+          person who asked saw them.
+        </p>
+      </ScanEnd>
+    </Page>
   );
 
   return new Response('<!doctype html>' + doc.toString(), {

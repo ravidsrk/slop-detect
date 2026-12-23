@@ -2,8 +2,8 @@
 //
 // Runs the AEO axis — "can AI engines (ChatGPT/Claude/Perplexity) actually read
 // & cite this page?" — against a URL. Unlike /api/scan this needs NO browser: it
-// makes a handful of plain fetches (HTML, GPTBot UA, robots.txt, .md twin,
-// llms.txt) from the edge and scores them against the AEO check catalogue.
+// makes a handful of plain fetches (HTML, robots.txt, .md twin, llms.txt) from the edge,
+// under the user agent /bot publishes, and scores them against the AEO check catalogue.
 //
 // SSRF is guarded by validateScanUrl() (shared with /api/scan). CORS, rate
 // limiting (gated AS a scan), and Turnstile are enforced by api/_middleware.js.
@@ -33,7 +33,6 @@ export async function onRequestPost({ request }) {
     const report = await runAeoChecks(v.url, {
       fetchImpl: fetch,
       timeoutMs: 10_000,
-      userAgent: 'SlopDetector-AEO/1.0 (+https://slop-detect.com)',
       // SSRF: re-validate every redirect hop so a public URL can't bounce us to
       // an internal host (the pre-flight check only saw the first URL).
       isUrlAllowed: isAllowedUrl,

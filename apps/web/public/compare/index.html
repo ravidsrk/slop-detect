@@ -333,7 +333,10 @@
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
   .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
-  .is-full .split-text{align-self:center}
+  .is-full .split-text{align-self:center;padding-top:84px;padding-bottom:84px}
+  .split-text .scan,.go{margin-top:28px}
+  .go{display:flex;flex-wrap:wrap;gap:12px}
+  .note{margin-top:22px;font-size:16px;line-height:1.55;color:var(--text-3)}
 
   /* the four corners of the mark, around whatever stands inside them */
   .frame{position:relative;padding:44px 48px;color:var(--d-text)}
@@ -344,6 +347,9 @@
   .frame-in::after{bottom:0;right:0;border-width:0 5px 5px 0}
   .frame.is-clean::before,.frame.is-clean::after,.is-clean>.frame-in::before,.is-clean>.frame-in::after{border-color:var(--clean-dark)}
   .frame-h{font-family:var(--serif);font-weight:500;font-size:clamp(30px,3.4vw,46px);line-height:1.12;letter-spacing:-0.02em;overflow-wrap:anywhere}
+  /* an address, in one line where that leaves it readable; --n is how many letters it has */
+  .frame-name{font-size:clamp(21px,calc((min(100vw,650px) - 140px)/(var(--n)*0.5)),46px)}
+  .frame .scale{margin-top:26px}
   .frame-p{margin-top:16px;font-size:17px;line-height:1.55;color:var(--d-text-2)}
 
   
@@ -416,6 +422,7 @@
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
+    .is-full .split-text{padding-top:44px;padding-bottom:40px}
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
     .nav-menu{display:block}
@@ -426,6 +433,9 @@
     .mon-inner{grid-template-columns:1fr}
   }
   @media(max-width:560px){
+    .frame{padding:34px 28px}
+    .cb-box:not(.has-lang)>.cb{padding-top:56px} /* the copy button gets its own line */
+    .frame-name{font-size:clamp(21px,calc((100vw - 100px)/(var(--n)*0.5)),46px)}
     .tags-l{display:none}
     .tags-s{display:block}
     .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
@@ -544,12 +554,21 @@
 
   /* how the page compares */
   .analytics{margin-top:34px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 64px}
+  
   .ch-h{font-size:18px;font-weight:600;line-height:1.35}
   .ch-p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--text-4)}
   .ch{margin-top:18px}
-  .ch svg{display:block;width:100%;height:auto;overflow:visible}
-  .ch text{font-family:var(--sans);font-size:13px;fill:#565750}
-  .ch .ch-val{font-size:15px;font-weight:600;fill:#181815}
+  .ct{margin-top:18px;padding:8px 40px 0 34px;font-size:14px;line-height:1;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .ct-plot{position:relative;height:150px}
+  .ct svg{position:absolute;width:100%;height:100%;overflow:visible}
+  .ct path{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+  .ct .ct-grid{stroke:var(--border-2);stroke-width:1}
+  .ct-y{position:absolute;right:100%;margin-right:10px;transform:translateY(-50%)}
+  .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
+  .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
+  .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
+  @media screen and (max-width:640px){.ct-x{margin-right:-30px}}
+
   .cv{display:grid;grid-template-columns:70px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
   .cv-track{position:relative;height:14px;background:var(--track);border-radius:0 4px 4px 0}
   .cv-fill{position:absolute;inset:0 auto 0 0;background:var(--text);border-radius:0 4px 4px 0}
@@ -579,14 +598,7 @@
   .claim-form input:hover{border-color:var(--text)}
   .claim-msg{margin-top:12px;font-size:15px;line-height:1.5}
 
-  /* loading, missing and failed results */
   .unsaved-end{padding-top:48px;padding-bottom:var(--section);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
-  .re{max-width:680px;padding-top:var(--section);padding-bottom:var(--section)}
-  .re .display{font-size:var(--fs-display-2)}
-  .re .lead{margin-top:16px}
-  .re-row{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px}
-  .re .scan{margin-top:28px}
-  .rl-bar{margin-top:18px;height:12px;border-radius:3px;background:var(--track)}
 
   @media(max-width:1000px){
     .fl-plain{grid-template-columns:minmax(0,1fr)}

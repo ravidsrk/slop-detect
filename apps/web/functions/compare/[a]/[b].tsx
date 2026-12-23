@@ -20,7 +20,7 @@ import {
 import { Beta, PICTURE_SCRIPT, PageSheet, RESULT_CSS } from '../../_result.js';
 import { jsonForScript } from '../../_render.js';
 import { getResult } from '../../_shared.js';
-import { Page } from '../../_ui.js';
+import { Frame, Message, Page } from '../../_ui.js';
 
 const cleanId = (v: unknown) =>
   String(v || '')
@@ -64,22 +64,33 @@ export async function onRequestGet({ params, env, request }) {
             <meta name="robots" content="noindex" />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
         current="/compare"
+        mainClass="is-full"
       >
-        <div class="wrap re">
-          <h1 class="display">This comparison is gone</h1>
+        <Message
+          heading="This comparison is gone"
+          field={
+            <Frame>
+              <p class="frame-h">Nothing to put side by side.</p>
+              <p class="frame-p">
+                {left
+                  ? `The result for ${left.domain} is still here. The other one is not.`
+                  : 'Neither of the two results is here any more.'}
+              </p>
+            </Frame>
+          }
+        >
           <p class="lead">
             Results are kept for 90 days, and at least one of these two has expired or the link is
             incomplete. Compare the pages again and you get a new link.
           </p>
-          <p class="re-row">
+          <p class="go">
             <a class="btn btn-primary" href={left ? compareUrl(left) : '/compare'}>
               Compare two pages
             </a>
           </p>
-        </div>
+        </Message>
       </Page>
     );
     return html(node, 404);

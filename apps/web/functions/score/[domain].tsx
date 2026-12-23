@@ -29,7 +29,7 @@ import {
   percentileFromDistribution,
   jsonForScript,
 } from '../_shared.js';
-import { MonitorCard, Page } from '../_ui.js';
+import { Frame, Message, MonitorCard, Page } from '../_ui.js';
 import {
   RESULT_CSS,
   Analytics,
@@ -176,9 +176,9 @@ export async function onRequestGet({ params, request, env }) {
             <meta name="robots" content="noindex" />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultLoading domain={domain} />
       </Page>
@@ -194,9 +194,9 @@ export async function onRequestGet({ params, request, env }) {
             <meta name="robots" content="noindex" />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultError domain={domain} origin={origin} />
       </Page>
@@ -215,9 +215,9 @@ export async function onRequestGet({ params, request, env }) {
             <meta name="robots" content="noindex" />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultError
           domain={domain}
@@ -309,14 +309,21 @@ export async function onRequestGet({ params, request, env }) {
             <link rel="canonical" href={`${ORIGIN}/score/${domain}`} />
           </>
         }
-        css={RESULT_CSS}
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
-        <div class="wrap re">
-          <h1 class="display">{domain}</h1>
+        <Message
+          heading={domain}
+          field={
+            <Frame>
+              <p class="frame-h">Nobody has looked at this page yet.</p>
+              <p class="frame-p">What a scan finds is marked here, each with a reason and a fix.</p>
+            </Frame>
+          }
+        >
           <p class="lead">No scan recorded for this domain yet. It takes about 10 seconds.</p>
-          <div class="re-row">
+          <p class="go">
             <a
               class="btn btn-primary"
               href={`${origin}/?url=${encodeURIComponent(domain)}`}
@@ -324,8 +331,8 @@ export async function onRequestGet({ params, request, env }) {
             >
               Scan {domain}
             </a>
-          </div>
-        </div>
+          </p>
+        </Message>
       </Page>
     );
     return htmlResponse(node, { status: 404, cache: 'public, max-age=60' });
