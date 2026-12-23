@@ -65,6 +65,7 @@ const PAGE_CSS = `
   .prev b{text-align:right;font-weight:400;white-space:nowrap}
   .prev i{display:block;height:12px;min-width:3px;background:var(--text-4);border-radius:0 3px 3px 0}
   .prev li:hover i{background:var(--text)}
+  .prev-end a{white-space:nowrap}
   .prev-end{margin-top:22px;max-width:72ch;font-size:16px;line-height:1.55;color:var(--text-3)}
 
   /* averages on the scale */

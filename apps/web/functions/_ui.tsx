@@ -326,7 +326,10 @@ export const UI_CSS = `
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
   .is-full{display:grid} /* a page that is only a split: it reaches the footer on tall screens */
-  .is-full .split-text{align-self:center}
+  .is-full .split-text{align-self:center;padding-top:84px;padding-bottom:84px}
+  .split-text .scan,.go{margin-top:28px}
+  .go{display:flex;flex-wrap:wrap;gap:12px}
+  .note{margin-top:22px;font-size:16px;line-height:1.55;color:var(--text-3)}
 
   /* the four corners of the mark, around whatever stands inside them */
   .frame{position:relative;padding:44px 48px;color:var(--d-text)}
@@ -337,6 +340,9 @@ export const UI_CSS = `
   .frame-in::after{bottom:0;right:0;border-width:0 5px 5px 0}
   .frame.is-clean::before,.frame.is-clean::after,.is-clean>.frame-in::before,.is-clean>.frame-in::after{border-color:var(--clean-dark)}
   .frame-h{font-family:var(--serif);font-weight:500;font-size:clamp(30px,3.4vw,46px);line-height:1.12;letter-spacing:-0.02em;overflow-wrap:anywhere}
+  /* an address, in one line where that leaves it readable; --n is how many letters it has */
+  .frame-name{font-size:clamp(21px,calc((min(100vw,650px) - 140px)/(var(--n)*0.5)),46px)}
+  .frame .scale{margin-top:26px}
   .frame-p{margin-top:16px;font-size:17px;line-height:1.55;color:var(--d-text-2)}
 
   ${MARK_CSS}
@@ -397,6 +403,7 @@ export const UI_CSS = `
   @media(max-width:900px){
     .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
+    .is-full .split-text{padding-top:44px;padding-bottom:40px}
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
     .nav-menu{display:block}
@@ -407,6 +414,9 @@ export const UI_CSS = `
     .mon-inner{grid-template-columns:1fr}
   }
   @media(max-width:560px){
+    .frame{padding:34px 28px}
+    .cb-box:not(.has-lang)>.cb{padding-top:56px} /* the copy button gets its own line */
+    .frame-name{font-size:clamp(21px,calc((100vw - 100px)/(var(--n)*0.5)),46px)}
     .tags-l{display:none}
     .tags-s{display:block}
     .mk-tag{font-size:12px;line-height:17px;padding:2px 6px 1px}
@@ -808,6 +818,30 @@ export function Frame({ children, clean = false }: { children: any; clean?: bool
   return (
     <div class={clean ? 'frame is-clean' : 'frame'}>
       <div class="frame-in">{children}</div>
+    </div>
+  );
+}
+
+// A page that says one thing: what happened and what to do next on paper, and on the green
+// table what stands there now. Goes with <Page mainClass="is-full">.
+export function Message({
+  heading,
+  field,
+  busy,
+  children,
+}: {
+  heading: any;
+  field: any;
+  busy?: boolean;
+  children?: any;
+}) {
+  return (
+    <div class="split" aria-busy={busy ? 'true' : undefined}>
+      <div class="split-text">
+        <h1 class="display-page">{heading}</h1>
+        {children}
+      </div>
+      <div class="split-field">{field}</div>
     </div>
   );
 }

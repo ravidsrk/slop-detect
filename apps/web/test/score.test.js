@@ -1,7 +1,7 @@
 // Tests for the per-domain score hub (GET /score/:domain). Renders the handler
 // against an in-memory KV mock and asserts on the produced HTML, no browser.
 
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
 import { onRequestGet } from '../functions/score/[domain].tsx';
 
@@ -488,14 +488,40 @@ test('GET /api/patterns exposes design, copy, aeo, system, craft, and presets', 
   expect(Array.isArray(data.presets)).toBe(true);
 });
 
-test('GET /bot publishes the scanner user agent', async () => {
+test('GET /bot publishes both scanner user agents and claims nothing the code does not do', async () => {
   const { onRequestGet } = await import('../functions/bot.tsx');
-  const { AEO_SCANNER_USER_AGENT } = await import('@slop-detect/core');
+  const { AEO_SCANNER_USER_AGENT, SCANNER_USER_AGENT } = await import('@slop-detect/core');
   const res = await onRequestGet();
   expect(res.status).toBe(200);
   const html = await res.text();
   expect(html).toContain(AEO_SCANNER_USER_AGENT);
+  expect(html).toContain(SCANNER_USER_AGENT);
   expect(html).toContain('does not pretend to be Googlebot');
+  // No scan reads robots.txt before it visits, so the page must not say a rule there helps.
+  expect(html).toMatch(/robots\.txt<\/code> does not stop it/);
+});
+
+test('the AI readability check sends the user agent /bot publishes', async () => {
+  const { AEO_SCANNER_USER_AGENT } = await import('@slop-detect/core');
+  const { onRequestPost } = await import('../functions/api/aeo.ts');
+  const sent = new Set();
+  vi.stubGlobal('fetch', async (_url, init) => {
+    sent.add(new Headers(init?.headers).get('user-agent').replace(/ SearchProbe\/1\.0$/, ''));
+    return new Response('<html><body><h1>Hi</h1></body></html>', {
+      headers: { 'content-type': 'text/html' },
+    });
+  });
+  try {
+    await onRequestPost({
+      request: new Request('https://slop-detect.com/api/aeo', {
+        method: 'POST',
+        body: JSON.stringify({ url: 'https://ex.com/' }),
+      }),
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect([...sent]).toEqual([AEO_SCANNER_USER_AGENT]);
 });
 
 test('apps/web/public/DESIGN.md parses and scores 100/100 Aligned against slop-detect tokens', async () => {

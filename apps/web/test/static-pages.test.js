@@ -38,3 +38,16 @@ test('the example was marked up by the current rules (if not: bun run specimen:b
         true
       );
 });
+
+// Cloudflare Pages serves 404.html for every unknown address, so it must work from any depth.
+test('the 404 page keeps the site around it and uses only root-relative links', () => {
+  const html = read('../public/404.html');
+  expect(html).toContain('<meta name="robots" content="noindex"/>');
+  expect(html).toContain('class="nav"');
+  expect(html).toContain('class="ft"');
+  const local = [...html.matchAll(/(?:href|src|action)="([^"]*)"/g)]
+    .map((m) => m[1])
+    .filter((h) => !/^(https:|#)/.test(h));
+  expect(local.length).toBeGreaterThan(10);
+  for (const h of local) expect(h).toMatch(/^\//);
+});

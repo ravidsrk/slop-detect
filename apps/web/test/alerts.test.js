@@ -217,6 +217,41 @@ test('GET /api/watch/confirm renders POST confirmation form; POST flips the watc
   expect((await getWatch(kv, 'example.com')).verified).toBe(true);
 });
 
+// The page behind the link says what a press will do. Reading it must not use the link up,
+// and a dead link says so at once instead of offering a button that fails.
+test('GET /api/watch/confirm names the site, and what goes public, without using the link up', async () => {
+  const kv = makeKv({
+    'w:example.com': JSON.stringify({
+      domain: 'example.com',
+      email: 'o@x.io',
+      verified: false,
+      listed: true,
+      lastScore: 31,
+      lastTier: 'Heavy',
+    }),
+  });
+  const token = await issueWatchToken(kv, 'example.com', 'o@x.io');
+  const open = () =>
+    confirmGet({
+      request: { url: `https://slop-detect.com/api/watch/confirm?token=${token}` },
+      env: { RESULTS: kv },
+    });
+  for (let i = 0; i < 2; i++) {
+    const html = (await (await open()).text()).match(/<main[\s\S]*<\/main>/)[0];
+    expect(html).toContain('Switch on alerts for example.com?');
+    expect(html).toContain('public directory');
+    expect(html).toContain('method="post"');
+    expect(html, 'no score before the address is confirmed').not.toMatch(/\b31\b/);
+    expect(html).not.toContain('o@x.io');
+  }
+  expect((await getWatch(kv, 'example.com')).verified).toBe(false);
+
+  await consumeWatchToken(kv, token);
+  const used = await open();
+  expect(used.status).toBe(410);
+  expect(await used.text()).not.toContain('method="post"');
+});
+
 test('a token issued to a replaced unverified claim cannot verify the new email', async () => {
   // Attacker claims the domain with their own address and receives a token…
   const kv = makeKv({

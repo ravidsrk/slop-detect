@@ -17,12 +17,8 @@ const DESCRIPTION =
 
 const PAGE_CSS = `
   .dir-hero .split-text{padding-top:72px;padding-bottom:72px}
-  .dir-hero .scan{margin-top:28px}
   .dir-note{margin-top:16px;font-size:16px;line-height:1.55;color:var(--text-3)}
-  /* the address in one line where that leaves it readable; --n is how many letters it has */
-  .dir-name{font-size:clamp(21px,calc((min(100vw,650px) - 140px)/(var(--n)*0.5)),46px)}
   .dir-first{font-size:17px;line-height:1.4;color:var(--d-text-2);margin-bottom:8px}
-  .frame .scale{margin-top:26px}
   .dir-go{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px;font-size:17px}
   .dir-go a{color:var(--d-text);text-decoration:underline;text-underline-offset:4px}
 
@@ -127,7 +123,7 @@ function First({ site, origin }: { site?: Site; origin: string }) {
   return (
     <Frame clean={site.tier === 'Clean'}>
       <p class="dir-first">The cleanest one so far</p>
-      <p class="frame-h dir-name" style={`--n:${site.domain.length}`}>
+      <p class="frame-h frame-name" style={`--n:${site.domain.length}`}>
         {site.domain}
       </p>
       <Scale score={site.score as number} tier={site.tier || ''} dark bare />
