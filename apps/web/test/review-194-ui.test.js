@@ -385,14 +385,12 @@ test('docs.md grade table matches GRADE_BANDS exactly', () => {
   expect(pairs).toEqual(expected);
 });
 
-// ── landing x-ray inspector (thread 4312665148) ───────────────────────────────
-test('x-ray inspector text is exposed; only its canvas is aria-hidden', () => {
-  const html = read('../public/index.html');
-  expect(html).toMatch(/<div class="xray-inspector">/);
-  expect(html).toMatch(/<canvas class="xray-canvas" id="patternXrayCanvas" aria-hidden="true">/);
-});
+// The landing x-ray inspector (thread 4312665148) is gone. Its rule, that a drawing never
+// hides text, is checked on the example that replaced it: see landing.test.js.
 
 // ── hero instrument (threads 4312665129, 4312665167) ──────────────────────────
+// No page loads instrument-3d.js since the home page redesign. These tests keep the file
+// working for as long as it is shipped.
 function makeCtx() {
   // `frame` records every drawing call since the last clearRect, so two paints of
   // the same state produce identical frames.

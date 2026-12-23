@@ -8,6 +8,8 @@
 // Framework-agnostic: this is the layer the route handlers (and a future Hono
 // app) call into, so it imports only the leaf utils, never anything presentational.
 import { PATTERNS } from '@slop-detect/core';
+import { fixPath, foundText, slimFindings } from './_findings.js';
+import type { Outline } from './_pagemap.js';
 import { domainOf, newId, tierRank } from './_util.js';
 
 // ── pattern-category clean fractions (shared record + render) ────────────────
@@ -40,12 +42,13 @@ const DOMAIN_TTL = 60 * 60 * 24 * 90;
 const BADGE_TTL = 60 * 60 * 3; // 3 hours
 
 // ── KV persistence ───────────────────────────────────────────────────────────
-// We store a slim snapshot — enough to render the permalink + card + badge,
-// without bloating KV with full evidence blobs for clean patterns.
-export function slimResult(data, id) {
-  const triggered = (data.patterns || [])
-    .filter((p) => p.triggered)
-    .map((p) => ({ id: p.id, label: p.label, short: p.short, weight: p.weight }));
+// We store a slim snapshot: enough to render the permalink + card + badge, without
+// bloating KV with full evidence blobs. For each triggered rule that is the points it
+// added, one measured sentence and up to five places on the page; for the page itself,
+// an outline of grey boxes (no text, no images). Listed in public/privacy.md.
+export function slimResult(data, id, { outline = null }: { outline?: Outline | null } = {}) {
+  const triggered = slimFindings(data);
+  const path = fixPath(data);
   const slim: any = {
     id,
     url: data.url,
@@ -69,6 +72,8 @@ export function slimResult(data, id) {
         }
       : {}),
     triggered,
+    ...(path.length ? { path } : {}),
+    ...(outline ? { page: outline } : {}),
     createdAt: new Date().toISOString(),
   };
   // Multi-axis (#08): persist a compact copy-axis summary + unified headline so
@@ -89,8 +94,29 @@ export function slimResult(data, id) {
         thin: !!copy.thin,
         triggered: (copy.patterns || [])
           .filter((p) => p.triggered)
-          .map((p) => ({ id: p.id, short: p.short, weight: p.weight })),
+          .map((p) => {
+            const found = foundText(p);
+            return {
+              id: p.id,
+              label: p.label,
+              short: p.short,
+              weight: p.weight,
+              ...(found ? { found } : {}),
+            };
+          }),
       },
+    };
+  }
+  // Usability basics (the craft floor): the score and which checks failed.
+  if (data.craft && typeof data.craft.score === 'number') {
+    const checks = (data.craft.checks || []).filter((c) => c.weight > 0 && c.status !== 'na');
+    slim.craft = {
+      score: data.craft.score,
+      total: checks.length,
+      failed: checks
+        .filter((c) => c.status === 'fail')
+        .slice(0, 11)
+        .map((c) => ({ id: c.id, label: c.label })),
     };
   }
   // System axis (Roadmap v2 P2a): persist a compact compliance summary so the
@@ -104,6 +130,8 @@ export function slimResult(data, id) {
       driftCount: (data.system.drift || []).length,
       drift: (data.system.drift || []).slice(0, 5).map((d) => ({ id: d.id, message: d.message })),
     };
+  } else if (data.system) {
+    slim.noDesignMd = true; // we looked for one and there was none to compare with
   }
   return slim;
 }

@@ -1,4 +1,4 @@
-// Competitive analytics composites: rank-average radar overlay + category neighbors.
+// The "How it compares" blocks: groups against the average, and category neighbors.
 // Rendered to strings — no browser.
 
 import { test, expect } from 'vitest';
@@ -16,7 +16,7 @@ const slim = {
 
 const categories = buildResultView(slim).categories;
 
-test('radar draws rank-average polygon + legend only when catAvg present and count >= 5', () => {
+test('the average marker + legend are drawn only when catAvg is present and count >= 5', () => {
   const withAvg = r(
     Analytics({
       slim,
@@ -25,18 +25,18 @@ test('radar draws rank-average polygon + legend only when catAvg present and cou
       catAvgCount: 5,
     })
   );
-  expect(withAvg).toMatch(/stroke-dasharray="3 3"/);
-  expect(withAvg).toMatch(/--- rank avg/);
-  expect(withAvg).toMatch(/— you/);
+  expect(withAvg.match(/class="cv-avg"/g)).toHaveLength(categories.length);
+  expect(withAvg).toMatch(/average of 5 sites/);
+  expect(withAvg).toMatch(/this page/);
 
   const lowCount = r(
     Analytics({ slim, categories, catAvg: categories.map(() => 0.5), catAvgCount: 4 })
   );
-  expect(lowCount).not.toMatch(/--- rank avg/);
-  expect(lowCount).not.toMatch(/stroke-dasharray="3 3"/);
+  expect(lowCount).not.toMatch(/class="cv-avg"/);
+  expect(lowCount).not.toMatch(/average of/);
 
   const noAvg = r(Analytics({ slim, categories }));
-  expect(noAvg).not.toMatch(/--- rank avg/);
+  expect(noAvg).not.toMatch(/class="cv-avg"/);
 });
 
 test('neighbors tile renders siblings, marks you, and links to /score', () => {
@@ -80,5 +80,5 @@ test('neighbors tile renders siblings, marks you, and links to /score', () => {
 test('neighbors tile omitted when data absent', () => {
   const html = r(Analytics({ slim, categories, origin: 'https://slop-detect.com' }));
   expect(html).not.toMatch(/class="nb-row/);
-  expect(html).not.toMatch(/ neighbors<\/div>/);
+  expect(html).not.toMatch(/ neighbors<\//);
 });

@@ -45,6 +45,9 @@ import {
   bumpOpsStats,
   bumpFlowStats,
 } from '../_shared.js';
+import { whereFound } from '../_findings.js';
+import { OVERVIEW_HEIGHT, cropViews, mapPage, takePagePicture } from '../_pagemap.js';
+import { unsavedResult } from '../_result.js';
 import { report } from '../_report.js';
 import { requestIdFor } from '../_request-id.js';
 
@@ -90,6 +93,44 @@ function secondsUntilUtcMidnight(): number {
   const now = new Date();
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return Math.max(60, Math.ceil((next - now.getTime()) / 1000));
+}
+
+// A failed scan in words a visitor can act on. `error` keeps the browser's own text for
+// API clients and the logs; the site shows `message` and `hint`.
+export function explainFailure(raw: string): { code: string; message: string; hint: string } {
+  if (/ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|ENOTFOUND/i.test(raw)) {
+    return {
+      code: 'address_not_found',
+      message: "We couldn't find a site at that address.",
+      hint: 'Check the spelling, or paste the address from your browser.',
+    };
+  }
+  if (/ERR_CERT|ERR_SSL|certificate/i.test(raw)) {
+    return {
+      code: 'bad_certificate',
+      message: "That site's security certificate isn't valid, so the browser wouldn't open it.",
+      hint: 'Fix the certificate, or scan the page from your own machine with npx slop-detect.',
+    };
+  }
+  if (/ERR_CONNECTION|ERR_ADDRESS_UNREACHABLE|ERR_EMPTY_RESPONSE|ECONN/i.test(raw)) {
+    return {
+      code: 'site_unreachable',
+      message: "That site didn't answer.",
+      hint: 'It may be down, or blocking automated visits. Open it in your browser, then try again.',
+    };
+  }
+  if (/timeout|timed out/i.test(raw)) {
+    return {
+      code: 'page_timeout',
+      message: 'The page took too long to load.',
+      hint: 'Try again in a minute, or scan it from your own machine with npx slop-detect.',
+    };
+  }
+  return {
+    code: 'scan_failed',
+    message: 'Something went wrong while we were scanning that page.',
+    hint: 'Nothing was saved. Try again in a minute.',
+  };
 }
 
 async function evaluateInIsolatedWorld(page: any, script: string): Promise<any> {
@@ -428,6 +469,27 @@ export async function onRequestPost({ request, env, waitUntil }) {
       } catch (_) {}
     }
 
+    // The page map for the result page: an outline to store with a shared result and, for
+    // the person scanning on the site ({ picture: true }), a picture that is only returned.
+    // Runs after every measurement above, so it can't move a score.
+    const wantsPicture = body.picture === true;
+    const outline =
+      wantsPicture || (env.RESULTS && body.share !== false)
+        ? await mapPage((script) => evaluateInIsolatedWorld(page, script), data.signals, {
+            wake: wantsPicture,
+          })
+        : null;
+    const picture =
+      wantsPicture && outline
+        ? await takePagePicture(page, outline, [
+            [0, 0, outline.width, Math.min(outline.height, OVERVIEW_HEIGHT)],
+            ...Object.values(data.signals || {})
+              .filter((signal: any) => signal?.triggered)
+              .flatMap((signal: any) => cropViews(whereFound(signal), outline).slice(0, 1))
+              .map((view) => view.v),
+          ])
+        : null;
+
     // Score on the Worker side (patterns metadata lives here, not on the page).
     const assembled = assemblePatternResults(data.signals);
     const { patterns } = assembled;
@@ -587,7 +649,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (env.RESULTS && body.share !== false) {
       try {
         const id = newId();
-        const slim = slimResult(result, id);
+        const slim = slimResult(result, id, { outline });
         await saveResult(env.RESULTS, slim, { updateDomainPointer: isCanonicalDomainScan });
         result.id = id;
         result.resultUrl = `${new URL(request.url).origin}/r/${id}`;
@@ -633,7 +695,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
       }
     }
     deferOps({ status: 200, tier: result.tier, navMs });
-    return json(result);
+    if (!wantsPicture) return json(result);
+    // Nothing was stored (a private scan, or storage is down), so there is no result page
+    // to open. The site shows this one in place instead.
+    const unsaved = result.id ? null : unsavedResult(slimResult(result, newId(), { outline }));
+    return json({ ...result, outline, picture, ...(unsaved ? { unsaved } : {}) });
   } catch (err) {
     // Surface scan failures instead of swallowing them (strip query/fragment PII, #389).
     report(
@@ -690,7 +756,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       );
     }
     deferOps({ status: 502 });
-    return json({ error: message, requestId }, 502);
+    return json({ error: message, ...explainFailure(message), requestId }, 502);
   } finally {
     try {
       await page?.close?.();

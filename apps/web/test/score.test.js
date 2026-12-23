@@ -171,32 +171,42 @@ test('the page links to the printable report and a re-scan; /r/:id is gated on v
   expect(verifiedRes.html).toMatch(/href="https:\/\/slop-detect\.com\/r\/sc0re001"/);
 });
 
-test('the densest sections render: 120px numeral, category bars, breakdown, axes', async () => {
+test('the page reads in order: score, findings, fix prompt, comparison, other checks', async () => {
   const kv = makeKv();
   const s = slim();
   await saveResult(kv, s);
   await recordScan(kv, s);
   const { html } = await render(kv, 'ex.com');
-  // the big serif numeral (120px token) and the score/100 readout
+  // the big numeral (120px token)
   expect(styleOf(html)).toMatch(/--fs-score:\s*120px/);
   expect(html).toMatch(/class="bs-num"/);
-  // five-up category bars, the expandable breakdown (keyboard-operable), the strip
   expect(html).toMatch(/class="cbar-fill"/);
-  expect(html).toMatch(/data-toggle/);
-  expect(html).toMatch(/aria-expanded/);
-  expect(html).toMatch(/lower is better/); // four-axis polarity note
-  expect(html).toMatch(/competitive analytics/);
-  expect(html).toMatch(/Copy the full fix prompt/);
+  expect(html).toMatch(/lower is better/i);
+  const order = [
+    'class="bs-num"',
+    'What the scan found',
+    'id="f-slop_fonts"',
+    'id="fixes"',
+    'Other checks on this page',
+    'id="claimForm"',
+    'id="monitor"',
+  ].map((mark) => [mark, html.indexOf(mark)]);
+  for (const [mark, at] of order) expect(at, mark).toBeGreaterThan(-1);
+  expect(order.map(([, at]) => at)).toEqual([...order.map(([, at]) => at)].sort((x, y) => x - y));
 });
 
-test('the first dirty breakdown category is open by default', async () => {
+test('every finding shows its reason and its fix without a click', async () => {
   const kv = makeKv();
-  const s = slim(); // slop_fonts triggered → the Type category is dirty
+  const s = slim(); // slop_fonts triggered
   await saveResult(kv, s);
   await recordScan(kv, s);
   const { html } = await render(kv, 'ex.com');
-  expect(html).toMatch(/data-open="1"/); // at least one category opens
-  expect(html).toMatch(/aria-expanded="true"/);
+  const item = html.match(/<li class="f" id="f-slop_fonts"[^>]*>[\s\S]*?<\/li>/);
+  expect(item, 'the finding is in the list').toBeTruthy();
+  expect(item[0]).toMatch(/Fix:/);
+  expect(item[0]).toContain('slop_fonts'); // the rule id is there for people who look it up
+  expect(item[0]).not.toMatch(/<li[^>]*\shidden/);
+  expect(item[0]).not.toMatch(/aria-expanded/);
 });
 
 test('loading placeholder renders a scanning skeleton (?preview=loading)', async () => {
@@ -257,7 +267,7 @@ function withFetch(impl, fn) {
   });
 }
 
-test('peer analytics omits radar when withheld and renders rank-average overlay + neighbors when verified (#384)', async () => {
+test('comparison keeps the numbers private when withheld and shows the average + neighbors when verified (#384)', async () => {
   const kv = makeKv();
   const s = slim({ domain: 'ex.com' });
   await saveResult(kv, s);
@@ -274,14 +284,15 @@ test('peer analytics omits radar when withheld and renders rank-average overlay 
     },
     async () => {
       const withheld = await render(kv, 'ex.com');
-      expect(withheld.html).not.toMatch(/--- rank avg/);
-      expect(withheld.html).not.toMatch(/cleanliness radar/);
+      expect(withheld.html).not.toMatch(/class="cv-avg"/);
+      expect(withheld.html).not.toMatch(/class="cv-fill"/);
+      expect(withheld.html).not.toMatch(/class="hist-bars"/);
       expect(withheld.html).toMatch(/SaaS &amp; dev tools neighbors/);
 
       await putWatch(kv, { domain: 'ex.com', listed: true, verified: true, email: 'owner@ex.com' });
       const { html } = await render(kv, 'ex.com');
-      expect(html).toMatch(/--- rank avg/);
-      expect(html).toMatch(/stroke-dasharray="3 3"/);
+      expect(html).toMatch(/class="cv-avg"/);
+      expect(html).toMatch(/average of 6 sites/);
       expect(html).toMatch(/SaaS &amp; dev tools neighbors/);
       expect(html).toMatch(/href="https:\/\/slop-detect\.com\/score\/stripe\.com"/);
       expect(html).toMatch(/nb-you/);
@@ -351,7 +362,7 @@ test('neighbors tile always includes the you row at true rank when domain ranks 
   );
 });
 
-test('peer analytics omits overlay and neighbors when data is insufficient', async () => {
+test('comparison omits the average and the neighbors when data is insufficient', async () => {
   const kv = makeKv();
   const s = slim({ domain: 'orphan.com' });
   await saveResult(kv, s);
@@ -365,7 +376,7 @@ test('peer analytics omits overlay and neighbors when data is insufficient', asy
     },
     async () => {
       const { html } = await render(kv, 'orphan.com');
-      expect(html).not.toMatch(/--- rank avg/);
+      expect(html).not.toMatch(/class="cv-avg"/);
       expect(html).not.toMatch(/class="nb-row/);
     }
   );
@@ -443,7 +454,7 @@ test('copy-axis triggered tells appear in FixesPanel and assembleFixPrompt', asy
   expect(html).toContain('AI buzzword density');
 });
 
-test('/r/:id renders SystemAeoCards so Live AEO check and DESIGN.md drift work on shared permalinks', async () => {
+test('/r/:id has the live AI-readability check and the DESIGN.md comparison on shared permalinks', async () => {
   const { onRequestGet: rGet } = await import('../functions/r/[id].tsx');
   const kv = makeKv();
   const s = slim({ id: 'perm0001' });
@@ -456,7 +467,8 @@ test('/r/:id renders SystemAeoCards so Live AEO check and DESIGN.md drift work o
   const html = await res.text();
   expect(html).toMatch(/id="runAeoBtn"/);
   expect(html).toMatch(/data-aeo-id="html\.reachable"/);
-  expect(html).toMatch(/system · DESIGN\.md drift/);
+  expect(html).toMatch(/Your own design rules/);
+  expect(html).toMatch(/data-scan-with="refresh system"/); // compares with the site's DESIGN.md
 });
 
 test('GET /api/patterns exposes design, copy, aeo, system, craft, and presets', async () => {
