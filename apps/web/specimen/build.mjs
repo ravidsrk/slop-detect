@@ -13,6 +13,7 @@
 //   apps/web/public/specimen/{before,after}-{desktop,phone}.webp
 //   apps/web/specimen/specimen.json   (read by specimen/example.tsx)
 //   apps/web/public/og.png and brand/og-card.png   (drawn by specimen/card.tsx)
+//   apps/web/public/media/*.png   (for the READMEs, drawn by specimen/pictures.tsx)
 //
 // It stops if the "after" page is not a clean zero, or if a scored habit on the
 // "before" page has no mark, so the example can't quietly drift from the engine.
@@ -210,15 +211,34 @@ const spec = {
 };
 writeFileSync(resolve(HERE, 'specimen.json'), JSON.stringify(spec, null, 2) + '\n');
 
-// The link preview shows the same example, so it is drawn last, from the new files. The
-// card is a component, which bun can run and node can't.
-const card = execFileSync('bun', [resolve(HERE, 'card.tsx')], { encoding: 'utf8' });
-const tab = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-await tab.setContent(card);
-await tab.evaluate(() => document.fonts.ready.then(() => undefined));
-const preview = await tab.screenshot({ clip: { x: 0, y: 0, width: 1200, height: 630 } });
+// The link preview and the README pictures show the same example, so they are drawn last,
+// from the new files. They are components, which bun can run and node can't.
+const drawn = (script) =>
+  execFileSync('bun', [resolve(HERE, script)], { encoding: 'utf8', maxBuffer: 1 << 28 });
+async function photograph(html, options, target) {
+  const tab = await browser.newPage(options);
+  await tab.setContent(html);
+  await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+  const png = await target(tab);
+  await tab.close();
+  return png;
+}
+
+const preview = await photograph(
+  drawn('card.tsx'),
+  { viewport: { width: 1200, height: 630 } },
+  (tab) => tab.screenshot({ clip: { x: 0, y: 0, width: 1200, height: 630 } })
+);
 for (const name of ['og.png', 'brand/og-card.png']) {
   writeFileSync(resolve(OUT, '..', name), preview);
+}
+for (const { file, html } of JSON.parse(drawn('pictures.tsx'))) {
+  const png = await photograph(
+    html,
+    { viewport: { width: 1000, height: 600 }, deviceScaleFactor: 2 },
+    (tab) => tab.locator('body').screenshot()
+  );
+  writeFileSync(resolve(OUT, '../media', file), png);
 }
 await browser.close();
 

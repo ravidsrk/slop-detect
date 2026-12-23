@@ -5,7 +5,7 @@ A page can look visually clean to a human and still be **completely invisible** 
 The **AEO Axis** runs **16 deterministic HTTP, HTML, and protocol checks** ([`spec/aeo.md`](../spec/aeo.md)) to verify whether AI answer engines can fetch, read, and cite your page.
 
 <p align="center">
-  <img src="../apps/web/public/media/docs-aeo-crawler-pipeline.png" alt="AEO (Answer Engine Optimization) — agent-readable verification pipeline" width="100%" />
+  <img src="../apps/web/public/media/docs-aeo-crawler-pipeline.png" alt="One address, three answers: the page a visitor sees, a 403 from the firewall, and a blank page when scripts don&#39;t run" width="100%" />
 </p>
 
 ---

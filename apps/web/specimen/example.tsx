@@ -42,7 +42,7 @@ function tagAt(m: any): string {
 }
 
 // The frames and labels for one width of the picture.
-function Marked({ view, cls, arm }: { view: View; cls: string; arm: number }) {
+export function Marked({ view, cls, arm }: { view: View; cls: string; arm: number }) {
   // Frames sit just outside what they mark, but never leave the picture.
   const pad = arm * 0.22;
   const d = view.marks

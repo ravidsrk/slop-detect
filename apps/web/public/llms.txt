@@ -15,22 +15,25 @@ page matches many default-template patterns, not that it is bad.
 
 - [Homepage (markdown twin)](https://slop-detect.com/index.md): What Slop
   Detector measures and how the scan works.
-- [Methodology](https://slop-detect.com/docs): How each axis is scored, the
-  DESIGN.md system axis, and the REST/CLI/MCP surface in one reference. Markdown
-  twin: https://slop-detect.com/docs.md.
-- [Brand & identity](https://slop-detect.com/brand): The design system, and the
-  dogfood proof that this site passes its own detector.
+- [How the scan works](https://slop-detect.com/docs): Every rule with its points and
+  its fix, how each axis is scored, and how to run it from the terminal, CI, an AI
+  assistant or the API. Markdown twin: https://slop-detect.com/docs.md.
+- [Compare two pages](https://slop-detect.com/compare): Scans two addresses and shows
+  them side by side. Markdown twin: https://slop-detect.com/compare/index.md.
+- [Brand](https://slop-detect.com/brand): Logo files, colors, type and voice, and how
+  this site scores on its own scan. The design rules: https://slop-detect.com/DESIGN.md.
 - [Pattern catalogue (JSON)](https://slop-detect.com/api/patterns): Every design
   and copy pattern, with weights and the current definitions version (`2026.11`). Leaderboard rows stay on the measured 2026.10 corpus.
   Markdown twin: https://slop-detect.com/api/patterns.md.
-- [Blog](https://slop-detect.com/blog): research essays on how the score works,
-  why fixed detectors decay, 2026.09 four-axis calibration, and AEO for
-  engineering teams. Each post has a markdown twin at `/blog/<slug>.md`.
+- [Blog](https://slop-detect.com/blog): How the score works, how it was tested, why
+  fixed detectors go stale, and what AI crawlers can read. Each post has a markdown
+  twin at `/blog/<slug>.md`.
 
 ## How it works
 
-- [Web app](https://slop-detect.com): Paste a URL, get a 0–100 score in ~5s via
-  Cloudflare Browser Rendering (real headless Chromium).
+- [Web app](https://slop-detect.com): Paste a URL, and in about 10 seconds see the
+  page with every finding marked on it, a 0–100 score and a fix prompt. Runs real
+  headless Chromium (Cloudflare Browser Rendering).
 - [Source on GitHub](https://github.com/ravidsrk/slop-detect): Monorepo with the
   core engine, CLI, web app, and MCP server.
 - [AGENTS.md](https://github.com/ravidsrk/slop-detect/blob/main/AGENTS.md):
@@ -70,8 +73,9 @@ page matches many default-template patterns, not that it is bad.
   (print-friendly).
 - [Directory](https://slop-detect.com/directory): opt-in catalogue of scored
   sites (`GET /api/sites` for JSON).
-- [Leaderboard](https://slop-detect.com/leaderboard): "The State of AI Design
-  Slop", a reproducible scan of well-known landing pages.
+- [Leaderboard](https://slop-detect.com/leaderboard): How well-known landing pages
+  score as a group, and which rules they trip. A site's own score shows only when its
+  owner has opted in.
 
 ## Use cases
 

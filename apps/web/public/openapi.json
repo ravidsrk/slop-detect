@@ -115,11 +115,17 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "422": {
+            "$ref": "#/components/responses/Unscorable"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
           "502": {
             "$ref": "#/components/responses/UpstreamError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       }
@@ -269,7 +275,7 @@
           "monitor"
         ],
         "summary": "Start (or stop) monitoring a domain.",
-        "description": "Subscribe a domain to daily re-scans with regression alerts (double opt-in: no email is sent until the address confirms). `system: true` also checks the domain against its <origin>/DESIGN.md and alerts on design drift. `list: true` opts into the public directory (dofollow backlink). Flags are omit-preserves: only send a flag to change it. `unsubscribe: true` (with the matching email) stops monitoring and delists. Once claimed, only the same email may modify a domain (403 otherwise).",
+        "description": "Subscribe a domain to daily re-scans with regression alerts (double opt-in: no email is sent until the address confirms). `system: true` also checks the domain against its <origin>/DESIGN.md and alerts on design drift. `list: true` adds the domain to the public directory once the address is confirmed, with a link to the site (`rel=\"ugc nofollow\"`). Flags are omit-preserves: only send a flag to change it. `unsubscribe: true` (with the matching email) stops monitoring and delists. Once claimed, only the same email may modify a domain (403 otherwise).",
         "security": [
           {},
           {
@@ -305,6 +311,14 @@
                   },
                   "unsubscribe": {
                     "type": "boolean"
+                  },
+                  "webhookUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri",
+                    "description": "Also send alerts to this https:// address. `null` removes it."
                   }
                 }
               }
@@ -319,7 +333,7 @@
             "description": "Monitoring registered."
           },
           "400": {
-            "description": "Error.",
+            "description": "A field is missing or wrong. `message` says it in a sentence you can show to a person.",
             "content": {
               "application/json": {
                 "schema": {
@@ -337,10 +351,27 @@
             }
           },
           "403": {
-            "description": "Domain claimed by a different email."
+            "description": "The domain is already watched by another address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "description": "Storage is down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -387,11 +418,37 @@
     },
     "/api/watch/confirm": {
       "get": {
+        "operationId": "viewWatchConfirmation",
+        "tags": [
+          "monitor"
+        ],
+        "summary": "The page behind the link in the confirmation email.",
+        "description": "Names the site and has a button that confirms. Opening it changes nothing, so a mail scanner can't confirm for you.",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page (HTML)."
+          },
+          "410": {
+            "description": "The link has expired, was already used or was replaced by a newer one (HTML)."
+          }
+        }
+      },
+      "post": {
         "operationId": "confirmWatch",
         "tags": [
           "monitor"
         ],
-        "summary": "Double-opt-in confirmation (link from the verification email).",
+        "summary": "Confirm the address and switch on alerts.",
         "parameters": [
           {
             "name": "token",
@@ -407,7 +464,7 @@
             "description": "Confirmed (HTML)."
           },
           "410": {
-            "description": "Link expired or already used (HTML)."
+            "description": "The link has expired, was already used or was replaced by a newer one (HTML)."
           }
         }
       }
@@ -594,8 +651,28 @@
           }
         }
       },
+      "Unscorable": {
+        "description": "The page opened but can't be judged: a bot wall, a refusal, or almost nothing on it. We return no score instead of a wrong one.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "All browsers are in use, or the day's browser time is used up. See `retryAfter`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "UpstreamError": {
-        "description": "The target page could not be loaded/scored (timeout, anti-bot wall, dead page).",
+        "description": "The page could not be opened: no such address, a bad certificate, no answer or a timeout. `code`, `message` and `hint` say which and what to try.",
         "content": {
           "application/json": {
             "schema": {
@@ -632,21 +709,36 @@
             "description": "Scoring preset. `full` scores everything; `strict` only weight>=5 smoking guns; `marketing` brand-surface tells; `minimal` the three signature tells; `editorial` and `devtool` tune for publication and developer pages."
           },
           "axes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "design",
-                "copy",
-                "craft"
-              ]
-            },
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "design",
+                    "copy",
+                    "craft"
+                  ]
+                }
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            ],
             "description": "Axes to score. Omit for design only; pass ['design','copy','craft'] or 'all' for multi-axis."
           },
           "screenshot": {
             "type": "boolean",
             "default": false,
-            "description": "Include a base64 screenshot in the response."
+            "description": "Include a base64 JPEG of the first screen in the response."
+          },
+          "picture": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also return `outline` and `picture`: grey boxes for the blocks of the page, and JPEG pieces of the page to lay over them. The site uses both to mark where a finding is. The picture is only returned, never stored."
           },
           "share": {
             "type": "boolean",
@@ -762,6 +854,62 @@
             "type": "object",
             "description": "Present when designMd was set: the colours, typography, radii and spacing the page rendered (observed tokens). Used to generate a starter DESIGN.md or tokens.json; never stored with the shareable result.",
             "additionalProperties": true
+          },
+          "craft": {
+            "type": "object",
+            "description": "Present when `axes` includes craft: the usability basics. Higher is better, and it never changes the design score.",
+            "additionalProperties": true
+          },
+          "outline": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Present when `picture` was requested. The blocks of the page as grey boxes, with no text in them. The same outline is stored with a shared result.",
+            "additionalProperties": true
+          },
+          "picture": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Present when `picture` was requested. JPEG pieces of the page, each with the place it belongs. Never stored.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "src": {
+                  "type": "string",
+                  "description": "A data: URI."
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "unsaved": {
+            "type": "object",
+            "description": "Present when `picture` was requested and nothing was stored (`share: false`, or storage is down): the result page as HTML, so it can be shown without an address of its own.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "html": {
+                "type": "string"
+              },
+              "script": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -853,6 +1001,24 @@
               "properties": {
                 "selector": {
                   "type": "string"
+                },
+                "rect": {
+                  "type": "object",
+                  "description": "Position in page pixels at 1280 wide.",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    }
+                  }
                 }
               }
             }
@@ -1054,7 +1220,27 @@
         "properties": {
           "error": {
             "type": "string",
-            "description": "Human-readable error message."
+            "description": "What went wrong, for a log. A short code or the raw message."
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable name for the problem, where there is one. `/api/scan`: cloudflare_challenge, access_blocked, empty_page (422); address_not_found, bad_certificate, site_unreachable, page_timeout, browser_session_error, scan_failed (502); scanner_busy, browser_quota_exhausted (503)."
+          },
+          "message": {
+            "type": "string",
+            "description": "The same in a sentence you can show to a person."
+          },
+          "hint": {
+            "type": "string",
+            "description": "What to try next."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "description": "Seconds to wait, on 429 and 503."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Quote it when you report a problem."
           }
         }
       }

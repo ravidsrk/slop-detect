@@ -3,11 +3,11 @@
 This document explains how Slop Detector is architected across the monorepo, how in-browser DOM evaluation works, how the five orthogonal axes are scored, and how rules are empirically calibrated.
 
 <p align="center">
-  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="Figure 01 · Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 <p align="center">
-  <img src="../apps/web/public/media/five-axis-model.svg" alt="Figure 02 · Five-Axis Orthogonal Telemetry Model" width="100%" />
+  <img src="../apps/web/public/media/five-axis-model.svg" alt="The five checks and the end of the scale each one aims for: low for design and writing, high for usability, your own design rules and AI readability" width="100%" />
 </p>
 
 ---
@@ -63,7 +63,7 @@ Static HTML/CSS linters miss what the user actually sees: Tailwind utility class
   - Tiers: `Clean` ($0\text{–}9$), `Mild` ($10\text{–}27$), `Heavy` ($\ge 28$).
 - **Copy Score**: $\text{score}_{\text{copy}} = \min\left(100, \sum_{c \in \text{triggered}} w_c\right)$
   - Tiers: `Clean` ($0\text{–}7$), `Mild` ($8\text{–}19$), `Heavy` ($\ge 20$).
-  - Prose gates: Statistical copy rules require $\ge 150$ extracted prose words and English language detection (`thin: true` pages below 40 words never fire statistical prose rules).
+  - Prose gates: Statistical copy rules require $\ge 150$ extracted prose words and English language detection (a page under that is marked `thin: true` and stays Clean).
 - **Unified Multi-Axis Score**:
   $$\text{unifiedScore} = \min\left(100, \max(\text{score}_{\text{design}}, \text{score}_{\text{copy}}) + 6 \times \max(0, N_{\text{dirty}} - 1)\right)$$
   where $N_{\text{dirty}}$ is the count of axes scoring outside `Clean`.
@@ -77,7 +77,7 @@ A bespoke human-made site can have a broken image or a missing focus indicator, 
 ## 4. Calibration Protocol v2 & Rule Promotion Gate
 
 <p align="center">
-  <img src="../apps/web/public/media/calibration-funnel.svg" alt="Figure 03 · Held-Out Calibration & Promotion Gate" width="100%" />
+  <img src="../apps/web/public/media/calibration-funnel.svg" alt="How a rule earns points: it starts at 0, is measured on sites that were kept apart, and has to be 3 times as common on template pages without more false alarms" width="100%" />
 </p>
 
 All new rules (and changes that broaden an existing rule) ship at **weight `0` (`status: 'review'`)** so they surface evidence without changing any site's score or tier. To graduate to a positive weight (`status: 'active'`), a rule must clear the **K-04 Promotion Gate** documented in [**`CALIBRATION.md`**](../CALIBRATION.md):

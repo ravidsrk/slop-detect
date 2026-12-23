@@ -3,7 +3,7 @@
 `slop-detect` is the Playwright-powered command-line runner for local development, static build verification, `DESIGN.md` token workflows, and CI/CD pipelines.
 
 <p align="center">
-  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 ---

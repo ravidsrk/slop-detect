@@ -7,7 +7,7 @@ This is the heart of [`slop-detect`](https://github.com/ravidsrk/slop-detect). I
 > **Package name:** published to npm as **`slop-detect-core`**. Inside this monorepo the workspace is named `@slop-detect/core`; that scoped name is not published to npm.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/five-axis-model.svg" alt="Five-Axis Orthogonal Telemetry Model" width="100%" />
+  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/five-axis-model.svg" alt="The five checks and the end of the scale each one aims for: low for design and writing, high for usability, your own design rules and AI readability" width="100%" />
 </p>
 
 ## Install
@@ -58,7 +58,7 @@ else console.log(`${result.score}/100 — ${result.tier} (${result.grade})`);
 | `extractDtcgTokens(observed, opts?)` | DTCG 2025.10 `tokens.json` object from the same observed context |
 | `lintDesignMd(text)` / `diffDesignMd(base, head)` | Static DESIGN.md lint and token diff. Lint errors do not score a page |
 | `applyDeclaredDesignWaivers(result, parsed)` | When a parsed DESIGN.md is supplied, drops points for patterns that match declared tokens and keeps `rawScore`. Craft is unchanged |
-| `PRESETS` / `getPatterns(preset)` / `applyPreset(patterns, preset)` | Named pattern subsets (`full`, `strict`, `marketing`, `minimal`); `getPatterns('strict')` filters the built-in `PATTERNS` |
+| `PRESETS` / `getPatterns(preset)` / `applyPreset(patterns, preset)` | Named pattern subsets (`full`, `strict`, `marketing`, `minimal`, `editorial`, `devtool`); `getPatterns('strict')` filters the built-in `PATTERNS` |
 | `compileRule(rule)` / `validateRule(rule)` | Declarative JSON/object rule compiler and validator |
 | `FIXES` / `buildFixPrompt(scanResult)` | Per-pattern remediation recipes and markdown fix-prompt generator |
 | `scoreToGrade(score)` / `buildVerdict(score, tier, triggered?)` | Letter grade (`A+` to `F`) and human-readable one-line verdict |

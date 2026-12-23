@@ -151,8 +151,9 @@ also checks each scan against the site's own DESIGN.md (Google Labs spec) and
 alerts on design drift: undeclared fonts, off-palette CTA/surface colors,
 off-scale radii. The system axis is relative and higher-is-better (Aligned >=80,
 Drifting >=50, Off-system <50) and is never folded into the slop score.
-`list: true` opts the domain into the public directory (dofollow backlink).
-Each monitored domain gets a print-friendly client report at /report/<domain>;
+`list: true` adds the domain to the public directory once the address is confirmed,
+with a link to the site. Each monitored domain gets a print-friendly client report at
+/report/<domain>;
 the dashboard at /dashboard (magic-link sign-in via POST /api/dashboard/link)
 shows every domain on one email. Privacy: /privacy.md.
 

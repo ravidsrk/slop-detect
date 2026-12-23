@@ -1,7 +1,8 @@
 # slop-detect
 
-> **Score any landing page against the versioned design-slop fingerprint, copy axis, `DESIGN.md` system compliance, craft floor, and AEO crawler eligibility — then keep it clean.**
-> Audit live pages in real headless Chromium, verify rendered tokens against your own `DESIGN.md`, check technical eligibility for AI search crawlers (`robots.txt`, indexability, server HTML text, Markdown twins), and generate a copy-paste remediation prompt for your coding agent. Monitor a domain and get alerted when it drifts.
+**Does your landing page look like everyone else's?**
+
+slop-detect opens a page in a real browser, marks the design habits that page builders repeat, and adds up their points on a scale from 0 to 100. Then it writes a prompt your coding agent can use to fix them. It also checks the writing, the page against your own `DESIGN.md`, usability basics, and whether AI crawlers can read it. Paste a URL on [slop-detect.com](https://slop-detect.com), or run one command.
 
 <p>
   <a href="https://github.com/ravidsrk/slop-detect/actions"><img alt="CI" src="https://github.com/ravidsrk/slop-detect/workflows/ci/badge.svg" /></a>
@@ -27,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="apps/web/public/media/hero-optical-instrument.png" alt="Optical DOM Spectrometer — 5-Layer Inspection Plane Architecture" width="100%" />
+  <img src="apps/web/public/media/hero-optical-instrument.png" alt="An example landing page with each design habit marked in red, the points for each one, and where the total lands between Clean and Heavy" width="100%" />
 </p>
 
 ```text
@@ -58,14 +59,14 @@ https://news.ycombinator.com
 
 ## 1. Why this exists
 
-By April 2026, default-template landing pages had collapsed onto a measurable visual and prose fingerprint: Inter/Geist font stacks, purple-to-blue gradient heroes, "Now in Beta" pill badges, gradient-letter testimonial avatars, identical icon-topped feature cards, and formulaic antithesis copy. [Adrian Krebs's study](https://www.adriankrebs.ch/blog/design-slop/) scored ~1,400 Show HN submissions with Playwright and found **67% carried detectable default-template fingerprints**.
+By April 2026, default-template landing pages had collapsed onto a measurable visual and prose fingerprint: Inter/Geist font stacks, purple-to-blue gradient heroes, "Now in Beta" pill badges, gradient-letter testimonial avatars, identical icon-topped feature cards, and formulaic antithesis copy. [Adrian Krebs](https://www.adriankrebs.ch/blog/design-slop/) checked 1,590 Show HN pages for 16 such patterns: **22% showed four or more, 32% two or three, and 46% one or none**.
 
-`slop-detect` reproduces Krebs's methodology, adds the signals from [Meng To's May 2026 Aura study](https://x.com/MengTo/status/2058893181740359863), integrates typography and contrast checks from [Impeccable](https://github.com/pbakaus/impeccable), and packages the deterministic engine (`definitions@2026.11`) across six developer surfaces:
+`slop-detect` starts from Krebs's method, adds the signals from [Meng To's May 2026 Aura study](https://x.com/MengTo/status/2058893181740359863), integrates typography and contrast checks from [Impeccable](https://github.com/pbakaus/impeccable), and packages the deterministic engine (`definitions@2026.11`) across six developer surfaces:
 
 | Surface | Package / Endpoint | What It Does |
 | --- | --- | --- |
 | **CLI** | [`slop-detect`](packages/cli) | Local Playwright runner, static HTML directory auditor (`--copy-dir`), `DESIGN.md` linter, and SARIF/JUnit/agent reporters |
-| **Web & REST API** | [`slop-detect.com`](https://slop-detect.com) | Interactive DOM X-Ray spectrometer, zero-auth REST API, shareable permalinks, domain hubs, and public leaderboard |
+| **Web & REST API** | [`slop-detect.com`](https://slop-detect.com) | Your page with every finding marked on it, side-by-side comparison, links to share, a dashboard, and a REST API without sign-up |
 | **MCP Server** | [`slop-detect-mcp`](packages/mcp) | Local stdio (`--local`) and stateless Streamable HTTP (`https://slop-detect.com/mcp`) server with 7 tools + a score card in the chat (MCP App) |
 | **GitHub Action** | [`ravidsrk/slop-detect`](packages/action) | PR gate with sticky scorecard comments, SARIF 2.1.0 Code Scanning upload, and baseline regression ratcheting |
 | **Core SDK** | [`slop-detect-core`](packages/core) | Pure, runtime-agnostic TypeScript engine for Playwright, Puppeteer, or Cloudflare Browser Rendering |
@@ -78,7 +79,7 @@ All surfaces run the **exact same engine** (45 design patterns, 26 copy patterns
 ## 2. Quickstart (Try it now)
 
 ```bash
-# 1. Web UI (fastest interactive X-Ray workbench)
+# 1. In the browser: your page, with every finding marked on it
 open https://slop-detect.com
 
 # 2. One-command 5-axis verification gate (design + copy + craft + auto DESIGN.md + baseline)
@@ -95,10 +96,7 @@ npx slop-detect https://your-site.com --copy --craft --aeo --design-md auto
 # 5. Terminal CLI without a local browser (delegates to the hosted API — zero Playwright install)
 npx slop-detect https://your-site.com --copy --remote
 
-# 4. One-command project bootstrap (writes MCP config + Agent Skill + optional PostToolUse hooks)
-npx slop-detect init
-
-# 5. Public HTTP REST API (zero auth required)
+# 6. Public HTTP REST API (no auth required)
 curl -s -X POST https://slop-detect.com/api/scan \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://your-site.com","axes":["design","copy"],"designMd":true}' | jq
@@ -109,7 +107,7 @@ curl -s -X POST https://slop-detect.com/api/scan \
 ## 3. The five-axis scoring model
 
 <p align="center">
-  <img src="apps/web/public/media/five-axis-model.svg" alt="Figure 01 · Five-Axis Orthogonal Telemetry Model" width="100%" />
+  <img src="apps/web/public/media/five-axis-model.svg" alt="The five checks and the end of the scale each one aims for: low for design and writing, high for usability, your own design rules and AI readability" width="100%" />
 </p>
 
 Notice the **score polarity**: for **Design** and **Copy** slop, **lower is better (`0` = cleanest)**; for **System**, **Craft**, and **AEO**, **higher is better (`100` = best)**.
@@ -184,12 +182,12 @@ Copy slop:
 ### Axis 3: The system axis (`DESIGN.md` & W3C DTCG `2025.10` compliance)
 
 <p align="center">
-  <img src="apps/web/public/media/docs-design-md-drift.png" alt="DESIGN.md System Compliance vs. Live DOM Drift" width="100%" />
+  <img src="apps/web/public/media/docs-design-md-drift.png" alt="What a DESIGN.md declares next to what the page shows: another typeface, and a purple button with rounder corners" width="100%" />
 </p>
 
 The absolute slop score measures how many default-template patterns a page matches. The **system axis** asks the durable question: **"Does this page honor its own declared design system?"**
 
-Declare your tokens in a [Google Labs `DESIGN.md`](https://github.com/google-labs-code/design.md) or W3C DTCG `2025.10` `tokens.json`, and `slop-detect` reports **named token drift**: undeclared fonts in use, CTA/surface colors outside perceptual OKLab $\Delta E_{\text{OK}} \le 0.03$, and corner radii or spacing off your scale. When your `DESIGN.md` intentionally declares a token (such as `Space Grotesk` or a violet brand primary), `slop-detect` automatically records a `waivedByDesignMd` waiver so intentional brand choices are never penalized as slop.
+Declare your tokens in a [Google Labs `DESIGN.md`](https://github.com/google-labs-code/design.md) or W3C DTCG `2025.10` `tokens.json`, and `slop-detect` reports **named token drift**: undeclared fonts in use, button, surface and heading colors outside your palette (perceptual OKLab, $\Delta E_{\text{OK}} \le 0.02$), and corner radii or spacing off your scale. When your `DESIGN.md` intentionally declares a token (such as `Space Grotesk` or a violet brand primary), `slop-detect` automatically records a `waivedByDesignMd` waiver so intentional brand choices are never penalized as slop.
 
 ```bash
 # Check live DOM compliance against <origin>/DESIGN.md or a local file
@@ -230,7 +228,7 @@ The craft floor checks **gray text on colored fills** (`gray_on_color`), **over-
 ### Axis 5: The AEO axis — Answer Engine Optimization (16 checks)
 
 <p align="center">
-  <img src="apps/web/public/media/docs-aeo-crawler-pipeline.png" alt="AEO (Answer Engine Optimization) — agent-readable verification pipeline" width="100%" />
+  <img src="apps/web/public/media/docs-aeo-crawler-pipeline.png" alt="One address, three answers: the page a visitor sees, a 403 from the firewall, and a blank page when scripts don&#39;t run" width="100%" />
 </p>
 
 Can AI search and user-action crawlers (`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`, `Applebot`) fetch, index, and extract readable server HTML from your page without running a headless browser?
@@ -284,7 +282,7 @@ Plus cross-cutting guidance (*"don't replace one slop pattern with another"*, *"
 ## 5. AI coding agents (MCP, Skills & IDE Plugins)
 
 <p align="center">
-  <img src="apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate + Continuity Sweep)" width="100%" />
+  <img src="apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
 
 [`slop-detect-mcp`](packages/mcp) is a Model Context Protocol server that lets coding agents scan a page **before** shipping and pull the fix prompt back into the editing loop.
@@ -378,7 +376,7 @@ Every scan gets a **shareable permalink** with an auto-generated social card, a 
 | Endpoint | What It Returns |
 | --- | --- |
 | `GET /r/<id>` | Server-rendered result permalink (OG card unfurls on X, LinkedIn, Slack) |
-| `GET /score/<domain>` | Canonical per-domain telemetry hub with 5-axis breakdown, history & fix prompt |
+| `GET /score/<domain>` | The score page of a domain: history, usual findings and, once its owner opts in, the score |
 | `GET /report/<domain>` | Print-friendly agency audit report (`@media print` ready) |
 | `GET /og/<id>.png` | `1200×630` PNG share card (`grade · score · tier · verdict`) |
 | `GET /badge/<domain>.svg` | Live tier-colored badge (`slop · A · 6`) for the latest scan of that domain |
@@ -395,7 +393,7 @@ curl -s -X POST https://slop-detect.com/api/watch \
 ```
 
 - **Honest rollout status:** Sign-ups are open and every baseline is recorded, while regression alert emails and the daily sweep are in waitlist mode (`alertsActive: false`). Nothing is emailed before you confirm.
-- **Agency Dashboard & Directory:** View all monitored domains at [`slop-detect.com/dashboard`](https://slop-detect.com/dashboard) (magic-link sign-in with self-serve JSON export and erasure), browse verified sites in the public [**Directory**](https://slop-detect.com/directory), or inspect [**The State of AI Design Slop Leaderboard**](https://slop-detect.com/leaderboard). See the [privacy policy](https://slop-detect.com/privacy.md) and [pricing details](apps/web/public/pricing.md).
+- **Agency Dashboard & Directory:** View all monitored domains at [`slop-detect.com/dashboard`](https://slop-detect.com/dashboard) (magic-link sign-in with self-serve JSON export and erasure), browse verified sites in the public [**Directory**](https://slop-detect.com/directory), or see [**how well-known sites score**](https://slop-detect.com/leaderboard). See the [privacy policy](https://slop-detect.com/privacy.md) and [pricing details](apps/web/public/pricing.md).
 
 ---
 
@@ -421,7 +419,7 @@ All developer guides live in [**`docs/`**](docs/README.md):
 ## 10. Architecture, repository layout, roadmap & contributing
 
 <p align="center">
-  <img src="apps/web/public/media/architecture-pipeline.svg" alt="Figure 02 · Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 ```text
@@ -455,7 +453,7 @@ bun install                              # Installs all workspaces
 bun run build                            # Builds @slop-detect/core, cli, and mcp
 bun run test                             # Runs Vitest suite across all packages
 
-# Run the CLI or local Cloudflare Pages workbench
+# Run the CLI or the website
 bun run --filter slop-detect demo        # Scans 3 example sites
 bun run web:dev                          # Starts local web app + API at http://localhost:8788
 

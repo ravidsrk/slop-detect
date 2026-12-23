@@ -14,7 +14,7 @@
 - `GET /leaderboard` (`functions/leaderboard.tsx`): how well-known sites are spread over the scale, and the habits they share.
 - `GET /directory` (`functions/directory.tsx`) — Opt-in owner-verified directory of scored domains.
 - `GET /r/:id` (`functions/r/[id].tsx`): the result of one scan (marked-up page, findings, fix prompt) with a `GET /og/:id.png` social card. Kept for 90 days.
-- `GET /score/:domain` (`functions/score/[domain].tsx`) — Canonical per-domain telemetry hub and history.
+- `GET /score/:domain` (`functions/score/[domain].tsx`) — The score page of a domain. Shows the score only when its owner opted in.
 - `GET /report/:domain` (`functions/report/[domain].tsx`) — Print-friendly (`@media print`) agency audit report.
 - `GET /badge/:domain.svg` (`functions/badge/[domain].ts`) — Live tier-colored shields-style SVG badge.
 - `GET /dashboard` (`functions/dashboard.tsx`) — Passwordless magic-link dashboard for monitored domains, with GDPR/DPDP self-serve export (`/api/me/export`) and erasure (`/api/me/erase`).
