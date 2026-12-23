@@ -19,3 +19,6 @@ crates/*/pkg/
 # Hand-curated prose — Prettier mangles tables and intentional line wrapping.
 # These follow .editorconfig (no trailing-whitespace trimming) instead.
 **/*.md
+
+# Written by apps/web/specimen/build.mjs
+apps/web/specimen/specimen.json

@@ -257,12 +257,13 @@ test('MonitorCard is a dark card with a labelled form and honest fine print', ()
   for (const id of ['watchForm', 'watchDomain', 'watchEmail', 'watchSystem', 'watchList']) {
     expect(html, id).toContain(`id="${id}"`);
   }
-  expect(html).toContain('Keep bolt.new on-system'); // heading targets the domain
+  expect(html).toMatch(/<h2[^>]*>[^<]*bolt\.new/); // heading targets the domain
   expect(html).toMatch(/double opt-in/i);
   expect(html).toMatch(/MIT/);
   expect(html).toContain('href="/privacy.md"');
-  expect(html).toMatch(/<label class="sr-only" for="watchDomain"/);
-  expect(html).toMatch(/<label class="sr-only" for="watchEmail"/);
+  // labels people can see, so the field still says what it is once it is filled in
+  expect(html).toMatch(/<label for="watchDomain">Domain<\/label>/);
+  expect(html).toMatch(/<label for="watchEmail">Email<\/label>/);
   expect(UI_CSS).toMatch(/\.mon\{[^}]*background:var\(--ink-deep\)/);
 });
 

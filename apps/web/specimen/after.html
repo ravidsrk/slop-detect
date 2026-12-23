@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loafbook</title>
+    <!--
+      The "after" page in the home-page example: the same made-up product with the
+      template habits taken out and the page built around what it does. build.mjs scans
+      it with the real engine and refuses to publish the pair unless this one is Clean.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Barlow, sans-serif;
+        color: #14130e;
+        background: #ffc933;
+        -webkit-font-smoothing: antialiased;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 40px;
+        padding: 26px 56px 0;
+        font-size: 18px;
+        font-weight: 500;
+      }
+      .brand {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-weight: 700;
+        font-size: 30px;
+        margin-right: auto;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: 540px 1fr;
+        gap: 56px;
+        padding: 58px 0 0 56px;
+        align-items: start;
+      }
+      h1 {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-weight: 700;
+        font-size: 92px;
+        line-height: 0.96;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        margin-top: 26px;
+        max-width: 480px;
+        font-size: 22px;
+        line-height: 1.45;
+      }
+      .go {
+        display: inline-block;
+        margin-top: 32px;
+        padding: 18px 28px;
+        background: #14130e;
+        color: #ffc933;
+        font-size: 20px;
+        font-weight: 600;
+        text-decoration: none;
+        border-radius: 4px;
+      }
+      .sheet {
+        background: #fff;
+        border: 2px solid #14130e;
+        border-right: 0;
+        padding: 30px 0 0 34px;
+      }
+      .sheet h2 {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 38px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      .sheet p {
+        margin-top: 8px;
+        font-size: 18px;
+      }
+      table {
+        width: 100%;
+        margin-top: 24px;
+        border-collapse: collapse;
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 14px 40px 14px 0;
+        text-align: right;
+        border-top: 1px solid #14130e;
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        font-weight: 500;
+        font-size: 17px;
+      }
+      td strong {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 30px;
+        line-height: 0.8;
+      }
+      .total {
+        background: #14130e;
+        color: #fff;
+      }
+      .total td:first-child {
+        padding-left: 14px;
+      }
+      .note {
+        padding: 72px 56px 96px;
+        margin-top: 62px;
+        background: #14130e;
+        color: #fff;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-weight: 500;
+        font-size: 46px;
+        line-height: 1.12;
+      }
+      .note p {
+        max-width: 1000px;
+      }
+      @media (max-width: 700px) {
+        header {
+          padding: 18px 20px 0;
+        }
+        header span {
+          display: none;
+        }
+        .top {
+          grid-template-columns: 1fr;
+          gap: 32px;
+          padding: 32px 0 0 20px;
+        }
+        h1 {
+          font-size: 56px;
+          padding-right: 20px;
+        }
+        .sub {
+          font-size: 18px;
+          margin-top: 18px;
+          padding-right: 20px;
+        }
+        .go {
+          margin-top: 22px;
+          font-size: 18px;
+          padding: 16px 22px;
+        }
+        .sheet {
+          padding: 20px 0 0 18px;
+          min-height: 0;
+        }
+        .sheet h2 {
+          font-size: 28px;
+        }
+        table {
+          font-size: 17px;
+          margin-top: 16px;
+        }
+        th,
+        td {
+          padding: 11px 12px 11px 0;
+        }
+        th:nth-child(3),
+        td:nth-child(3) {
+          display: none;
+        }
+        td strong {
+          font-size: 24px;
+        }
+        .note {
+          margin-top: 36px;
+          padding: 32px 20px;
+          font-size: 28px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">Loafbook</div>
+      <span>How it works</span><span>Prices</span><span>Call us: 01632 960 114</span>
+    </header>
+    <main>
+      <div class="top">
+        <div>
+          <h1>All of tomorrow's bread, on one sheet.</h1>
+          <p class="sub">
+            Your cafés and grocers text or phone in. Loafbook adds it up and prints what to mix,
+            what to bake and which van it goes in.
+          </p>
+          <a class="go" href="#sheet">See tomorrow's sheet</a>
+        </div>
+        <div class="sheet" id="sheet">
+          <h2>Bake sheet, Thursday</h2>
+          <p>14 shops in. Harbour Café has not ordered yet.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Loaf</th>
+                <th>Shops</th>
+                <th>Dough</th>
+                <th>Bake</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Country sourdough</td>
+                <td>11</td>
+                <td>62 kg</td>
+                <td><strong>74</strong></td>
+              </tr>
+              <tr>
+                <td>Seeded rye</td>
+                <td>6</td>
+                <td>21 kg</td>
+                <td><strong>28</strong></td>
+              </tr>
+              <tr>
+                <td>Baguette</td>
+                <td>9</td>
+                <td>38 kg</td>
+                <td><strong>130</strong></td>
+              </tr>
+              <tr>
+                <td>Burger bun, sesame</td>
+                <td>3</td>
+                <td>16 kg</td>
+                <td><strong>180</strong></td>
+              </tr>
+              <tr>
+                <td>Focaccia tray</td>
+                <td>4</td>
+                <td>19 kg</td>
+                <td><strong>22</strong></td>
+              </tr>
+              <tr class="total">
+                <td>Everything</td>
+                <td>14</td>
+                <td>156 kg</td>
+                <td><strong>434</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="note" id="note">
+        <p>
+          Loafbook was built with four bakeries in Sunderland who were all adding up the same paper
+          slips at the end of a shift.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>
