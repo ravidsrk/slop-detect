@@ -66,7 +66,7 @@ By April 2026, default-template landing pages had collapsed onto a measurable vi
 | --- | --- | --- |
 | **CLI** | [`slop-detect`](packages/cli) | Local Playwright runner, static HTML directory auditor (`--copy-dir`), `DESIGN.md` linter, and SARIF/JUnit/agent reporters |
 | **Web & REST API** | [`slop-detect.com`](https://slop-detect.com) | Interactive DOM X-Ray spectrometer, zero-auth REST API, shareable permalinks, domain hubs, and public leaderboard |
-| **MCP Server** | [`slop-detect-mcp`](packages/mcp) | Local stdio (`--local`) and stateless Streamable HTTP (`https://slop-detect.com/mcp`) server with 7 tools + MCP App scorecards |
+| **MCP Server** | [`slop-detect-mcp`](packages/mcp) | Local stdio (`--local`) and stateless Streamable HTTP (`https://slop-detect.com/mcp`) server with 7 tools + a score card in the chat (MCP App) |
 | **GitHub Action** | [`ravidsrk/slop-detect`](packages/action) | PR gate with sticky scorecard comments, SARIF 2.1.0 Code Scanning upload, and baseline regression ratcheting |
 | **Core SDK** | [`slop-detect-core`](packages/core) | Pure, runtime-agnostic TypeScript engine for Playwright, Puppeteer, or Cloudflare Browser Rendering |
 | **Plugins & Linters** | [Monorepo Integrations](#6-cicd-gates-github-action--build-plugins) | Claude Code & Cursor plugins, portable [`agentskills.io` skill](skills/slop-detect/SKILL.md), Netlify plugin, Lighthouse plugin, and Vale prose rules |
@@ -301,7 +301,7 @@ Plus cross-cutting guidance (*"don't replace one slop pattern with another"*, *"
 | --- | --- | --- |
 | **Local `localhost` / `file://` dev** | `npx -y -p slop-detect -p slop-detect-mcp slop-detect-mcp --local` | Uses local Playwright via the `slop-detect` runner (named with `-p` because it's an optional peer); zero network egress |
 | **Public URLs from Desktop IDEs** | `npx -y slop-detect-mcp` | Zero browser install; delegates to `https://slop-detect.com/api/*` |
-| **Cloud & Web Builders (`v0`, `Lovable`, `claude.ai`, `ChatGPT`)** | `https://slop-detect.com/mcp` | Stateless Streamable HTTP MCP (`2025-11-25`) + inline `ui://slop-detect/scorecard.html` MCP App cards |
+| **Cloud & Web Builders (`v0`, `Lovable`, `claude.ai`, `ChatGPT`)** | `https://slop-detect.com/mcp` | Stateless Streamable HTTP MCP (`2025-11-25`) + a score card in the chat (`ui://slop-detect/scorecard.html`) |
 | **Portable Agent Skill (20+ agents)** | [`skills/slop-detect/SKILL.md`](skills/slop-detect/SKILL.md) | Follows [agentskills.io](https://agentskills.io) for Claude Code, Cursor, Copilot, Gemini CLI, Codex, Roo Code & Junie |
 
 **7 MCP Tools:** `scan_page`, `check_aeo`, `check_design_system`, `fix_prompt`, `lint_design_md`, `diff_design_md`, and `extract_design_system`.
@@ -470,7 +470,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to propose a new pattern or imp
 See [`ROADMAP.md`](ROADMAP.md) and [`CALIBRATION.md`](CALIBRATION.md) for the full strategic plan and empirical calibration protocol. The engine ships `definitions@2026.11` (45 design, 26 copy, 16 AEO, 9 system checks, and an 11-check craft floor). Published leaderboard and calibration deltas remain anchored to the measured `2026.10` corpus; `v1.0.0` is gated on the held-out human-control threshold (≥1,520 human controls, Heavy FPR ≤2% at 95% CI).
 
 - [x] **5-Axis Engine (`definitions@2026.11`)**: Design (45 rules) + Copy (26 rules) + System `DESIGN.md` & W3C DTCG `2025.10` (9 checks) + Craft Floor (11 checks) + AEO (16 checks)
-- [x] **Local & Remote MCP (`slop-detect-mcp` + `/mcp`)**: 7 tools + MCP App scorecards (`ui://slop-detect/scorecard.html`) + portable `agentskills.io` skill
+- [x] **Local & Remote MCP (`slop-detect-mcp` + `/mcp`)**: 7 tools + a score card in the chat (`ui://slop-detect/scorecard.html`) + portable `agentskills.io` skill
 - [x] **CI & Build Gates**: GitHub Action (`api` + `local` + SARIF 2.1.0), Netlify Build Plugin, Lighthouse Plugin, and Vale prose style exporter
 - [x] **Shareable Permalinks, Domain Hubs & Badges**: `/r/<id>`, `/score/<domain>`, `/report/<domain>`, `/og/<id>.png`, `/badge/<domain>.svg`, and `/dashboard`
 - [ ] **v1.0 Calibration Gate**: Expand held-out human control stratum to ≥1,520 domains (Heavy FPR ≤2% at 95% CI) and promote `2026.11` review rules via K-04

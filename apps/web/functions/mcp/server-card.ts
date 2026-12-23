@@ -4,14 +4,20 @@
 // so clients probing either `/.well-known/mcp/server-card.json` or
 // `/mcp/server-card` receive identical discovery metadata.
 
-import { DEFINITIONS_VERSION, MCP_TOOLS, SLOP_DETECT_VERSION } from '@slop-detect/core';
+import {
+  DEFINITIONS_VERSION,
+  MCP_SCORECARD_MIME,
+  MCP_SCORECARD_URI,
+  MCP_TOOLS,
+  SLOP_DETECT_VERSION,
+} from '@slop-detect/core';
+
+export { MCP_SCORECARD_MIME, MCP_SCORECARD_URI };
 
 export const MCP_PROTOCOL_VERSION = '2025-11-25';
 // One product version for the npm packages and the hosted app (#361).
 export const MCP_SERVER_VERSION = SLOP_DETECT_VERSION;
 export const MCP_TOOL_TTL_MS = 300000;
-export const MCP_SCORECARD_URI = 'ui://slop-detect/scorecard.html';
-export const MCP_SCORECARD_MIME = 'text/html;profile=mcp-app';
 
 // Deterministic tool order required by R-04 (#320) for prompt-cache stability.
 export const DETERMINISTIC_TOOL_ORDER = [
@@ -84,10 +90,10 @@ export function buildServerCard() {
     resources: [
       {
         uri: MCP_SCORECARD_URI,
-        name: 'Slop Detector Score Card UI',
+        name: 'Score card',
         mimeType: MCP_SCORECARD_MIME,
         description:
-          'Interactive MCP Apps score card view (editorial instrument aesthetic) with tier badge, axis breakdown, triggered pattern table, and copy-fix-prompt action.',
+          'The result as a card in the chat: the score on its scale, what was found with the fix for each, and a button that asks for the fixes.',
       },
       {
         uri: 'slop://spec/patterns',

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { MCP_SCORECARD_META, renderMcpScorecard } from '@slop-detect/core';
 import {
   onRequestPost,
   onRequestGet,
@@ -154,6 +155,21 @@ describe('Remote MCP Streamable HTTP Transport (/mcp & /mcp/server-card)', () =>
     expect(content.text).toContain('https://acme.example');
     expect(content.text).toContain('purple_accent');
     expect(content.text).not.toMatch(/AI-generated|AI generated|looks AI/i);
+  });
+
+  it('sends the same score card as the npm server, without a score of its own', async () => {
+    const res = await onRequestPost({
+      request: rpcRequest({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'resources/read',
+        params: { uri: MCP_SCORECARD_URI },
+      }),
+      env: {},
+    });
+    const content = (await res.json()).result.contents[0];
+    expect(content.text).toBe(renderMcpScorecard());
+    expect(content._meta).toEqual(MCP_SCORECARD_META);
   });
 
   it('executes lint_design_md, diff_design_md, extract_design_system, and fix_prompt tools', async () => {

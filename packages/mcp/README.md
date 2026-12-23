@@ -22,6 +22,8 @@ The same seven tools, with the same arguments, are served by this npm server and
 | `diff_design_md` | `{ base_design_md, head_design_md }` | Diffs two DESIGN.md documents. A removed or changed token is breaking. No page fetch. |
 | `extract_design_system` | `{ url?, scan_id?, observed?, name?, format? }` | Extracts a starter Google Labs `DESIGN.md` and/or DTCG `2025.10` `tokens.json` from what a live page renders (or from `observed` tokens). `format`: `design_md` (default), `dtcg` or `both`. |
 
+In chat apps that support MCP Apps, `scan_page`, `check_aeo` and `check_design_system` also show their result as a card: the score on its 0–100 scale, each finding with its reason and its fix, and a button that asks the chat to make the fixes.
+
 Misspelled or unknown arguments come back as an error naming the field. Older argument names (`content`, `base`/`head`, `designMd`, `copy: true`, `mode: "avoid"`) are still accepted.
 
 > **Score polarity:** slop `0` = clean (Clean 0–9, Mild 10–27, Heavy 28+). AEO and design-system scores are inverted: **higher is better**.
