@@ -152,11 +152,13 @@ test('pattern-count copy matches the live engine catalogue dynamically', async (
       expect(row.example, `${rel} ${row.key} example`).toBe(expected[row.axis]);
     }
   }
-  const docsSrc = fs.readFileSync(path.join(WEB, 'functions', 'docs.tsx'), 'utf8');
-  expect(docsSrc, 'docs.tsx must take the AEO count from the engine').not.toMatch(
-    /score the 8-check AEO axis/
-  );
-  expect(docsSrc).toMatch(/N_AEO \+ '-check AEO axis'/);
+  // The docs page and docs.md are both written from _docs.ts.
+  const docsSrc = fs.readFileSync(path.join(WEB, 'functions', '_docs.ts'), 'utf8');
+  for (const list of ['PATTERNS', 'COPY_PATTERNS', 'CRAFT_CHECKS', 'SYSTEM_CHECKS', 'AEO_CHECKS']) {
+    expect(docsSrc, `the docs must take the ${list} count from the engine`).toContain(
+      `\${${list}.length}`
+    );
+  }
 });
 
 test('docs do not tell users to install @slop-detect/core from npm and only name registered check/pattern IDs', () => {

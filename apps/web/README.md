@@ -8,7 +8,7 @@
 
 ### Web Pages & Interactive Routes
 - `GET /` (`pages/home.tsx` + `functions/index.ts`): scan a page, with a marked-up example of the result. `?mode=agent` answers with a machine-readable summary.
-- `GET /docs` (`functions/docs.tsx`, alias `/methodology`, markdown twin `/docs.md`) — Live engine-derived methodology reference and interactive rule explorer.
+- `GET /docs` (`functions/docs.tsx`, alias `/methodology`) — How a scan works, every rule with its reason and fix (`/docs#rule-<id>`), and how to run it yourself. The text lives in `functions/_docs.ts`, which also writes `/docs.md`: run `bun run pages:build` after changing it.
 - `GET /compare` (`pages/compare.tsx`, markdown twin `/compare/index.md`): scan two pages at once, and how the tool differs from AI detectors and Lighthouse.
 - `GET /compare/:a/:b` (`functions/compare/[a]/[b].tsx`): two saved scans side by side. Two scans of one page show what changed.
 - `GET /leaderboard` (`functions/leaderboard.tsx`): how well-known sites are spread over the scale, and the habits they share.

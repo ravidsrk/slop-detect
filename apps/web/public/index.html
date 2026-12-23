@@ -105,7 +105,7 @@
   .wrap{width:100%;max-width:var(--maxw);margin-left:auto;margin-right:auto;padding-left:var(--pad-x);padding-right:var(--pad-x)}
 
   /* ── type scale ─────────────────────────────────────────────────────────── */
-  .h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;color:var(--text)}
+  .h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;word-spacing:0.04em;color:var(--text)}
   .h3{font-family:var(--sans);font-weight:600;font-size:18px;line-height:1.35;color:var(--text)}
   .link{color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
   .link:hover{color:var(--clean-text);text-decoration-thickness:2px}
@@ -113,7 +113,7 @@
   .serif{font-family:var(--serif)}
   .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .display-hero{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-hero);line-height:1.08;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
-  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
+  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;word-spacing:0.04em;color:var(--text);text-wrap:balance}
   .display{font-family:var(--serif);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:var(--text);text-wrap:balance}
   .score-numeral{font-family:var(--serif);font-weight:500;font-size:var(--fs-score);line-height:0.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
   .voice{font-family:var(--serif);font-style:italic;line-height:1.4}
@@ -356,8 +356,12 @@
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
   .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
   .cb code{font-family:var(--mono);font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
+  pre,code{font-variant-ligatures:none}
   .cb-box .cb{padding-right:84px}
+  .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
+  .has-lang .cb{padding:48px 22px 20px}
   .cb-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
+  @media (max-width:640px){.lang-bash code{white-space:pre-wrap;overflow-wrap:anywhere}}
   .t-cmt{--legacy-cmt:#6E6F63;color:#949688}
   .t-cmt2{color:#9E9F91}
   .t-cmd{color:#3FBE7A}
@@ -860,7 +864,7 @@ Hard rule: No `background-clip: text` gradient fills on headings.</code></pre><d
 <tr><th scope="row">Numbered steps</th><td>3</td></tr>
 <tr><th scope="row">Row of big numbers</th><td>3</td></tr>
 <tr><th scope="row">FAQ accordion</th><td>2</td></tr></tbody></table></div></div>
-<p class="prices-end">21 more rules are on trial. They show up in a result but cost nothing until we have measured them. <a class="link" href="/docs#axes">Read how each rule works</a>.<span id="hubStats" hidden=""></span></p></section>
+<p class="prices-end">21 more rules are on trial. They show up in a result but cost nothing until we have measured them. <a class="link" href="/docs#rules">Read how each rule works</a>.<span id="hubStats" hidden=""></span></p></section>
 <section class="wrap sec" aria-labelledby="checks-h">
 <h2 class="h2" id="checks-h">Four more checks, kept apart from the score</h2>
 <table class="checks">
@@ -886,7 +890,7 @@ npx slop-detect https://your-site.com
 
 # Your local build: every check, and a comparison with last time
 npx slop-detect verify http://localhost:3000</code></pre><button class="cb-copy" type="button" data-copy="true" aria-label="Copy Terminal example">Copy</button></div>
-<p class="tool-p">Scan a live page, or the one you are working on. It runs a browser on your own machine and downloads one (about 150 MB) the first time. <a class="link" href="/docs#ci">Terminal commands</a>.</p></div>
+<p class="tool-p">Scan a live page, or the one you are working on. It runs a browser on your own machine and downloads one (about 150 MB) the first time. <a class="link" href="/docs#cli">Terminal commands</a>.</p></div>
 <div class="tool" id="tool-pulls">
 <h3 class="h3">Pull requests</h3>
 <div class="cb-box">
@@ -914,7 +918,7 @@ npx slop-detect verify http://localhost:3000</code></pre><button class="cb-copy"
     }
   }
 }</code></pre><button class="cb-copy" type="button" data-copy="true" aria-label="Copy Coding agents example">Copy</button></div>
-<p class="tool-p">Add this to Claude Code, Cursor or Windsurf. Your agent can then scan its own work with 7 tools: scan_page, check_aeo, check_design_system, fix_prompt, lint_design_md, diff_design_md, extract_design_system. <a class="link" href="/docs#api">What each tool does</a>.</p></div>
+<p class="tool-p">Add this to Claude Code, Cursor or Windsurf. Your agent can then scan its own work with 7 tools: scan_page, check_aeo, check_design_system, fix_prompt, lint_design_md, diff_design_md, extract_design_system. <a class="link" href="/docs#agents">What each tool does</a>.</p></div>
 <div class="tool" id="tool-design-md">
 <h3 class="h3">DESIGN.md</h3>
 <div class="cb-box">

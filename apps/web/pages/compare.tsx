@@ -239,7 +239,7 @@ function OtherTools() {
               uncalibrated beta
             </a>
             .{' '}
-            <a class="link" href="/docs#axes">
+            <a class="link" href="/docs#rules">
               Read every rule
             </a>
             .

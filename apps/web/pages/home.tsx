@@ -11,15 +11,9 @@
 // from what a scan really does.
 
 import { readFileSync } from 'node:fs';
-import {
-  AEO_CHECKS,
-  COPY_PATTERNS,
-  CRAFT_CHECKS,
-  MCP_TOOL_NAMES,
-  PATTERNS,
-  SYSTEM_CHECKS,
-} from '@slop-detect/core';
+import { MCP_TOOL_NAMES, PATTERNS } from '@slop-detect/core';
 import { raw } from 'hono/html';
+import { CHECKS as EVERY_CHECK, RULE_SETS } from '../functions/_docs.js';
 import { plainName } from '../functions/_findings.js';
 import { RESULT_CSS } from '../functions/_result.js';
 import { CodeBlock, MonitorCard, Page, ScanInput, ScoreHistogram } from '../functions/_ui.js';
@@ -47,15 +41,6 @@ const { version } = JSON.parse(
 // ── the scan form ────────────────────────────────────────────────────────────
 
 const SAMPLES = ['linear.app', 'bolt.new', 'news.ycombinator.com'];
-
-const RULE_SETS = [
-  ['full', 'Every rule'],
-  ['strict', 'Only the heaviest rules'],
-  ['marketing', 'What a marketer can change'],
-  ['minimal', 'Only fonts, purple and gradient text'],
-  ['editorial', 'A magazine or publication'],
-  ['devtool', 'A developer tool or its docs'],
-];
 
 function Option({
   id,
@@ -108,8 +93,8 @@ function ScanForm() {
         <p class="opt-set">
           <label for="optPreset">Judge it as</label>
           <select id="optPreset">
-            {RULE_SETS.map(([value, label]) => (
-              <option value={value}>{label}</option>
+            {RULE_SETS.map((s) => (
+              <option value={s.id}>{s.name}</option>
             ))}
           </select>
         </p>
@@ -246,7 +231,7 @@ function ScoreSection() {
       <p class="prices-end">
         {ON_TRIAL} more rules are on trial. They show up in a result but cost nothing until we have
         measured them.{' '}
-        <a class="link" href="/docs#axes">
+        <a class="link" href="/docs#rules">
           Read how each rule works
         </a>
         .<span id="hubStats" hidden />
@@ -257,36 +242,11 @@ function ScoreSection() {
 
 // ── the other checks ─────────────────────────────────────────────────────────
 
-export const CHECKS = [
-  {
-    name: 'Writing',
-    what: 'Buzzwords, stock phrases, leftover placeholder text and anything pasted straight from a chatbot.',
-    rules: COPY_PATTERNS.length,
-    better: 'Lower is better',
-    on: 'In every scan',
-  },
-  {
-    name: 'Usability basics',
-    what: 'Text you can read, focus you can see, buttons that do something, a layout that fits a phone.',
-    rules: CRAFT_CHECKS.length,
-    better: 'Higher is better',
-    on: 'In every scan',
-  },
-  {
-    name: 'Your own design rules',
-    what: 'Publish a DESIGN.md and we compare the page with the fonts, colors, corners and spacing you declared.',
-    rules: SYSTEM_CHECKS.length,
-    better: 'Higher is better',
-    on: 'When you ask for it',
-  },
-  {
-    name: 'AI readability',
-    what: 'Whether ChatGPT, Claude, Perplexity and search engines can fetch and read the page without running its scripts.',
-    rules: AEO_CHECKS.length,
-    better: 'Higher is better',
-    on: 'When you ask for it',
-  },
-];
+// The first check is the score itself. These are the other four.
+export const CHECKS = EVERY_CHECK.slice(1).map((c) => ({
+  ...c,
+  better: c.better === 'lower' ? 'Lower is better' : 'Higher is better',
+}));
 
 function OtherChecks() {
   return (
@@ -311,12 +271,12 @@ function OtherChecks() {
               <td>
                 {c.what}
                 <span class="checks-short">
-                  {c.rules} rules. {c.better}. {c.on}.
+                  {c.rules} rules. {c.better}. {c.runs}.
                 </span>
               </td>
               <td>{c.rules}</td>
               <td>{c.better}</td>
-              <td>{c.on}</td>
+              <td>{c.runs}</td>
             </tr>
           ))}
         </tbody>
@@ -351,7 +311,7 @@ npx slop-detect https://your-site.com
 
 # Your local build: every check, and a comparison with last time
 npx slop-detect verify http://localhost:3000`,
-    more: ['/docs#ci', 'Terminal commands'],
+    more: ['/docs#cli', 'Terminal commands'],
   },
   {
     id: 'pulls',
@@ -370,7 +330,7 @@ npx slop-detect verify http://localhost:3000`,
     lang: 'json',
     text: `Add this to Claude Code, Cursor or Windsurf. Your agent can then scan its own work with ${MCP_TOOL_NAMES.length} tools: ${MCP_TOOL_NAMES.join(', ')}.`,
     code: mcpConfig,
-    more: ['/docs#api', 'What each tool does'],
+    more: ['/docs#agents', 'What each tool does'],
   },
   {
     id: 'design-md',

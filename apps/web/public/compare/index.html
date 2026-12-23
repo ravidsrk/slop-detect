@@ -120,7 +120,7 @@
   .wrap{width:100%;max-width:var(--maxw);margin-left:auto;margin-right:auto;padding-left:var(--pad-x);padding-right:var(--pad-x)}
 
   /* ── type scale ─────────────────────────────────────────────────────────── */
-  .h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;color:var(--text)}
+  .h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2);line-height:1.12;letter-spacing:-0.018em;word-spacing:0.04em;color:var(--text)}
   .h3{font-family:var(--sans);font-weight:600;font-size:18px;line-height:1.35;color:var(--text)}
   .link{color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
   .link:hover{color:var(--clean-text);text-decoration-thickness:2px}
@@ -128,7 +128,7 @@
   .serif{font-family:var(--serif)}
   .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
   .display-hero{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-hero);line-height:1.08;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
-  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;color:var(--text);text-wrap:balance}
+  .display-page{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-1);line-height:1.1;letter-spacing:-0.022em;word-spacing:0.04em;color:var(--text);text-wrap:balance}
   .display{font-family:var(--serif);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:var(--text);text-wrap:balance}
   .score-numeral{font-family:var(--serif);font-weight:500;font-size:var(--fs-score);line-height:0.9;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
   .voice{font-family:var(--serif);font-style:italic;line-height:1.4}
@@ -371,8 +371,12 @@
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
   .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
   .cb code{font-family:var(--mono);font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
+  pre,code{font-variant-ligatures:none}
   .cb-box .cb{padding-right:84px}
+  .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
+  .has-lang .cb{padding:48px 22px 20px}
   .cb-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
+  @media (max-width:640px){.lang-bash code{white-space:pre-wrap;overflow-wrap:anywhere}}
   .t-cmt{--legacy-cmt:#6E6F63;color:#949688}
   .t-cmt2{color:#9E9F91}
   .t-cmd{color:#3FBE7A}
@@ -838,7 +842,7 @@
 <div>
 <h3 class="h3">Where the rules come from</h3>
 <p class="sec-p">The first ones come from <a class="link" href="https://www.adriankrebs.ch/blog/design-slop/" rel="noopener">Adrian Krebs</a>, who checked 1,590 Show HN pages for 16 such patterns in April 2026, and from <a class="link" href="https://x.com/MengTo/status/2058893181740359863" rel="noopener">Meng To&#39;s notes</a> on template design. We have added to them since.</p>
-<p class="sec-p">The points are our own judgment and still an <a class="link" href="https://github.com/ravidsrk/slop-detect/blob/main/CALIBRATION.md" rel="noopener">uncalibrated beta</a>. <a class="link" href="/docs#axes">Read every rule</a>.</p></div></div></section></div></main>
+<p class="sec-p">The points are our own judgment and still an <a class="link" href="https://github.com/ravidsrk/slop-detect/blob/main/CALIBRATION.md" rel="noopener">uncalibrated beta</a>. <a class="link" href="/docs#rules">Read every rule</a>.</p></div></div></section></div></main>
 <footer class="ft">
 <div class="ft-inner">
 <div class="ft-id"><a class="logo" href="/" aria-label="slop-detect home"><span class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M3 8 V3.5 H7.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M16.5 3.5 H21 V8" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M21 16 V20.5 H16.5" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><path d="M7.5 20.5 H3 V16" stroke="#F4F5F2" stroke-width="1.6" stroke-linecap="square"/><circle cx="12" cy="12" r="2.4" fill="#3FBE7A"/></svg></span><span class="logo-word logo-word-dark">slop-detect</span></a>

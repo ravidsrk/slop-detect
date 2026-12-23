@@ -2,6 +2,7 @@
 
 import { compareMarkdown } from './compare.md.js';
 import { renderCompare } from './compare.js';
+import { docsMarkdown } from './docs.md.js';
 import { homeMarkdown } from './home.md.js';
 import { SITE, renderHome } from './home.js';
 
@@ -33,5 +34,6 @@ export function staticPages(): { path: string; text: string }[] {
     { path: 'index.md', text: homeMarkdown(SITE) },
     { path: 'compare/index.html', text: page(renderCompare(SITE)) },
     { path: 'compare/index.md', text: compareMarkdown(SITE) },
+    { path: 'docs.md', text: docsMarkdown(SITE) },
   ];
 }

@@ -1,22 +1,28 @@
-// /docs (alias /methodology) — the methodology reference route.
+// /docs (alias /methodology): how a scan works, every rule, and how to run it yourself.
 //
-// Asserts the design-fidelity + functional-parity contract from parity-spec build
-// task 10: the sticky sidebar TOC (a nav landmark with in-page anchors), the four
-// axes and the eight AEO checks, the tier/grade reference (Clean 0-9 / Mild 10-27
-// / Heavy 28+), the dark code blocks, and the anti-slop self-check (no slop fonts,
-// no gradient/background-clip text, no purple, flat surfaces). Counts are read from
-// the engine so the test fails if the page hardcodes a number that drifts (MNR-23).
+// Two kinds of tests. The first half is about the page: contents, checks, tiers, code
+// blocks, and that it follows the rules it describes. The second half checks what the docs
+// say against the engine, the CLI, the Action and the routes, so a renamed flag or a
+// changed limit fails here instead of misleading a reader. Both the page and docs.md are
+// written from functions/_docs.ts, and static-pages.test.js keeps docs.md up to date.
 
+import { existsSync, readFileSync } from 'node:fs';
 import { test, expect } from 'vitest';
-import { onRequestGet } from '../functions/docs.tsx';
+import * as core from '@slop-detect/core';
 import {
   AEO_CHECKS,
   PRESETS,
   PATTERNS,
   COPY_PATTERNS,
+  CRAFT_CHECKS,
+  SYSTEM_CHECKS,
   DEFINITIONS_VERSION,
   GRADE_BANDS,
 } from '@slop-detect/core';
+import * as docs from '../functions/_docs.ts';
+import { onRequestGet } from '../functions/docs.tsx';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 const getReq = (url = 'https://slop-detect.com/docs') => ({ url });
 
@@ -48,7 +54,7 @@ test('responds 200 text/html with the canonical /docs link', async () => {
 // ── sidebar TOC: sticky nav landmark + in-page anchors ─────────────────────────
 test('renders the sticky sidebar TOC as a nav landmark with 11 in-page anchors', async () => {
   const { html } = await render();
-  expect(html).toMatch(/<nav class="toc" aria-label="On this page">/);
+  expect(html).toMatch(/<nav class="toc" aria-label="On this page"/);
   expect(styleOf(html)).toMatch(/\.toc\{position:sticky/);
   // 11 anchored sections, each an in-page link.
   const links = html.match(/class="toc-link" href="#[a-z]+"/g) || [];
@@ -61,13 +67,15 @@ test('renders the sticky sidebar TOC as a nav landmark with 11 in-page anchors',
 
 test('the sidebar meta block reflects the live engine counts + definitions version', async () => {
   const { html } = await render();
-  expect(html).toContain(
-    `definitions·${DEFINITIONS_VERSION} · ${PATTERNS.length} design · ${COPY_PATTERNS.length} copy · ${AEO_CHECKS.length} AEO · MIT`
+  const meta = /<p class="toc-meta">([^<]+)</.exec(html)[1];
+  expect(meta).toContain(`version ${DEFINITIONS_VERSION}`);
+  expect(meta.match(/\d+(?= [a-zA-Z])/g).map(Number)).toEqual(
+    [PATTERNS, COPY_PATTERNS, CRAFT_CHECKS, SYSTEM_CHECKS, AEO_CHECKS].map((l) => l.length)
   );
 });
 
-// ── the four axes ──────────────────────────────────────────────────────────────
-test('renders the four axes with their polarity', async () => {
+// ── the five checks ────────────────────────────────────────────────────────────
+test('renders the checks with their polarity', async () => {
   const { html } = await render();
   for (const axis of ['design slop', 'copy slop', 'system', 'AEO']) {
     expect(html, `axis ${axis}`).toContain(axis);
@@ -77,7 +85,7 @@ test('renders the four axes with their polarity', async () => {
   expect(html).toContain('higher is better');
 });
 
-// ── the eight AEO checks ───────────────────────────────────────────────────────
+// ── the AI readability checks ──────────────────────────────────────────────────
 test('renders every AEO check with weight + severity, from the engine', async () => {
   const { html } = await render();
   expect(AEO_CHECKS.length).toBeGreaterThan(0);
@@ -93,15 +101,21 @@ test('renders every AEO check with weight + severity, from the engine', async ()
 });
 
 // ── tiers & grades reference ───────────────────────────────────────────────────
-test('renders the tier reference: Clean 0-9 / Mild 10-27 / Heavy 28+ with tier-colored top rules', async () => {
+test('renders the tier reference: Clean 0-9 / Mild 10-27 / Heavy 28+ with tier-colored keys', async () => {
   const { html } = await render();
   expect(html).toMatch(/Clean[\s\S]*?score 0-9/);
   expect(html).toMatch(/Mild[\s\S]*?score 10-27/);
   expect(html).toMatch(/Heavy[\s\S]*?score 28\+/);
-  // 2px tier-colored top rules (one per column, the three core verdict hues).
-  expect(html).toContain('border-top:2px solid #1FA85E');
-  expect(html).toContain('border-top:2px solid #D89A2E');
-  expect(html).toContain('border-top:2px solid #C9402E');
+  // A small key in the tier's color beside its name. Not a colored top edge: that is
+  // accent_stripe_2026, a habit we look for ourselves.
+  for (const [tier, color] of [
+    ['Clean', '#1FA85E'],
+    ['Mild', '#D89A2E'],
+    ['Heavy', '#C9402E'],
+  ]) {
+    expect(html).toMatch(new RegExp(`style="background:${color}"[^>]*></i>${tier}<`));
+  }
+  expect(html).not.toMatch(/border-top:2px solid #/);
   // grade letters come from the engine bands (A+ .. F all present).
   for (const g of GRADE_BANDS) expect(html, `grade ${g.grade}`).toContain(g.grade);
 });
@@ -154,7 +168,7 @@ test('nav marks docs active and the page exposes semantic landmarks', async () =
   const { html } = await render();
   expect(html).toMatch(/nav-link nav-link-active[^>]*>/);
   expect(html).toMatch(/aria-current="page"/);
-  expect(html).toMatch(/<main class="doc-main">/);
+  expect(html).toMatch(/<main id="main" class="doc-main">/);
   expect(html).toMatch(/<footer class="ft">/);
 });
 
@@ -191,4 +205,151 @@ test('anti-slop self-check: no slop fonts, no gradient/background-clip text, no 
 
   // Flat surfaces: the only shadow in the embedded sheet is the live-badge token.
   expect((style.match(/box-shadow/g) || []).length).toBe(1);
+});
+
+// ── what the docs say is true ──────────────────────────────────────────────────
+
+test('every rule has its own address on the page, with its reason and its fix', async () => {
+  const { html } = await render();
+  const rules = [...PATTERNS, ...COPY_PATTERNS, ...CRAFT_CHECKS];
+  for (const rule of rules) {
+    const at = html.split(`id="rule-${rule.id}"`);
+    expect(at.length, `one element for ${rule.id}`).toBe(2);
+  }
+  const shown = docs.RULE_GROUPS.flatMap((g) => [...g.scored, ...g.trial]);
+  expect(shown.map((r) => r.id).sort()).toEqual(rules.map((r) => r.id).sort());
+  for (const r of shown) {
+    expect(r.points, r.id).toBe(rules.find((x) => x.id === r.id).weight);
+    for (const part of ['name', 'why', 'fix']) expect(r[part], `${r.id} ${part}`).toMatch(/\w/);
+    expect(r.name, `${r.id} has a plain name`).not.toBe(r.id);
+  }
+});
+
+test('links inside the page, and links to it from other pages, lead somewhere', async () => {
+  const { html } = await render();
+  const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+  const inside = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  expect(inside.length).toBeGreaterThan(80);
+  for (const id of inside) expect(ids.has(id), `#${id}`).toBe(true);
+  for (const file of [
+    '../functions/_ui.tsx',
+    '../functions/_result.tsx',
+    '../public/index.html',
+    '../public/index.md',
+    '../public/compare/index.html',
+  ]) {
+    for (const [, id] of read(file).matchAll(/\/docs#([a-z][\w-]*)/g)) {
+      expect(ids.has(id), `${file} links to /docs#${id}`).toBe(true);
+    }
+  }
+});
+
+test('the worked example adds up to the score it shows', async () => {
+  const { html } = await render();
+  const { habits, score, tier, grade } = docs.EXAMPLE;
+  expect(habits.reduce((n, h) => n + h.points, 0)).toBe(score);
+  expect(core.scoreToGrade(score)).toBe(grade);
+  const band = docs.TIERS.find((t) => score >= t.min && score <= t.max);
+  expect(band.tier).toBe(tier);
+  for (const h of habits) expect(html).toContain(`<a href="#rule-${h.id}">${h.name}</a>`);
+});
+
+test('checks, rule sets and scales match the engine', () => {
+  for (const check of docs.CHECKS) {
+    expect(
+      check.bands.reduce((a, b) => a + b, 0),
+      check.name
+    ).toBe(100);
+  }
+  const [design, writing] = docs.CHECKS;
+  expect(docs.TIERS.map((t) => t.max - t.min + 1)).toEqual([
+    design.bands[0],
+    design.bands[1],
+    design.bands[2] + 1, // 28 to 100, both included
+  ]);
+  // The writing check has its own limits: Clean below 8, Heavy from 20.
+  expect(core.scoreCopy({}).tier).toBe('Clean');
+  expect([writing.bands[0], writing.bands[0] + writing.bands[1]]).toEqual([8, 20]);
+  expect(docs.RULE_SETS.map((s) => s.id)).toEqual(Object.values(PRESETS).map((p) => p.id));
+  for (const set of docs.RULE_SETS) {
+    const kept = core.applyPreset(PATTERNS, set.id).filter((p) => p.weight > 0);
+    expect(set.rules, set.id).toBe(kept.length);
+  }
+});
+
+test('the commands and options exist in the CLI, and the inputs in the Action', () => {
+  const cli = read('../../../packages/cli/bin/slop.ts');
+  for (const [option] of docs.OPTIONS) {
+    expect(cli, option).toContain(`'${option.split(' ')[0]}'`);
+  }
+  for (const [command] of docs.COMMANDS.slice(1)) {
+    expect(cli, command).toContain(`'${command.split(' ')[1]}'`);
+  }
+  const action = read('../../../action.yml');
+  for (const [names] of docs.ACTION_INPUTS) {
+    for (const name of names.split(', ')) {
+      expect(action, name).toMatch(new RegExp(`^  ${name.split(':')[0]}:$`, 'm'));
+    }
+  }
+  expect(docs.SNIPPETS.action.code).toContain(`slop-detect@v${core.SLOP_DETECT_VERSION}`);
+});
+
+test('the addresses exist, and the limits are the ones the API applies', () => {
+  for (const [address] of [...docs.ENDPOINTS, ...docs.WATCH_ENDPOINTS]) {
+    const [method, url] = address.split(' ');
+    const path = url.split('?')[0];
+    const file = ['ts', 'tsx']
+      .map((ext) => `../functions${path === '/' ? '/index' : path}.${ext}`)
+      .find((f) => existsSync(new URL(f, import.meta.url)));
+    expect(file, address).toBeTruthy();
+    const handler = method === 'POST' ? /onRequestPost/ : /onRequestGet|onRequest\b/;
+    expect(read(file), address).toMatch(handler);
+  }
+  const middleware = read('../functions/api/_middleware.ts');
+  const limit = Object.fromEntries(docs.LIMITS);
+  const perMinute = Number(/SCAN_LIMIT_PER_MIN = (\d+)/.exec(middleware)[1]);
+  expect(limit['No key, on this site']).toBe(`${perMinute}/min`);
+  expect(limit['No key, from a script']).toBe(`${Math.max(2, Math.floor(perMinute / 2))}/min`);
+  for (const plan of ['free', 'pro']) {
+    const n = new RegExp(`${plan}: \\{ scanPerMin: (\\d+)`).exec(middleware);
+    expect(n, `${plan} plan in the middleware`).toBeTruthy();
+    expect(limit[`A ${plan} key`]).toBe(`${n[1]}/min`);
+  }
+});
+
+test('the snippets can be pasted as they are', () => {
+  for (const key of ['mcp', 'response', 'waiver']) {
+    expect(() => JSON.parse(docs.SNIPPETS[key].code), key).not.toThrow();
+  }
+  const [, body] = /-d '(.+)'$/.exec(docs.SNIPPETS.scan.code);
+  expect(Object.keys(JSON.parse(body))).toEqual(['url', 'axes']);
+  const [, names] = /import \{([^}]+)\} from 'slop-detect-core'/.exec(docs.SNIPPETS.engine.code);
+  for (const name of names.split(',')) expect(core[name.trim()], name).toBeTypeOf('function');
+  const [waived] = Object.keys(JSON.parse(docs.SNIPPETS.waiver.code).waivers);
+  expect(PATTERNS.some((p) => p.id === waived)).toBe(true);
+});
+
+test('docs.md has the same sections and the same sentences as the page', async () => {
+  const { html } = await render();
+  const md = read('../public/docs.md');
+  const sections = docs.CONTENTS.flatMap((c) => c.items.map(([, label]) => label));
+  expect(md.match(/^## .+$/gm).map((h) => h.slice(3))).toEqual(sections);
+  expect([...html.matchAll(/<h2 class="h2" id="[a-z]+-h">([^<]+)</g)].map((m) => m[1])).toEqual([
+    ...sections,
+    'See it on your own page',
+  ]);
+  const text = html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+  for (const part of Object.values(docs.PROSE).flatMap((p) => Object.values(p))) {
+    const plain = part.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/`/g, '');
+    expect(text).toContain(plain);
+  }
+});
+
+test('the page shows live drawings, not the old pictures of the pipeline', async () => {
+  const { html } = await render();
+  expect(html).not.toContain('/media/');
+  expect(read('../public/docs.md')).not.toContain('/media/');
 });

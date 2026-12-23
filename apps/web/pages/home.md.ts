@@ -9,7 +9,7 @@ const table = (head: string[], rows: (string | number)[][]) =>
 
 export function homeMarkdown(site: string): string {
   const prices = PRICES.flatMap((g) => g.habits.map((h) => [h.name, g.group, h.points]));
-  const checks = CHECKS.map((c) => [c.name, c.what, c.rules, c.better, c.on]);
+  const checks = CHECKS.map((c) => [c.name, c.what, c.rules, c.better, c.runs]);
   const tools = TOOLS.map((t) => {
     const code = `\`\`\`${t.lang}\n${t.code}\n\`\`\``;
     return `### ${t.tab}\n\n${t.text} [${t.more[1]}](${site}${t.more[0]}).\n\n${code}`;

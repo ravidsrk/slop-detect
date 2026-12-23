@@ -13,6 +13,8 @@
 
 import { raw } from 'hono/html';
 import { BRAND_CSS, BRAND_FONTS_HEAD } from './_brand.js';
+import { highlight } from './_highlight.js';
+import type { Lang } from './_highlight.js';
 import { tierFill, tierText, badgeColors, avatarColor } from './_theme.js';
 
 const GITHUB = 'https://github.com/ravidsrk/slop-detect';
@@ -347,8 +349,12 @@ export const UI_CSS = `
   .cb-copy:hover{color:var(--d-text);border-color:var(--d-text-4)}
   .cb{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto}
   .cb code{font-family:var(--mono);font-size:14px;line-height:1.7;color:#C9CABF;white-space:pre}
+  pre,code{font-variant-ligatures:none}
   .cb-box .cb{padding-right:84px}
+  .cb-lang{position:absolute;top:16px;left:22px;z-index:1;font-size:13px;line-height:1;color:var(--d-text-4)}
+  .has-lang .cb{padding:48px 22px 20px}
   .cb-wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
+  @media (max-width:640px){.lang-bash code{white-space:pre-wrap;overflow-wrap:anywhere}}
   .t-cmt{--legacy-cmt:#6E6F63;color:#949688}
   .t-cmt2{color:#9E9F91}
   .t-cmd{color:#3FBE7A}
@@ -402,6 +408,7 @@ export function Page({
   rescan = false,
   domain,
   script,
+  mainClass,
   children,
 }: {
   head?: any;
@@ -411,6 +418,7 @@ export function Page({
   rescan?: boolean;
   domain?: string;
   script?: string | null;
+  mainClass?: string;
   children?: any;
 }) {
   return (
@@ -428,7 +436,9 @@ export function Page({
           Skip to content
         </a>
         <Nav origin={origin} current={current} rescan={rescan} />
-        <main id="main">{children}</main>
+        <main id="main" class={mainClass}>
+          {children}
+        </main>
         <Footer origin={origin} domain={domain} />
         <div class="flash" id="flash" role="status" aria-live="polite" />
         {script ? <script>{raw(script)}</script> : null}
@@ -975,35 +985,41 @@ export function MonitorCard({ domain }: { domain?: string }) {
   );
 }
 
-// Code block: dark surface, JetBrains Mono. Pass `html` for pre-tokenized markup
-// using the .t-cmt/.t-cmd/.t-str/.t-key/.t-kw accent spans, or `code` for a plain
-// (escaped) snippet. `wrap` switches from horizontal scroll to wrapping. `copy`
-// adds a copy button (wired by SHELL_SCRIPT).
+// Code block: dark surface, JetBrains Mono. `code` is the plain snippet. With `lang` it is
+// coloured and the language is named above it; `html` is for markup that is already
+// tokenized. `wrap` switches from horizontal scroll to wrapping. `copy` adds a copy
+// button (wired by SHELL_SCRIPT).
 export function CodeBlock({
   html,
   code = '',
+  lang,
   label,
   wrap = false,
   copy = false,
 }: {
   html?: string;
   code?: string;
+  lang?: Lang;
   label?: string;
   wrap?: boolean;
   copy?: boolean;
 }) {
+  const markup = html || (lang ? highlight(code, lang) : '');
   const block = (
     <pre class={wrap ? 'cb cb-wrap' : 'cb'} aria-label={label} tabindex={wrap ? undefined : 0}>
-      <code>{html ? raw(html) : code}</code>
+      <code>{markup ? raw(markup) : code}</code>
     </pre>
   );
-  if (!copy) return block;
+  if (!copy && !lang) return block;
   return (
-    <div class="cb-box">
+    <div class={lang ? `cb-box has-lang lang-${lang}` : 'cb-box'}>
+      {lang ? <span class="cb-lang">{lang}</span> : null}
       {block}
-      <button class="cb-copy" type="button" data-copy aria-label={`Copy ${label || 'code'}`}>
-        Copy
-      </button>
+      {copy ? (
+        <button class="cb-copy" type="button" data-copy aria-label={`Copy ${label || 'code'}`}>
+          Copy
+        </button>
+      ) : null}
     </div>
   );
 }
