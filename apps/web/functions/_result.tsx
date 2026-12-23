@@ -205,6 +205,23 @@ export function buildResultView(slim: any) {
   };
 }
 
+// Is there anything a coding tool should change? Rules on trial cost nothing, so on their
+// own they are no reason to touch a page.
+export const hasFixes = (slim: any, view: any): boolean =>
+  view.fixes.some((f: any) => f.weight > 0) || (slim.system?.drift || []).length > 0;
+
+// Three places at most, and "article.card (3 times)" instead of the same name three times.
+function namePlaces(where: Spot[] | undefined, quote = ''): string[] {
+  const times = new Map<string, number>();
+  for (const w of where || []) {
+    const name = sanitizeUntrustedScalar(w?.s, 120);
+    if (name) times.set(name, (times.get(name) || 0) + 1);
+  }
+  return [...times]
+    .slice(0, 3)
+    .map(([name, n]) => `${quote}${name}${quote}${n > 1 ? ` (${n} times)` : ''}`);
+}
+
 // The prompt people paste into a coding tool: every finding with its recipe, plus what
 // was measured and the selectors when the record has them (never on a withheld page).
 export function assembleFixPrompt(slim: any, view: any) {
@@ -220,12 +237,15 @@ export function assembleFixPrompt(slim: any, view: any) {
     }
     return `${domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector, flagging ${view.flaggedTotal} of ${view.patternsTotal} patterns. The per-pattern breakdown for this scan was not saved; rescan ${url} (or run \`${rescanCmd}\`) to get the fix prompt.`;
   }
-  if (!view.fixes.length && !sysDrift.length) {
+  if (!hasFixes(slim, view)) {
+    const hits = `triggered ${view.flaggedTotal} of ${view.patternsTotal} patterns`;
     if (slim.withheld) {
-      return `${domain} triggered 0 of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld, opt-in required, uncalibrated beta). Nothing to fix on the design axis.`;
+      return `${domain} ${hits} on the AI-design-slop detector (public grade and tier withheld, opt-in required, uncalibrated beta). Nothing to fix on the design axis.`;
     }
-    return `${domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector and triggered 0 of ${view.patternsTotal} patterns. Nothing to fix on the design axis.`;
+    return `${domain} scored ${slim.score}/100 (tier ${slim.tier}) on the AI-design-slop detector and ${hits}${view.flaggedTotal ? ', none of which cost points' : ''}. Nothing to fix on the design axis.`;
   }
+  const scored = view.fixes.filter((f: any) => f.weight > 0);
+  const onTrial = view.fixes.filter((f: any) => !(f.weight > 0));
   const lines = [
     `# Landing page slop fix prompt`,
     ``,
@@ -236,24 +256,25 @@ export function assembleFixPrompt(slim: any, view: any) {
     ``,
     slim.withheld
       ? `It triggered ${view.flaggedTotal} of ${view.patternsTotal} patterns on the AI-design-slop detector (public grade and tier withheld, opt-in required, uncalibrated beta). Address each pattern below.`
-      : `It scored ${slim.score}/100 on the AI-design-slop detector (tier ${slim.tier}), triggering ${view.flaggedTotal} of ${view.patternsTotal} patterns. Reduce the score below 10 (Clean) by addressing each pattern below.`,
+      : `It scored ${slim.score}/100 on the AI-design-slop detector (tier ${slim.tier}), triggering ${view.flaggedTotal} of ${view.patternsTotal} patterns. ${
+          slim.tier === 'Clean'
+            ? 'That is already Clean (below 10). What is left to improve is listed below.'
+            : 'Reduce the score below 10 (Clean) by addressing each pattern below.'
+        }`,
   ];
-  if (view.fixes.length) {
+  if (scored.length) {
     lines.push(``, `## Issues to fix (highest weight first)`);
-    view.fixes.forEach((f: any, i: number) => {
+    scored.forEach((f: any, i: number) => {
       const label = sanitizeUntrustedScalar(f.label, 120);
       lines.push(
         ``,
         slim.withheld ? `### ${i + 1}. ${label}` : `### ${i + 1}. ${label} (+${f.weight})`
       );
       if (!slim.withheld) {
-        const selectors = (f.where || [])
-          .map((w: any) => sanitizeUntrustedScalar(w?.s, 120))
-          .filter(Boolean)
-          .slice(0, 3);
+        const places = namePlaces(f.where, '`');
         const seen = [
           f.found ? sanitizeUntrustedScalar(f.found, 160) : '',
-          selectors.length ? `Where: ${selectors.map((s: string) => `\`${s}\``).join(', ')}` : '',
+          places.length ? `Where: ${places.join(', ')}` : '',
         ].filter(Boolean);
         if (seen.length) lines.push(``, `On this page:`, wrapUntrustedData(seen.join('\n')));
       }
@@ -290,11 +311,23 @@ export function assembleFixPrompt(slim: any, view: any) {
       );
     });
   }
+  if (onTrial.length) {
+    lines.push(
+      ``,
+      `## Also noticed`,
+      ``,
+      `These rules are still on trial and cost no points. Change them only if it makes the page better.`,
+      ``,
+      ...onTrial.map(
+        (f: any) => `- ${sanitizeUntrustedScalar(f.label, 120)}. ${plainFix(f.id) || f.fix}`
+      )
+    );
+  }
   lines.push(
     ``,
     `Do not replace one slop pattern with another. Keep everything not listed above, because it already passes.`,
     ``,
-    `When you are done, scan the page again to confirm: \`${rescanCmd}\``
+    `When you are done, scan the page again where your changes run, for example \`npx slop-detect http://localhost:3000\`. The live page only changes after you deploy.`
   );
   return lines.join('\n');
 }
@@ -636,6 +669,8 @@ export const RESULT_CSS = `
   .f-disc{margin-top:12px;font-size:15px;color:var(--text-4)}
   .f-rule{margin-top:18px;font-size:14px;line-height:1.5;color:var(--text-4)}
   .f-rule code{font-family:var(--mono);font-size:13px}
+  .f-rule a{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
+  .f-rule a:hover{color:var(--text);text-decoration-color:var(--text)}
   .f-places{margin-top:12px;list-style:none;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--text-4);overflow-wrap:anywhere}
   .f-sum{display:flex;justify-content:space-between;gap:16px;max-width:512px;padding:14px 0 0;font-size:16px;font-variant-numeric:tabular-nums}
   .f-end{border-top:1px solid var(--border);padding-top:10px}
@@ -1207,7 +1242,7 @@ function Crops({ f, page, sheet = 'pg' }: { f: Finding; page: any; sheet?: strin
   return (
     <figure class="mat" data-views={views.length > 1 ? JSON.stringify(data) : undefined}>
       <div class="pic">
-        <svg viewBox={data[0].v} role="img" aria-label={`${f.name}: where it is on the page`}>
+        <svg viewBox={data[0].v} role="img" aria-label="Where it is on the page">
           <use href={`#${sheet}`} />
           {first.marks.length ? <Marks rects={first.marks} arm={first.v[2] * 0.045} /> : null}
         </svg>
@@ -1224,11 +1259,11 @@ function Crops({ f, page, sheet = 'pg' }: { f: Finding; page: any; sheet?: strin
                   {total - first.n} more further {views[1].v[1] > first.v[1] ? 'down' : 'up'}
                 </span>
                 <span class="crop-nav" hidden>
-                  <button type="button" data-prev aria-label={`${f.name}: previous place`}>
+                  <button type="button" data-prev aria-label="Previous place">
                     Back
                   </button>
                   <span class="crop-pos">1 of {views.length}</span>
-                  <button type="button" data-next aria-label={`${f.name}: next place`}>
+                  <button type="button" data-next aria-label="Next place">
                     Next
                   </button>
                 </span>
@@ -1274,14 +1309,21 @@ export function FindingItem({
         {f.discount && !withheld ? <p class="f-disc">{f.discount}</p> : null}
         {f.id ? (
           <p class="f-rule">
-            Rule <code>{f.id}</code>
+            Rule{' '}
+            {PATTERN_BY_ID.has(f.id) ? (
+              <a href={`/docs#rule-${f.id}`}>
+                <code>{f.id}</code>
+              </a>
+            ) : (
+              <code>{f.id}</code>
+            )}
             {f.label && f.label !== f.name ? `, "${f.label}"` : ''}
           </p>
         ) : null}
         {!page && !withheld && f.where.length ? (
           <ul class="f-places">
-            {f.where.map((w) => (
-              <li>{w.s}</li>
+            {namePlaces(f.where).map((place) => (
+              <li>{place}</li>
             ))}
           </ul>
         ) : null}
@@ -1366,7 +1408,7 @@ function cliTarget(slim: any): string {
 // Hand the work to a coding tool.
 export function FixesPanel({ slim, view, prompt }: { slim: any; view: any; prompt: string }) {
   const drift = (slim.system?.drift || []).length;
-  if (!view.fixes.length && !drift) {
+  if (!hasFixes(slim, view)) {
     return view.breakdownAvailable ? null : (
       <div id="fixes">
         <h2 class="h2">Get the fix list</h2>
@@ -1379,7 +1421,7 @@ export function FixesPanel({ slim, view, prompt }: { slim: any; view: any; promp
       </div>
     );
   }
-  const what = view.fixes.length
+  const what = view.fixes.some((f: any) => f.weight > 0)
     ? 'It lists every finding with the reason, the fix and where it is on the page.'
     : `The page matches no habits, but it differs from its DESIGN.md in ${many(drift, 'place', 'places')}. The prompt lists them.`;
   return (
@@ -2124,7 +2166,7 @@ export function ResultBody({
 export function unsavedResult(slim: any): { id: string; html: string; script: string } {
   const view = buildResultView(slim);
   const prompt = assembleFixPrompt(slim, view);
-  const canFix = view.fixes.length > 0 || (slim.system?.drift || []).length > 0;
+  const canFix = hasFixes(slim, view);
   const node = (
     <>
       <ResultBody slim={slim} view={view} prompt={prompt} canFix={canFix} isPrivate />

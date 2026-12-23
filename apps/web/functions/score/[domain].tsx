@@ -48,6 +48,7 @@ import {
   ShareEmbed,
   assembleFixPrompt,
   buildResultView,
+  hasFixes,
   resultScript,
 } from '../_result.js';
 
@@ -387,7 +388,7 @@ export async function onRequestGet({ params, request, env }) {
     : `${domain} scored ${latest.grade} (${latest.score}/100) on the AI-design-slop detector. ${latest.verdict || ''}`;
   const badgeMd = `[![slop](${origin}/badge/${domain}.svg)](${pageUrl})`;
   const prompt = assembleFixPrompt(latest, view);
-  const canFix = view.fixes.length > 0 || (latest.system?.drift || []).length > 0;
+  const canFix = hasFixes(latest, view);
   const script = resultScript({
     shareText,
     shareUrl: pageUrl,

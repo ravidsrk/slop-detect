@@ -105,6 +105,24 @@ test('evidence comes from someone else’s page: it is cut short and never break
   );
 });
 
+test('words quoted from a page come without its emoji, and nothing is left to quote of one', () => {
+  const pill = (text) => foundText({ id: 'hero_eyebrow_pill', evidence: { text } });
+  expect(pill('✨ Now in beta 🚀')).toBe('It says "Now in beta".');
+  expect(pill('✨')).toBe(null);
+  expect(
+    foundText({ id: 'buzzword_density', evidence: { samples: ['⚡️', 'supercharge 🔥'] } })
+  ).toBe('For example "supercharge".');
+});
+
+test('sparkles are counted as icons, never as half a hit', () => {
+  const sparkles = (evidence) => foundText({ id: 'ai_sparkle_badges', evidence });
+  expect(sparkles({ emojiHits: 1, svgHits: 0.5, count: 2 })).toBe('2 sparkles on the page.');
+  expect(sparkles({ emojiHits: 1, svgHits: 0.5 }), 'a scan from before').toBe(
+    '2 sparkles on the page.'
+  );
+  expect(sparkles({ emojiHits: 1, svgHits: 0, count: 1 })).toBe('1 sparkle on the page.');
+});
+
 test('places on the page: five at most, whole numbers, and only real rectangles', () => {
   const at = (selector, rect) => ({ selector, rect });
   const spots = whereFound({
@@ -130,4 +148,12 @@ test('places on the page: five at most, whole numbers, and only real rectangles'
   ]);
   expect(whereFound(null)).toEqual([]);
   expect(whereFound({ locations: 'h1' })).toEqual([]);
+});
+
+test('a place that starts outside the page is cut off at its edge, not pushed inward', () => {
+  const blob = (x, y) => ({ selector: 'div.blob', rect: { x, y, width: 520, height: 420 } });
+  const where = (x, y) => whereFound({ locations: [blob(x, y)] })[0].r;
+  expect(where(-140, -120)).toEqual([0, 0, 380, 300]);
+  expect(where(880, 540)).toEqual([880, 540, 520, 420]);
+  expect(where(-600, 40), 'nothing of it is on the page').toBeUndefined();
 });

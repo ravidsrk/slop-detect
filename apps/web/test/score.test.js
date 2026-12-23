@@ -3,8 +3,10 @@
 
 import { test, expect, vi } from 'vitest';
 import { saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
+import { onRequestGet as resultGet } from '../functions/r/[id].tsx';
 import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
 import { onRequestGet } from '../functions/score/[domain].tsx';
+import { assembleFixPrompt, buildResultView } from '../functions/_result.tsx';
 
 function makeKv(seed = {}) {
   const store = new Map(Object.entries(seed));
@@ -221,9 +223,58 @@ test('every finding shows its reason and its fix without a click', async () => {
   const item = html.match(/<li class="f" id="f-slop_fonts"[^>]*>[\s\S]*?<\/li>/);
   expect(item, 'the finding is in the list').toBeTruthy();
   expect(item[0]).toMatch(/Fix:/);
-  expect(item[0]).toContain('slop_fonts'); // the rule id is there for people who look it up
+  // The rule id is there for people who look it up, and leads to its entry in the docs.
+  expect(item[0]).toMatch(/<a href="\/docs#rule-slop_fonts"><code>slop_fonts<\/code><\/a>/);
   expect(item[0]).not.toMatch(/<li[^>]*\shidden/);
   expect(item[0]).not.toMatch(/aria-expanded/);
+});
+
+test('a rule the catalogue no longer has is named, but not linked to nowhere', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [{ id: 'gone_rule', label: 'A rule from long ago', short: 'Long ago', weight: 3 }],
+  });
+  await saveResult(kv, s);
+  await recordScan(kv, s);
+  const { html } = await render(kv, 'ex.com');
+  expect(html).toContain('<code>gone_rule</code>');
+  expect(html).not.toContain('#rule-gone_rule');
+});
+
+test('a withheld page gives away nothing that was measured, and the scan itself shows it', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [
+      {
+        id: 'nested_cards',
+        label: 'Nested cards',
+        short: 'Nested',
+        weight: 4,
+        points: 4,
+        found: '7 cards sit inside another card.',
+        where: [{ s: 'div.their-card', r: [111, 222, 333, 144] }],
+      },
+    ],
+    page: { width: 1280, height: 2000, base: 9, blocks: [[97, 203, 611, 59, 'h', 1]] },
+    path: [26],
+  });
+  await saveResult(kv, s);
+  await recordScan(kv, s);
+  const env = { RESULTS: kv };
+  const pageOf = async (get, path, params) => {
+    const res = await get({ params, env, request: { url: `https://slop-detect.com${path}` } });
+    return res.text();
+  };
+  const measured = ['7 cards sit', 'their-card', '4 points', '<svg viewBox="0 0 1280'];
+  const shared = await pageOf(resultGet, '/r/sc0re001', { id: 'sc0re001' });
+  for (const fact of measured) expect(shared, fact).toContain(fact);
+  for (const [get, path] of [
+    [onRequestGet, '/score/ex.com'],
+    [reportGet, '/report/ex.com'],
+  ]) {
+    const html = await pageOf(get, path, { domain: 'ex.com' });
+    for (const fact of measured) expect(html, `${path}: ${fact}`).not.toContain(fact);
+  }
 });
 
 test('loading placeholder renders a scanning skeleton (?preview=loading)', async () => {
@@ -469,6 +520,72 @@ test('copy-axis triggered tells appear in FixesPanel and assembleFixPrompt', asy
   await recordScan(kv, s);
   const { html } = await render(kv, 'ex.com');
   expect(html).toContain('AI buzzword density');
+});
+
+// A page with one habit that costs points, found three times, and one rule on trial.
+const TWO_RULES = slim({
+  url: 'https://ex.com/pricing',
+  finalUrl: 'https://ex.com/pricing',
+  score: 14,
+  tier: 'Mild',
+  patternsFlagged: 2,
+  patternsTotal: 45,
+  triggered: [
+    {
+      id: 'icon_card_grid',
+      label: 'Identical feature cards with icon on top',
+      weight: 4,
+      points: 4,
+      found: '3 matching cards, each with an icon.',
+      where: [{ s: 'article.card' }, { s: 'article.card' }, { s: 'article.card' }],
+    },
+    { id: 'hero_accent_word', label: 'Accent word inside H1', weight: 0, where: [{ s: 'h1' }] },
+  ],
+});
+
+test('the fix prompt says what to change, where, and where to check the result', () => {
+  const s = {
+    ...TWO_RULES,
+    system: { score: 70, tier: 'Drifting', drift: [{ id: 'colors', message: '#7c3aed is new' }] },
+  };
+  const prompt = assembleFixPrompt(s, buildResultView(s));
+  expect(prompt).toContain('https://ex.com/pricing');
+  expect(prompt).toMatch(/### 1\. Identical feature cards with icon on top \(\+4\)/);
+  expect(prompt).toContain('3 matching cards, each with an icon.');
+  expect(prompt, 'the same place is named once').toContain('Where: `article.card` (3 times)');
+  expect(prompt).toMatch(/## Design-system drift \(70\/100, Drifting\)[\s\S]*#7c3aed is new/);
+
+  // A rule on trial is no order: it stays out of the list, and says that it costs nothing.
+  const [orders, noticed] = prompt.split('## Also noticed');
+  expect(orders).not.toContain('Accent word inside H1');
+  expect(noticed).toMatch(/cost no points[\s\S]*- Accent word inside H1\. [A-Z]/);
+  // Scanning the live page right after an edit would show the old score.
+  expect(prompt).toMatch(/scan the page again where your changes run.*localhost/);
+
+  // The same page after its owner kept the numbers private.
+  const hidden = { ...s, withheld: true };
+  const withheld = assembleFixPrompt(hidden, buildResultView(hidden));
+  expect(withheld).toContain('Identical feature cards with icon on top');
+  for (const secret of ['14/100', '(+4)', '3 matching', 'article.card', '70/100', 'Drifting']) {
+    expect(withheld, secret).not.toContain(secret);
+  }
+});
+
+test('a page that only trips rules on trial is done: no prompt, and a next step instead', async () => {
+  const [, onTrial] = TWO_RULES.triggered;
+  const s = { ...TWO_RULES, score: 0, tier: 'Clean', grade: 'A+', triggered: [onTrial] };
+  const kv = makeKv();
+  await saveResult(kv, s);
+  const res = await resultGet({
+    params: { id: s.id },
+    env: { RESULTS: kv },
+    request: { url: `https://slop-detect.com/r/${s.id}` },
+  });
+  const html = await res.text();
+  expect(html).toContain('Also noticed, but not counted:');
+  expect(html).not.toContain('id="copyFix"');
+  expect(html).not.toContain('Fix it with your coding tool');
+  expect(assembleFixPrompt(s, buildResultView(s))).toMatch(/2 of 45 patterns, none of which cost/);
 });
 
 test('/r/:id has the live AI-readability check and the DESIGN.md comparison on shared permalinks', async () => {

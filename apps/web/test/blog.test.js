@@ -45,6 +45,18 @@ test('/blog/<slug>.md serves the raw markdown twin', async () => {
   expect(md).toMatch(/^# How the slop score works/);
 });
 
+test('every post opens with a drawing, and an old one says what has changed since', async () => {
+  const pageOf = async (slug) =>
+    (await postGet({ params: { slug }, request: req(`/blog/${slug}`) })).text();
+  for (const post of POSTS) {
+    const [html, md] = await Promise.all([pageOf(post.slug), pageOf(`${post.slug}.md`)]);
+    expect(html, post.slug).toMatch(/<figure class="fg">[\s\S]*?<\/figure>/);
+    expect(html.includes('Since this was written'), post.slug).toBe(Boolean(post.note));
+    expect(md.includes(`**Update:** ${post.note}`), post.slug).toBe(Boolean(post.note));
+  }
+  expect(POSTS.some((post) => post.note)).toBe(true);
+});
+
 test('unknown slug returns 404', async () => {
   const res = await postGet({ params: { slug: 'nope' }, request: req('/blog/nope') });
   expect(res.status).toBe(404);

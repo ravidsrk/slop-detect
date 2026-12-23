@@ -15,6 +15,14 @@ import { sanitizeUntrustedScalar } from './sanitize.js';
 
 // ── measured facts ───────────────────────────────────────────────────────────
 const factClean = (v: unknown, max = 60) => sanitizeUntrustedScalar(v, max);
+// Words quoted from the page, without its emoji. Sparkles have a rule of their own, a wide
+// character pushes a terminal's columns out of line, and a page that quotes ✨ scores like
+// one that uses it.
+const factQuote = (v: unknown, max: number) =>
+  factClean(
+    String(v ?? '').replace(/[\u2729\u2734\u2735]|\ufe0f|\u200d|\p{Emoji_Presentation}/gu, ''),
+    max
+  );
 const factNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const factMany = (n: number, one: string, more: string) =>
   `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
@@ -63,7 +71,10 @@ const RULE_FACTS: Record<string, (e: any) => string | null> = {
     e.fontSize
       ? `A centered ${Math.round(factNum(e.fontSize))}px headline in ${factFace(e.family) || 'a default font'}.`
       : null,
-  hero_eyebrow_pill: (e) => (e.text ? `It says "${factClean(e.text, 60)}".` : null),
+  hero_eyebrow_pill: (e) => {
+    const says = factQuote(e.text, 60);
+    return says ? `It says "${says}".` : null;
+  },
   perma_dark_mode: (e) =>
     factNum(e.totalParas)
       ? `${factNum(e.greyParas)} of ${factNum(e.totalParas)} paragraphs are mid-grey.`
@@ -89,7 +100,8 @@ const RULE_FACTS: Record<string, (e: any) => string | null> = {
       ? `${factMany(e.blobs, 'blurred shape', 'blurred shapes')} behind the content.`
       : null,
   ai_sparkle_badges: (e) => {
-    const n = factNum(e.emojiHits) + factNum(e.svgHits);
+    // An unlabelled icon scores half a hit, so count the icons, not the hits.
+    const n = factNum(e.count) || Math.ceil(factNum(e.emojiHits) + factNum(e.svgHits));
     return n ? `${factMany(n, 'sparkle', 'sparkles')} on the page.` : null;
   },
   cream_default_bg: (e) =>
@@ -122,9 +134,10 @@ function factQuotes(e: any): string | null {
       ? e.samples.map((s: any) => (typeof s === 'string' ? s : s?.text))
       : [];
   const words = list
-    .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+    .map((s) => (typeof s === 'string' ? factQuote(s, 40) : ''))
+    .filter(Boolean)
     .slice(0, 3)
-    .map((s) => `"${factClean(s, 40)}"`);
+    .map((s) => `"${s}"`);
   return words.length ? `For example ${words.join(', ')}.` : null;
 }
 
@@ -161,13 +174,13 @@ export function whereFound(p: { locations?: any[]; evidence?: any } | null): Spo
     if (typeof s !== 'string' || !s.trim()) continue;
     const spot: Spot = { s: factClean(s, 120) };
     const r = loc?.rect;
-    if (r && factNum(r.width) > 0 && factNum(r.height) > 0) {
-      spot.r = [
-        spotInt(r.x, 20000),
-        spotInt(r.y, 200000),
-        spotInt(r.width, 20000),
-        spotInt(r.height, 200000),
-      ];
+    if (r) {
+      // Only the part that is on the page: decoration often starts above or left of it.
+      const left = factNum(r.x);
+      const top = factNum(r.y);
+      const width = spotInt(factNum(r.width) + Math.min(0, left), 20000);
+      const height = spotInt(factNum(r.height) + Math.min(0, top), 200000);
+      if (width && height) spot.r = [spotInt(left, 20000), spotInt(top, 200000), width, height];
     }
     out.push(spot);
   }

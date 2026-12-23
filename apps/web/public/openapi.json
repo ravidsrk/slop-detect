@@ -44,7 +44,7 @@
     },
     {
       "name": "monitor",
-      "description": "Monitor a domain: daily re-scans, regression + design-drift email alerts (double opt-in)."
+      "description": "Watch a domain. On a waitlist for now: your baseline is recorded when you register, and the daily checks and emails (double opt-in) start at launch."
     },
     {
       "name": "directory",
@@ -275,7 +275,7 @@
           "monitor"
         ],
         "summary": "Start (or stop) monitoring a domain.",
-        "description": "Subscribe a domain to daily re-scans with regression alerts (double opt-in: no email is sent until the address confirms). `system: true` also checks the domain against its <origin>/DESIGN.md and alerts on design drift. `list: true` adds the domain to the public directory once the address is confirmed, with a link to the site (`rel=\"ugc nofollow\"`). Flags are omit-preserves: only send a flag to change it. `unsubscribe: true` (with the matching email) stops monitoring and delists. Once claimed, only the same email may modify a domain (403 otherwise).",
+        "description": "Register a domain to be watched. Monitoring is on a waitlist for now (`alertsActive: false` in the answer): your baseline is recorded now, and the daily re-scans and regression emails start at launch. Double opt-in: nothing is emailed until the address confirms. `system: true` also checks the domain against its <origin>/DESIGN.md. `list: true` adds the domain to the public directory once the address is confirmed, with a link to the site (`rel=\"ugc nofollow\"`). Flags are omit-preserves: only send a flag to change it. `unsubscribe: true` (with the matching email) stops monitoring and delists. Once claimed, only the same email may modify a domain (403 otherwise).",
         "security": [
           {},
           {

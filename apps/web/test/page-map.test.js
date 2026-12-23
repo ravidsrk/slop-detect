@@ -165,6 +165,25 @@ test('marks follow the elements when the page moved after it was scored', async 
   expect(signals.gradient_text.locations[1].rect.y, 'nonsense is ignored').toBe(900);
 });
 
+test('decoration that starts outside the page keeps its real position', async () => {
+  const rect = { x: -140, y: -120, width: 520, height: 420 };
+  const signals = {
+    aurora_mesh_gradient: { triggered: true, locations: [{ selector: 'div.orb', rect }] },
+  };
+  let asked = '';
+  await mapPage(async (script) => {
+    asked = script;
+    return { ...outline([[0, 0, 1280, 60, 'b', 8]]), spots: [[-160, -90, 520, 420]] };
+  }, signals);
+  expect(asked, 'looked up where it really is').toContain('["div.orb",-140,-120,520,420]');
+  expect(signals.aurora_mesh_gradient.locations[0].rect).toEqual({
+    x: -160,
+    y: -90,
+    width: 520,
+    height: 420,
+  });
+});
+
 test('a page that never answers, or breaks, costs the outline and nothing else', async () => {
   const started = Date.now();
   expect(await mapPage(() => new Promise(() => {}), {}, { timeoutMs: 40 })).toBe(null);
