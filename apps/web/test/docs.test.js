@@ -334,7 +334,7 @@ test('docs.md has the same sections and the same sentences as the page', async (
   const md = read('../public/docs.md');
   const sections = docs.CONTENTS.flatMap((c) => c.items.map(([, label]) => label));
   expect(md.match(/^## .+$/gm).map((h) => h.slice(3))).toEqual(sections);
-  expect([...html.matchAll(/<h2 class="h2" id="[a-z]+-h">([^<]+)</g)].map((m) => m[1])).toEqual([
+  expect([...html.matchAll(/<h2 class="h2" id="[a-z-]+-h">([^<]+)</g)].map((m) => m[1])).toEqual([
     ...sections,
     'See it on your own page',
   ]);

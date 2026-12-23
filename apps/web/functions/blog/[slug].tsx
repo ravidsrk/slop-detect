@@ -1,69 +1,62 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /blog/<slug>      → the post, server-rendered (anti-slop, BlogPosting JSON-LD).
-// GET /blog/<slug>.md    → the raw markdown twin, the AEO convention we preach.
+// GET /blog/<slug>     the post
+// GET /blog/<slug>.md  the same post as Markdown
 //
-// Single source: both come from _posts.ts, so the HTML and the twin never drift.
-//
-// Design (GAP-FILL): a reading column — Newsreader title + headings, Libre Franklin
-// prose, and the design dark "Code block" for any fenced code. Because _posts.ts /
-// mdToHtml stay frozen, the prose <pre>/<code> they emit are styled here to match
-// the shared .cb code block rather than swapping in the component.
+// Both are written from _posts.ts, so they can't drift apart.
 
-import { raw as rawHtml } from 'hono/html';
+import { raw } from 'hono/html';
+import { FIGURE_CSS, Figure } from '../_figures.js';
+import { byline, getPost, mdToHtml, newestFirst, unbroken } from '../_posts.js';
 import { jsonForScript } from '../_render.js';
-import { getPost, mdToHtml } from '../_posts.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from '../_brand.js';
-import { Nav, Footer, SectionLedger, UI_CSS } from '../_ui.js';
+import { Page, ScanEnd } from '../_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
 
-// Reading time from the markdown body, ~200 wpm, floor of one minute.
-function readingMinutes(body: string) {
-  const words = String(body || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
-}
-
 const PAGE_CSS = `
-  .bp-main{max-width:680px;margin:0 auto;padding:48px var(--pad-x) 48px}
-  .bp-back{display:inline-block;font-family:var(--mono);font-size:12.5px;color:var(--text-4);margin-bottom:22px}
+  ${FIGURE_CSS}
+  .bp-back{display:inline-block;margin-bottom:22px;font-size:15px;color:var(--text-3);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
   .bp-back:hover{color:var(--text)}
-  .bp-title{font-family:var(--serif);font-weight:500;font-size:clamp(30px,4vw,42px);line-height:1.15;letter-spacing:-0.02em;color:var(--text);margin:0 0 10px;text-wrap:balance}
-  .bp-meta{font-family:var(--mono);font-size:12.5px;color:var(--text-4);margin-bottom:24px}
-  .bp-fig{margin:0 0 26px;border:1px solid var(--border);border-radius:var(--r-6);background:var(--panel);overflow:hidden}
-  .bp-fig img{display:block;width:100%;height:auto}
+  .bp-title{font-size:clamp(31px,3.1vw,42px);line-height:1.14}
+  .bp-by{margin-top:20px;font-size:15px;color:var(--text-4)}
 
-  /* prose — Libre Franklin body, Newsreader headings, the design code block */
-  .prose{font-family:var(--sans);font-size:var(--fs-body);line-height:1.7;color:var(--text-2)}
-  .prose h2{font-family:var(--serif);font-weight:600;font-size:var(--fs-h3);line-height:1.22;letter-spacing:-0.01em;color:var(--text);margin:34px 0 12px}
-  .prose h3{font-family:var(--serif);font-weight:600;font-size:var(--fs-serif-row);line-height:1.3;color:var(--text);margin:26px 0 8px}
-  .prose h4{font-family:var(--serif);font-weight:600;font-size:18px;line-height:1.35;color:var(--text);margin:22px 0 6px}
-  .prose p{margin:0 0 16px}
-  .prose ul{margin:0 0 16px;padding-left:22px}
-  .prose li{margin:6px 0}
-  .prose a{color:var(--clean-text);text-decoration:underline;text-underline-offset:2px}
-  .prose a:hover{color:var(--text)}
-  /* inline mono: same family, slightly smaller, no background (design "Code block") */
-  .prose code{font-family:var(--mono);font-size:0.92em;color:var(--text)}
-  /* fenced code: the design dark code block */
-  .prose pre{background:#16170F;border-radius:var(--r-5);padding:18px 20px;overflow:auto;margin:0 0 18px}
-  .prose pre code{font-family:var(--mono);font-size:var(--fs-code);line-height:1.75;color:#C9CABF;background:none;white-space:pre}
+  .bp-body{display:grid;grid-template-columns:minmax(0,680px) minmax(0,280px);justify-content:space-between;gap:56px;padding-top:64px;align-items:start}
+  .bp-note{margin-bottom:34px;border:1px solid var(--border-btn);border-radius:8px;padding:18px 20px;font-size:16px;line-height:1.6;color:var(--text-2)}
+  .bp-note strong{display:block;color:var(--text)}
+  .bp-note a,.prose a{color:var(--text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+  .bp-note a:hover,.prose a:hover{color:var(--clean-text);text-decoration-thickness:2px}
 
-  .bp-twin{margin-top:34px;padding-top:18px;border-top:1px solid var(--border);font-family:var(--mono);font-size:12.5px;color:var(--text-4)}
-  .bp-twin a{color:var(--clean-text);text-decoration:underline;text-underline-offset:2px}
-  .bp-twin a:hover{color:var(--text)}
+  .prose{font-family:var(--sans);font-size:18px;line-height:1.7;color:var(--text-2)}
+  .prose h2{font-family:var(--serif);font-weight:500;font-size:30px;line-height:1.2;letter-spacing:-0.014em;color:var(--text);margin:46px 0 14px}
+  .prose h3{font-family:var(--sans);font-weight:600;font-size:20px;line-height:1.35;color:var(--text);margin:32px 0 8px}
+  .prose h4{font-family:var(--sans);font-weight:600;font-size:18px;line-height:1.35;color:var(--text);margin:26px 0 6px}
+  .prose p{margin:0 0 20px}
+  .prose ul{margin:0 0 20px;padding-left:22px}
+  .prose li{margin:10px 0}
+  .prose li::marker{color:var(--text-5)}
+  .prose code{font-family:var(--mono);font-size:0.88em;color:var(--text);overflow-wrap:anywhere}
+  .prose pre{background:#16170F;border-radius:8px;padding:20px 22px;overflow:auto;margin:0 0 22px}
+  .prose pre code{font-size:14px;line-height:1.75;color:#D2D4CA;white-space:pre-wrap;overflow-wrap:anywhere}
 
-  @media(max-width:640px){.bp-main{padding-left:20px;padding-right:20px}}
+  .bp-more{position:sticky;top:96px;border-top:1.5px solid var(--text);padding-top:16px}
+  .bp-more h2{font-size:16px;font-weight:600;line-height:1.4;color:var(--text)}
+  .bp-more ul{list-style:none;margin-top:4px}
+  .bp-more li a{display:block;padding:12px 0;border-bottom:1px solid var(--border);font-size:16px;line-height:1.45;color:var(--text-2)}
+  .bp-more li a:hover{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+  .bp-md{margin-top:16px;font-size:15px;line-height:1.5;color:var(--text-4)}
+
+  @media(max-width:900px){
+    .bp-body{grid-template-columns:minmax(0,1fr);gap:48px;padding-top:40px}
+    .bp-more{position:static}
+    .prose{font-size:17px}
+    .prose h2{font-size:26px;margin-top:38px}
+  }
 `;
 
 export async function onRequestGet({ params, request }) {
   const origin = new URL(request.url).origin;
   const rawSlug = String(params.slug || '');
   const wantsMd = rawSlug.endsWith('.md');
-  const slug = wantsMd ? rawSlug.slice(0, -3) : rawSlug;
-  const post = getPost(slug);
+  const post = getPost(wantsMd ? rawSlug.slice(0, -3) : rawSlug);
 
   if (!post) {
     return new Response('Post not found', {
@@ -72,10 +65,9 @@ export async function onRequestGet({ params, request }) {
     });
   }
 
-  // Markdown twin: the post body, with a leading H1 + summary, served raw.
   if (wantsMd) {
-    const md = `# ${post.title}\n\n> ${post.summary}\n\n${post.body}\n`;
-    return new Response(md, {
+    const note = post.note ? `**Update:** ${post.note}\n\n` : '';
+    return new Response(`# ${post.title}\n\n> ${post.summary}\n\n${note}${post.body}\n`, {
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
         'Cache-Control': 'public, max-age=600',
@@ -98,62 +90,81 @@ export async function onRequestGet({ params, request }) {
   });
 
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{`${post.title} · slop-detect`}</title>
-        <meta name="description" content={post.summary} />
-        <link rel="canonical" href={url} />
-        <link rel="alternate" type="text/markdown" href={`${url}.md`} />
-        <meta property="og:type" content="article" />
-        <meta property="og:title" content={post.title} />
-        <meta property="og:description" content={post.summary} />
-        <meta property="og:url" content={url} />
-        <meta property="og:image" content={`${ORIGIN}/og.png`} />
-        <meta name="twitter:card" content="summary_large_image" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <script type="application/ld+json">{rawHtml(jsonLd)}</script>
-        {rawHtml(BRAND_FONTS_HEAD)}
-        <style>{rawHtml(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="" />
-        <main class="bp-main">
-          <SectionLedger tag="§" label="notes" />
-          <a class="bp-back" href={`${origin}/blog`}>
-            {rawHtml('&larr; all posts')}
-          </a>
-          <article>
-            <h1 class="bp-title">{post.title}</h1>
-            <div class="bp-meta">
-              {post.date} · {readingMinutes(post.body)} min read
-            </div>
-            {post.image ? (
-              <figure class="bp-fig">
-                <img
-                  src={post.image}
-                  alt={post.imageAlt || post.title}
-                  loading="lazy"
-                  width="1200"
-                  height="675"
-                />
-              </figure>
-            ) : null}
-            <div class="prose">{rawHtml(mdToHtml(post.body))}</div>
-          </article>
-          <div class="bp-twin">
-            Machine-readable twin: <a href={`${url}.md`}>{`${post.slug}.md`}</a>
+    <Page
+      origin={origin}
+      current="/blog"
+      css={PAGE_CSS}
+      head={
+        <>
+          <title>{`${post.title} · slop-detect`}</title>
+          <meta name="description" content={post.summary} />
+          <link rel="canonical" href={url} />
+          <link rel="alternate" type="text/markdown" href={`${url}.md`} />
+          <meta property="og:type" content="article" />
+          <meta property="og:title" content={post.title} />
+          <meta property="og:description" content={post.summary} />
+          <meta property="og:url" content={url} />
+          <meta property="og:image" content={`${ORIGIN}/og.png`} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <script type="application/ld+json">{raw(jsonLd)}</script>
+        </>
+      }
+    >
+      <article>
+        <header class="split">
+          <div class="split-text">
+            <a class="bp-back" href={`${origin}/blog`}>
+              All posts
+            </a>
+            <h1 class="display-page bp-title">{raw(unbroken(post.title))}</h1>
+            <p class="lead">{raw(unbroken(post.summary))}</p>
+            <p class="bp-by">
+              <time datetime={post.date}>{byline(post)}</time>
+            </p>
           </div>
-        </main>
-        <Footer origin={origin} />
-      </body>
-    </html>
+          <div class="split-field">
+            <Figure name={post.figure} />
+          </div>
+        </header>
+        <div class="wrap bp-body">
+          <div>
+            {post.note ? (
+              <aside class="bp-note" aria-label="Update">
+                <strong>Since this was written</strong>
+                {raw(mdToHtml(post.note))}
+              </aside>
+            ) : null}
+            <div class="prose">{raw(mdToHtml(post.body))}</div>
+          </div>
+          <aside class="bp-more" aria-labelledby="bp-more-h">
+            <h2 id="bp-more-h">More posts</h2>
+            <ul>
+              {newestFirst()
+                .filter((p) => p.slug !== post.slug)
+                .map((p) => (
+                  <li>
+                    <a href={`${origin}/blog/${p.slug}`}>{raw(unbroken(p.title))}</a>
+                  </li>
+                ))}
+            </ul>
+            <p class="bp-md">
+              This post is also available as{' '}
+              <a class="link" href={`${url}.md`}>
+                Markdown
+              </a>
+              .
+            </p>
+          </aside>
+        </div>
+      </article>
+
+      <ScanEnd id="post-scan" origin={origin} heading="See how your page does">
+        <p class="sec-p">It takes about 10 seconds and needs no account.</p>
+      </ScanEnd>
+    </Page>
   );
 
-  const html = '<!doctype html>' + doc.toString();
-
-  return new Response(html, {
+  return new Response('<!doctype html>' + doc.toString(), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600' },
   });
 }

@@ -1,80 +1,43 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /blog — the index of posts. Crawlable, server-rendered on the shared light
-// editorial system (anti-slop), with a Blog JSON-LD for AEO. Content lives in
-// _posts.ts (unchanged); this file only re-skins the presentation.
-//
-// Design (GAP-FILL): the export ships no blog screen, so the index borrows the
-// "Research / article cards" vocabulary — a large feature card for the newest
-// post (Newsreader title + a mono date·read-time footer) beside a stack of plain
-// article links (Newsreader 19px + a mono reference tag). Shell, ledger rule, and
-// footer come from the shared _ui library so it reads as the same product.
+// GET /blog: every post, newest first. The newest one opens the page with its drawing.
+// The posts are in _posts.ts, the drawings in _figures.tsx.
 
 import { raw } from 'hono/html';
+import { FIGURE_CSS, Figure } from './_figures.js';
+import { byline, newestFirst, unbroken } from './_posts.js';
 import { jsonForScript } from './_render.js';
-import { POSTS } from './_posts.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { Nav, Footer, SectionLedger, UI_CSS } from './_ui.js';
+import { Page, ScanEnd } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
-
-// Reading time from the markdown body, ~200 wpm, floor of one minute.
-function readingMinutes(body: string) {
-  const words = String(body || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
-}
+const DESCRIPTION =
+  'Notes from building the scan: how the score works, where it falls short, and what changes when the rules do.';
 
 const PAGE_CSS = `
-  .bl-main{max-width:1080px;margin:0 auto;padding:56px var(--pad-x) 48px}
-  .bl-hd{max-width:60ch;margin:22px 0 40px}
-  .bl-h1{font-family:var(--serif);font-weight:500;font-size:clamp(32px,4.2vw,48px);line-height:1.12;letter-spacing:-0.02em;color:var(--text);margin:0 0 12px;text-wrap:balance}
-  .bl-lead{font-size:var(--fs-lead);line-height:1.65;color:var(--text-2);max-width:58ch}
+  ${FIGURE_CSS}
+  .bl-feature{display:block;margin-top:36px;padding-top:28px;border-top:1px solid var(--border)}
+  .bl-feature-title{font-family:var(--serif);font-weight:500;font-size:clamp(24px,2.4vw,30px);line-height:1.2;letter-spacing:-0.012em;color:var(--text)}
+  .bl-feature-sum{margin-top:12px;font-size:17px;line-height:1.6;color:var(--text-2)}
+  .bl-foot{display:block;margin-top:12px;font-size:15px;line-height:1.5;color:var(--text-4)}
+  .bl-feature:hover .bl-feature-title,.bl-link:hover .bl-link-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 
-  /* Research / article cards: a 1.3fr 1fr grid (feature card + a link stack). */
-  .bl-research{display:grid;grid-template-columns:1.3fr 1fr;gap:36px;align-items:start}
-
-  .bl-feature{display:block;border:1px solid var(--border);border-radius:var(--r-6);background:var(--panel);padding:30px 30px 26px;transition:border-color var(--t)}
-  .bl-feature:hover{border-color:var(--text)}
-  .bl-feature-img{display:block;width:100%;height:auto;border:1px solid var(--border-2);border-radius:4px;margin-bottom:18px}
-  .bl-feature-title{font-family:var(--serif);font-weight:500;font-size:var(--fs-h3);line-height:1.25;letter-spacing:-0.01em;color:var(--text)}
-  .bl-feature-sum{font-size:var(--fs-body-sm);line-height:1.6;color:var(--text-3);margin-top:12px;max-width:52ch}
-  .bl-feature-foot{font-family:var(--mono);font-size:12px;color:var(--text-4);margin-top:18px}
-
-  .bl-links{display:flex;flex-direction:column}
-  .bl-link{display:block;padding:18px 0;border-bottom:1px solid var(--border);transition:opacity var(--t)}
-  .bl-link:first-child{padding-top:0}
-  .bl-link:hover{opacity:0.75}
-  .bl-link-title{display:block;font-family:var(--serif);font-weight:500;font-size:19px;line-height:1.35;letter-spacing:-0.01em;color:var(--text)}
-  .bl-link-sum{display:block;font-size:var(--fs-body-sm);line-height:1.6;color:var(--text-4);margin-top:6px;max-width:48ch}
-  .bl-link-tag{display:block;font-family:var(--mono);font-size:12px;color:var(--text-5);margin-top:8px}
-
-  .bl-empty{border:1px solid var(--border);border-radius:var(--r-6);background:var(--panel);padding:30px;color:var(--text-3);font-size:var(--fs-body)}
-  .bl-empty a{color:var(--clean-text);text-decoration:underline;text-underline-offset:2px}
-
-  @media(max-width:900px){.bl-research{grid-template-columns:1fr}}
-  @media(max-width:640px){.bl-main{padding-left:20px;padding-right:20px}}
+  .bl-links{list-style:none;margin-top:28px;border-top:1.5px solid var(--text)}
+  .bl-links li{border-bottom:1px solid var(--border)}
+  .bl-link{display:grid;grid-template-columns:236px minmax(0,1fr);gap:0 32px;align-items:baseline;padding:26px 0 28px}
+  .bl-link .bl-foot{grid-column:1;grid-row:1;margin:0}
+  .bl-link-title{grid-column:2;font-family:var(--serif);font-weight:500;font-size:26px;line-height:1.25;letter-spacing:-0.012em;color:var(--text)}
+  .bl-link-sum{grid-column:2;margin-top:8px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
+  @media(max-width:900px){
+    .bl-link{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+    .bl-link .bl-foot{order:3}
+    .bl-link-sum{margin:0}
+    .bl-link-title{font-size:23px}
+  }
 `;
-
-// One plain article link in the right-hand stack: serif title, an optional
-// summary, and a mono date·read-time reference tag.
-function ArticleLink({ post, origin }) {
-  return (
-    <a class="bl-link" href={`${origin}/blog/${post.slug}`}>
-      <span class="bl-link-title">{post.title}</span>
-      <span class="bl-link-sum">{post.summary}</span>
-      <span class="bl-link-tag">
-        {post.date} · {readingMinutes(post.body)} min read
-      </span>
-    </a>
-  );
-}
 
 export async function onRequestGet({ request }) {
   const origin = new URL(request.url).origin;
-  const posts = POSTS.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-  const [feature, ...rest] = posts;
+  const posts = newestFirst();
+  const [newest, ...rest] = posts;
 
   const jsonLd = jsonForScript({
     '@context': 'https://schema.org',
@@ -91,79 +54,65 @@ export async function onRequestGet({ request }) {
   });
 
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Blog · slop-detect</title>
-        <meta
-          name="description"
-          content="Notes on the AI-design-slop fingerprint: how the score works, why detectors decay, and the durable per-site signal."
-        />
-        <link rel="canonical" href={`${ORIGIN}/blog`} />
-        <meta property="og:title" content="Slop Detector blog" />
-        <meta
-          property="og:description"
-          content="How the slop score works, and why the durable signal is per-site."
-        />
-        <meta property="og:url" content={`${ORIGIN}/blog`} />
-        <meta property="og:image" content={`${ORIGIN}/og.png`} />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <script type="application/ld+json">{raw(jsonLd)}</script>
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="" />
-        <main class="bl-main">
-          <SectionLedger tag="§" label="notes" />
-          <header class="bl-hd">
-            <h1 class="bl-h1">Blog</h1>
-            <p class="bl-lead">
-              Notes on the AI-design-slop fingerprint: how the score works, why detectors decay, and
-              the durable per-site signal.
-            </p>
-          </header>
+    <Page
+      origin={origin}
+      current="/blog"
+      css={PAGE_CSS}
+      head={
+        <>
+          <title>Blog · slop-detect</title>
+          <meta name="description" content={DESCRIPTION} />
+          <link rel="canonical" href={`${ORIGIN}/blog`} />
+          <meta property="og:title" content="Slop Detector blog" />
+          <meta property="og:description" content={DESCRIPTION} />
+          <meta property="og:url" content={`${ORIGIN}/blog`} />
+          <meta property="og:image" content={`${ORIGIN}/og.png`} />
+          <script type="application/ld+json">{raw(jsonLd)}</script>
+        </>
+      }
+    >
+      <div class="split bl-research">
+        <div class="split-text">
+          <h1 class="display-page">Blog</h1>
+          <p class="lead">
+            Notes from building the scan: how the score works, where it falls short, and what
+            changes when the rules do.
+          </p>
+          <a class="bl-feature" href={`${origin}/blog/${newest.slug}`}>
+            <h2 class="bl-feature-title">{raw(unbroken(newest.title))}</h2>
+            <p class="bl-feature-sum">{raw(unbroken(newest.summary))}</p>
+            <span class="bl-foot">{byline(newest)}</span>
+          </a>
+        </div>
+        <div class="split-field">
+          <Figure name={newest.figure} />
+        </div>
+      </div>
 
-          {feature ? (
-            <div class="bl-research">
-              <a class="bl-feature" href={`${origin}/blog/${feature.slug}`}>
-                {feature.image ? (
-                  <img
-                    class="bl-feature-img"
-                    src={feature.image}
-                    alt={feature.imageAlt || feature.title}
-                    loading="lazy"
-                    width="1200"
-                    height="675"
-                  />
-                ) : null}
-                <h2 class="bl-feature-title">{feature.title}</h2>
-                <p class="bl-feature-sum">{feature.summary}</p>
-                <div class="bl-feature-foot">
-                  {feature.date} · {readingMinutes(feature.body)} min read
-                </div>
+      <section class="wrap sec" aria-labelledby="bl-more">
+        <h2 class="h2" id="bl-more">
+          Earlier posts
+        </h2>
+        <ol class="bl-links">
+          {rest.map((p) => (
+            <li>
+              <a class="bl-link" href={`${origin}/blog/${p.slug}`}>
+                <h3 class="bl-link-title">{raw(unbroken(p.title))}</h3>
+                <p class="bl-link-sum">{raw(unbroken(p.summary))}</p>
+                <span class="bl-foot">{byline(p)}</span>
               </a>
-              <div class="bl-links">
-                {rest.map((p) => (
-                  <ArticleLink post={p} origin={origin} />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div class="bl-empty">
-              No notes yet. In the meantime, <a href={`${origin}/`}>scan a page</a>.
-            </div>
-          )}
-        </main>
-        <Footer origin={origin} />
-      </body>
-    </html>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <ScanEnd id="blog-scan" origin={origin} heading="See how your page does">
+        <p class="sec-p">It takes about 10 seconds and needs no account.</p>
+      </ScanEnd>
+    </Page>
   );
 
-  const html = '<!doctype html>' + doc.toString();
-
-  return new Response(html, {
+  return new Response('<!doctype html>' + doc.toString(), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600' },
   });
 }

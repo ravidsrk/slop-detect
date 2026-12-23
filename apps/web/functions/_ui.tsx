@@ -144,6 +144,48 @@ const MONITOR_SCRIPT = `(function(){
   });
 })();`;
 
+// Two drawings the share card (_card.tsx) uses as well.
+export const SCALE_CSS = `
+  /* the 0-100 scale: three bands at their true widths. The active band is coloured and
+     named in bold; green and amber look alike to red-green colour-blind readers, so
+     position and the word always carry the tier. */
+  .scale{--off:#D3D5CC;position:relative;display:block;padding-top:13px}
+  .sc-track{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px}
+  .sc-track i{display:block;height:12px;background:var(--off)}
+  .sc-track i:first-child{border-radius:3px 0 0 3px}
+  .sc-track i:last-child{border-radius:0 3px 3px 0}
+  .scale-clean i:nth-child(1){background:var(--clean)}
+  .scale-mild i:nth-child(2){background:var(--mild)}
+  .scale-heavy i:nth-child(3){background:var(--heavy)}
+  .sc-pin{position:absolute;top:0;left:calc(var(--at)*1%);width:3px;height:29px;margin-left:-1.5px;background:var(--text);transition:left 600ms cubic-bezier(0.3,0,0.2,1)}
+  .sc-pin::before{content:'';position:absolute;top:0;left:-4.5px;border:6px solid transparent;border-top:8px solid var(--text);border-bottom:0}
+  .sc-names{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px;margin-top:9px;font-size:14px;line-height:1.3;color:var(--text-4);white-space:nowrap}
+  .sc-names span+span{text-align:center}
+  .scale-clean .sc-names span:nth-child(1),.scale-mild .sc-names span:nth-child(2),.scale-heavy .sc-names span:nth-child(3){color:var(--text);font-weight:700}
+  .scale-bare .sc-track i{height:8px}
+  .scale-bare .sc-pin{height:23px}
+  .scale-dark{--off:rgba(244,245,242,0.2)}
+  .scale-dark .sc-pin{background:var(--d-text)}
+  .scale-dark .sc-pin::before{border-top-color:var(--d-text)}
+  .scale-dark .sc-names{color:var(--d-text-3)}
+  .scale-dark.scale-clean .sc-names span:nth-child(1),.scale-dark.scale-heavy .sc-names span:nth-child(3){color:var(--d-text)}
+  .scale-dark.scale-clean i:nth-child(1){background:var(--clean-dark)}
+  .scale-dark.scale-heavy i:nth-child(3){background:#E05A47}
+`;
+export const MARK_CSS = `
+  /* marks: red corner brackets around a place on a page, with the habit's name */
+  .pic{position:relative;display:block;background:var(--panel);overflow:hidden;border-radius:4px}
+  .pic>svg,.pic>img,.pic>picture>img{display:block;width:100%;height:auto}
+  .pic>.mks{position:absolute;inset:0;height:100%}
+  .mk-halo,.mk-line{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:square}
+  .mk-halo{stroke:#FBFBF9;stroke-width:6}
+  .mk-line{stroke:#C9402E;stroke-width:3}
+  .mk-tag{position:absolute;display:block;background:#A83223;color:#FBFBF9;font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .mk-tag span{display:block}
+  .tags-s{display:none}
+  .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
+`;
+
 // ── component styles ───────────────────────────────────────────────────────────
 // Light-first; references the BRAND_CSS tokens so there is one source of truth.
 // Literal hexes appear only where a token does not exist (the translucent nav
@@ -248,32 +290,7 @@ export const UI_CSS = `
   .stb-tier{font-weight:700}
   .stb-meta{color:var(--text-3)}
 
-  /* the 0-100 scale: three bands at their true widths. The active band is coloured and
-     named in bold; green and amber look alike to red-green colour-blind readers, so
-     position and the word always carry the tier. */
-  .scale{--off:#D3D5CC;position:relative;display:block;padding-top:13px}
-  .sc-track{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px}
-  .sc-track i{display:block;height:12px;background:var(--off)}
-  .sc-track i:first-child{border-radius:3px 0 0 3px}
-  .sc-track i:last-child{border-radius:0 3px 3px 0}
-  .scale-clean i:nth-child(1){background:var(--clean)}
-  .scale-mild i:nth-child(2){background:var(--mild)}
-  .scale-heavy i:nth-child(3){background:var(--heavy)}
-  .sc-pin{position:absolute;top:0;left:calc(var(--at)*1%);width:3px;height:29px;margin-left:-1.5px;background:var(--text);transition:left 600ms cubic-bezier(0.3,0,0.2,1)}
-  .sc-pin::before{content:'';position:absolute;top:0;left:-4.5px;border:6px solid transparent;border-top:8px solid var(--text);border-bottom:0}
-  .sc-names{display:grid;grid-template-columns:minmax(0,10fr) minmax(0,18fr) minmax(0,72fr);gap:2px;margin-top:9px;font-size:14px;line-height:1.3;color:var(--text-4);white-space:nowrap}
-  .sc-names span+span{text-align:center}
-  .scale-clean .sc-names span:nth-child(1),.scale-mild .sc-names span:nth-child(2),.scale-heavy .sc-names span:nth-child(3){color:var(--text);font-weight:700}
-  .scale-bare .sc-track i{height:8px}
-  .scale-bare .sc-pin{height:23px}
-  .scale-dark{--off:rgba(244,245,242,0.2)}
-  .scale-dark .sc-pin{background:var(--d-text)}
-  .scale-dark .sc-pin::before{border-top-color:var(--d-text)}
-  .scale-dark .sc-names{color:var(--d-text-3)}
-  .scale-dark.scale-clean .sc-names span:nth-child(1),.scale-dark.scale-heavy .sc-names span:nth-child(3){color:var(--d-text)}
-  .scale-dark.scale-clean i:nth-child(1){background:var(--clean-dark)}
-  .scale-dark.scale-heavy i:nth-child(3){background:#E05A47}
-
+  ${SCALE_CSS}
   /* a histogram standing on the same 0-100 scale */
   .hist{--off:#D3D5CC;position:relative}
   .hist.is-marked{padding-top:26px}
@@ -298,25 +315,18 @@ export const UI_CSS = `
   .sec:last-child{padding-bottom:var(--section)}
   .sec-p{margin-top:14px;max-width:62ch;font-size:17px;line-height:1.6;color:var(--text-2)}
 
+  .scan-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:28px 64px;align-items:center}
+  .scan-end .sec-p,.scan-end .cta-manifesto{margin-top:12px}
+
   /* split: words on paper, and on the right a deep-green table that runs to the edge of
      the screen. A page under inspection always lies on the green table. */
   .split{display:grid;grid-template-columns:minmax(var(--pad-x),1fr) minmax(0,500px) minmax(0,636px) minmax(var(--pad-x),1fr)}
   .split-text{grid-column:2;min-width:0;padding:56px 48px 56px 0}
+  .split-text .lead{margin-top:20px}
   .split-field{--d-text-2:var(--f-text-2);--d-text-3:var(--f-text-3);grid-column:3/-1;min-width:0;background:var(--field);color:var(--d-text-2);padding:48px 0 36px 48px;display:grid;grid-template-columns:minmax(0,588px) minmax(var(--pad-x),1fr);align-content:center}
   .split-field>*{grid-column:1;min-width:0}
 
-  /* marks: red corner brackets around a place on a page, with the habit's name */
-  .pic{position:relative;display:block;background:var(--panel);overflow:hidden;border-radius:4px}
-  .pic>svg,.pic>img,.pic>picture>img{display:block;width:100%;height:auto}
-  .pic>.mks{position:absolute;inset:0;height:100%}
-  .mk-halo,.mk-line{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:square}
-  .mk-halo{stroke:#FBFBF9;stroke-width:6}
-  .mk-line{stroke:#C9402E;stroke-width:3}
-  .mk-tag{position:absolute;display:block;background:#A83223;color:#FBFBF9;font-size:13px;font-weight:600;line-height:19px;padding:3px 8px 2px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .mk-tag span{display:block}
-  .tags-s{display:none}
-  .pic-cap{margin-top:14px;font-size:14px;line-height:1.5}
-
+  ${MARK_CSS}
   /* live badge: the only element with a shadow */
   .live-badge{display:inline-flex;font-family:var(--mono);font-weight:700;font-size:12px;border-radius:4px;overflow:hidden;box-shadow:var(--shadow-badge);font-variant-numeric:tabular-nums}
   .lb-l{background:#16170F;color:#F4F5F2;padding:3px 8px}
@@ -372,7 +382,7 @@ export const UI_CSS = `
   .cta-manifesto{font-family:var(--serif);font-style:italic;font-size:var(--fs-quote-lg);line-height:1.4;color:var(--text-3);margin-top:28px}
 
   @media(max-width:900px){
-    .split{grid-template-columns:minmax(0,1fr)}
+    .split,.scan-end{grid-template-columns:minmax(0,1fr)}
     .split-text{grid-column:1;padding:40px var(--pad-x) 36px}
     .split-field{grid-column:1;grid-template-columns:minmax(0,1fr);padding:28px var(--pad-x) 26px}
     .nav-links{display:none}
@@ -749,6 +759,33 @@ export function ScanInput({
         {label}
       </button>
     </form>
+  );
+}
+
+// How a page made for reading ends: what to do next, with the scan box beside it.
+export function ScanEnd({
+  id,
+  heading,
+  origin = '',
+  children,
+}: {
+  id: string;
+  heading: string;
+  origin?: string;
+  children?: any;
+}) {
+  return (
+    <section class="wrap sec" aria-labelledby={`${id}-h`}>
+      <div class="scan-end">
+        <div>
+          <h2 class="h2" id={`${id}-h`}>
+            {heading}
+          </h2>
+          {children}
+        </div>
+        <ScanInput variant="hero" action={`${origin}/score`} id={id} label="Scan" />
+      </div>
+    </section>
   );
 }
 
