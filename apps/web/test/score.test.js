@@ -277,6 +277,34 @@ test('a withheld page gives away nothing that was measured, and the scan itself 
   }
 });
 
+test('what was hidden during the scan is named, by the name it has in the code', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [
+      {
+        id: 'gradient_text',
+        label: 'Gradient text',
+        short: 'Gradient',
+        weight: 6,
+        points: 6,
+        where: [{ s: 'span.w-\\[10px\\].\\32 xl\\:flex' }],
+      },
+    ],
+    page: { width: 1280, height: 2000, base: 9, blocks: [[97, 203, 611, 59, 'h', 1]] },
+  });
+  await saveResult(kv, s);
+  const res = await resultGet({
+    params: { id: s.id },
+    env: { RESULTS: kv },
+    request: { url: `https://slop-detect.com/r/${s.id}` },
+  });
+  const html = await res.text();
+  expect(html).toContain('This was hidden when we scanned the page');
+  expect(html).toContain('<li>span.w-[10px].2xl:flex</li>');
+  expect(html).toContain('Where: `span.w-[10px].2xl:flex`');
+  expect(html).not.toContain('This is about the whole page');
+});
+
 test('loading placeholder renders a scanning skeleton (?preview=loading)', async () => {
   const { status, html } = await render(makeKv(), 'ex.com', { query: '?preview=loading' });
   expect(status).toBe(200);

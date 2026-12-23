@@ -233,13 +233,35 @@ test('decoration that starts outside the page keeps its real position', async ()
     asked = script;
     return { ...outline([[0, 0, 1280, 60, 'b', 8]]), spots: [[-160, -90, 520, 420]] };
   }, signals);
-  expect(asked, 'looked up where it really is').toContain('["div.orb",-140,-120,520,420]');
+  expect(asked, 'looked up where it really is').toContain('["div.orb",-140,-120,520,420,');
   expect(signals.aurora_mesh_gradient.locations[0].rect).toEqual({
     x: -160,
     y: -90,
     width: 520,
     height: 420,
   });
+});
+
+test('a place where nothing can be seen has no position, once the page has been scrolled', async () => {
+  const placed = async (options) => {
+    const locations = [10, 500, 900].map((y) => ({
+      selector: `.at-${y}`,
+      rect: { x: 10, y, width: 200, height: 40 },
+    }));
+    // The page answers with each box, and how much of it shows. The first is a closed menu.
+    const spots = [0, 1, 0.4].map((shows, i) => [10, [10, 500, 900][i], 200, 40, shows]);
+    const signals = { nested_cards: { triggered: true, locations } };
+    await mapPage(
+      async () => ({ ...outline([[0, 0, 1280, 60, 'b', 8]]), spots }),
+      signals,
+      options
+    );
+    expect(locations.map((l) => l.selector)).toEqual(['.at-10', '.at-500', '.at-900']);
+    return locations.map((l) => l.rect?.y);
+  };
+  expect(await placed({ wake: true })).toEqual([undefined, 500, 900]);
+  // Without scrolling, whatever fades in later on is still invisible. That says nothing.
+  expect(await placed({})).toEqual([10, 500, 900]);
 });
 
 test('a page that never answers, or breaks, costs the outline and nothing else', async () => {
@@ -250,27 +272,46 @@ test('a page that never answers, or breaks, costs the outline and nothing else',
   expect(await mapPage(async () => ({ blocks: 3 }), null)).toBe(null);
 });
 
-test('the picture: the whole page first, then the close-ups, within its time', async () => {
+test('the picture: the page, the overview, then the close-ups, within its time', async () => {
   const shots = [];
+  let scripts = true;
   const page = {
+    async setJavaScriptEnabled(on) {
+      scripts = on;
+    },
     async screenshot(options) {
+      expect(scripts, 'nothing may move the page now').toBe(false);
       shots.push(options.clip);
       return Buffer.from('jpeg');
     },
   };
-  const views = [
-    [0, 0, 1280, 1100],
-    [300, 200, 600, 300],
-    [100, 3300, 600, 300],
-  ];
-  const parts = await takePagePicture(page, outline([]), views);
-  expect(parts.map((p) => [p.x, p.y, p.w, p.h])).toEqual([[0, 0, 1280, 4000], ...views]);
+  const tall = { ...outline([]), height: 9000 };
+  const overview = [0, 0, 1280, 1100];
+  const near = [300, 200, 600, 300];
+  const nearToo = [300, 900, 600, 300];
+  const [far, farToo, farther] = [6000, 7000, 8000].map((y) => [100, y, 600, 300]);
+  const parts = await takePagePicture(page, tall, overview, [
+    [near, farToo, nearToo],
+    [far, farther],
+  ]);
+  // Each finding opens with its first place, so those come first: the ones that the picture
+  // of the whole page doesn't reach before the rest. `nearToo` is on that picture already.
+  expect(parts.map((p) => [p.x, p.y, p.w, p.h])).toEqual([
+    [0, 0, 1280, 5200],
+    overview,
+    far,
+    near,
+    farToo,
+    farther,
+  ]);
   expect(parts.every((p) => /^data:image\/jpeg;base64,/.test(p.src))).toBe(true);
   expect(shots[0].scale).toBe(0.5);
 
-  expect(await takePagePicture(page, null, views)).toBe(null);
+  expect(await takePagePicture(page, null, overview)).toBe(null);
   const stuck = { screenshot: () => new Promise(() => {}) };
-  expect(await takePagePicture(stuck, outline([]), views, { timeoutMs: 120 })).toBe(null);
+  expect(await takePagePicture(stuck, tall, overview, [], { timeoutMs: 120 })).toBe(null);
   const broken = { screenshot: () => Promise.reject(new Error('closed')) };
-  expect(await takePagePicture(broken, outline([]), views)).toBe(null);
+  expect(await takePagePicture(broken, tall, overview)).toBe(null);
+  const closed = { ...broken, setJavaScriptEnabled: broken.screenshot };
+  expect(await takePagePicture(closed, tall, overview)).toBe(null);
 });

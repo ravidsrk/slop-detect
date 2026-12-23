@@ -59,6 +59,9 @@ export function scanFlowEvent(patch) {
   return patch && patch.status === 200 ? 'completed' : 'failed';
 }
 
+// The longest that anyone waits for one page. Most take 5 to 15 seconds.
+const SCAN_LIMIT_MS = 60_000;
+
 // Normalize requested axes. Default: design only (backward-compatible).
 const VALID_AXES = ['design', 'copy', 'craft'];
 function normalizeAxes(axes) {
@@ -299,8 +302,16 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let navMs;
   let patternsErrored = 0;
   const scanStart = Date.now();
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  let tooSlow = false;
   try {
     ({ browser } = await acquireBrowser(env.BROWSER, { warmReuse }));
+    // A page can keep the browser busy for good, and then nothing below ever ends.
+    // Closing the browser ends it all.
+    limit = setTimeout(() => {
+      tooSlow = true;
+      void releaseBrowser(browser);
+    }, SCAN_LIMIT_MS);
     // Isolated BrowserContext per scan prevents cross-tenant cookie/storage/SW bleed (#372).
     if (typeof browser.createBrowserContext === 'function') {
       browserCtx = await browser.createBrowserContext();
@@ -481,13 +492,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
         : null;
     const picture =
       wantsPicture && outline
-        ? await takePagePicture(page, outline, [
+        ? await takePagePicture(
+            page,
+            outline,
             [0, 0, outline.width, Math.min(outline.height, OVERVIEW_HEIGHT)],
-            ...Object.values(data.signals || {})
+            Object.values(data.signals || {})
               .filter((signal: any) => signal?.triggered)
-              .flatMap((signal: any) => cropViews(whereFound(signal), outline).slice(0, 1))
-              .map((view) => view.v),
-          ])
+              .map((signal: any) => cropViews(whereFound(signal), outline).map((view) => view.v))
+          )
         : null;
 
     // Score on the Worker side (patterns metadata lives here, not on the page).
@@ -715,8 +727,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
       },
       waitUntil
     );
-    const message =
-      err && err.message ? err.message : err == null ? 'Scan failed (browser error)' : String(err);
+    const message = tooSlow
+      ? `Scan timed out after ${SCAN_LIMIT_MS / 1000} seconds`
+      : err && err.message
+        ? err.message
+        : err == null
+          ? 'Scan failed (browser error)'
+          : String(err);
     // Distinguish daily browser quota exhaustion, transient concurrency limits,
     // and CDP session disconnects instead of lumping all errors into scanner_busy (#381).
     if (/daily|quota|minutes.*(limit|exceeded)|limit.*exceeded/i.test(message)) {
@@ -758,6 +775,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     deferOps({ status: 502 });
     return json({ error: message, ...explainFailure(message), requestId }, 502);
   } finally {
+    clearTimeout(limit);
     try {
       await page?.close?.();
     } catch {

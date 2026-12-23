@@ -1,9 +1,10 @@
 // The scan flows of the home page and /compare, from the keyboard (T-20) — executable
 // browser regression test.
 //
-// Serves the REAL pages (apps/web/public) over loopback with a mocked /api/scan. The mock answers with the result the real server code renders for the example
-// scan, so this covers the page, its script and the result together. It took the place of
-// the fix-prompt dialog's test: the prompt is part of the result now, not a dialog.
+// Serves the REAL pages (apps/web/public) over loopback with a mocked /api/scan. The mock
+// answers with the result the real server code renders for the example scan, so this covers
+// the page, its script and the result together. It took the place of the fix-prompt dialog's
+// test: the prompt is part of the result now, not a dialog.
 //
 // Gated behind RUN_GOLDEN=1 like the other Chromium tests (see golden.test.js); the
 // browser-free unit job skips it, and landing.test.js keeps a presence pin.

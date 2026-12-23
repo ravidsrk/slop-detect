@@ -8,9 +8,10 @@
 //            when they ask for it, and never stored (see public/privacy.md).
 //
 // Everything runs after scoring, in one page call: find the elements the findings
-// point at, optionally scroll once so lazy pictures and fade-in sections appear, then
-// measure those elements again together with the outline. Measuring them together
-// keeps the marks on top of the right things when the page moved in between.
+// point at, optionally scroll once so lazy pictures and fade-in sections appear, wait a
+// moment for the elements that are still invisible, then measure them again together with
+// the outline. Measuring them together keeps the marks on top of the right things when the
+// page moved in between.
 
 import { sanitizeUntrustedScalar } from '@slop-detect/core';
 
@@ -22,14 +23,22 @@ export type Outline = { width: number; height: number; base: number; blocks: Out
 
 const MAX_BLOCKS = 120;
 const MAX_HEIGHT = 30000;
-// The picture stops here; below it the marks sit on the outline.
+// The picture of the page stops here. Further down there are close-ups, and the outline
+// where those are missing.
 const PICTURE_MAX_HEIGHT = 5200;
 const PICTURE_SCALE = 0.5;
 const CLOSEUP_WIDTH = 1040;
+// That picture, the overview and up to 15 close-ups: about half a megabyte in all.
+export const PICTURE_PARTS = 17;
+// How long scrolling and waiting may go on, in milliseconds. A page that takes a second to
+// draw one frame, as some 3D scenes do, needs up to three times that to finish its round.
+const WAKE_MS = 3000;
+// An element that shows less than this, from 0 to 1, is invisible.
+const INVISIBLE = 0.05;
 
 // Page-side code, kept as a string so bundlers can't rewrite it. `spots` is a list of
-// [selector, x, y, width, height]; selectors are not unique, so each one is matched to
-// the element that sits where the finding said it was.
+// [selector, x, y, width, height, finding]; selectors are not unique, so each one is
+// matched to the element that sits where the finding said it was.
 function pageMapScript(spots: unknown[], wake: boolean): string {
   return `(async function (spots, wake) {
   function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -50,14 +59,63 @@ function pageMapScript(spots: unknown[], wake: boolean): string {
     return best;
   });
 
+  // How much shows of each element, from 0 to 1. Nothing does when it, or something it lies
+  // in, is see-through or cuts it off. What is cut off the browser works out for us. About
+  // an element that the page has taken out since, we can't tell: 1.
+  function look() {
+    return new Promise(function (done) {
+      if (!found.some(Boolean)) return done(shows);
+      var cut = new Set(), late;
+      var finish = function () {
+        clearTimeout(late);
+        watch.disconnect();
+        done(found.map(function (el) {
+          if (!el || !el.isConnected) return 1;
+          var o = cut.has(el) ? 0 : 1;
+          for (; o && el; el = el.parentElement) o *= parseFloat(getComputedStyle(el).opacity);
+          return o;
+        }));
+      };
+      var watch = new IntersectionObserver(function (list) {
+        list.forEach(function (e) {
+          var r = e.intersectionRect;
+          if (e.intersectionRatio < 0.05 && r.width * r.height < 2500) cut.add(e.target);
+        });
+        finish();
+      }, { rootMargin: '100000px' }); // the whole page, not only the part on the screen
+      found.forEach(function (el) { if (el && el.isConnected) watch.observe(el); });
+      late = setTimeout(finish, 200);
+    });
+  }
+
+  var shows = found.map(function () { return 1; });
   if (wake) {
-    var end = Math.min(document.documentElement.scrollHeight, ${PICTURE_MAX_HEIGHT} + 800);
-    for (var top = 0; top < end; top += 700) {
+    var stop = performance.now() + ${WAKE_MS};
+    var go = function (top) {
       window.scrollTo({ top: top, behavior: 'instant' });
-      await pause(60);
+      return pause(60);
+    };
+    var end = Math.min(document.documentElement.scrollHeight, ${PICTURE_MAX_HEIGHT} + 800);
+    for (var top = 0; top < end && performance.now() < stop; top += 700) await go(top);
+    // Whether nothing shows at any place of the finding that place n belongs to.
+    var dark = function (n) {
+      return !spots.some(function (s, m) { return s[5] === spots[n][5] && shows[m] >= ${INVISIBLE}; });
+    };
+    // Further down, only to findings like that.
+    shows = await look();
+    for (var f = 0; f < found.length && performance.now() < stop; f++) {
+      var at = found[f] && dark(f) ? found[f].getBoundingClientRect() : null;
+      if (at && (at.bottom < 0 || at.top > window.innerHeight)) await go(at.top + window.scrollY - 300);
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
-    await pause(260);
+    // Sections fade in and animations play: wait until every finding has something to show.
+    var was, wait = 260;
+    do {
+      was = shows;
+      await pause(wait);
+      wait = 80;
+      shows = await look();
+    } while (performance.now() < stop && shows.some(function (o, n) { return o > was[n] || dark(n); }));
   }
 
   var W = window.innerWidth;
@@ -180,7 +238,7 @@ function pageMapScript(spots: unknown[], wake: boolean): string {
   keep.sort(function (m, n) { return layer(m) - layer(n) || m.n - n.n; });
   return {
     width: W, height: H, base: pageTone,
-    spots: found.map(function (el) { return el ? box(el) : null; }),
+    spots: found.map(function (el, n) { return el ? box(el).concat(shows[n]) : null; }),
     blocks: keep.map(function (it) { return it.b; })
   };
 })(${JSON.stringify(spots)}, ${wake ? 'true' : 'false'})`;
@@ -220,26 +278,31 @@ export function cleanOutline(raw: any): Outline | null {
 
 // Draw the map for a scanned page. `run` evaluates a script in the page. Moves the
 // rects inside `signals[*].locations` to where the elements are now, so the stored
-// marks, the outline and the picture agree. Best effort: returns null on any problem.
+// marks, the outline and the picture agree. With `wake`, a place where nothing can be seen,
+// such as a closed menu, loses its rect: there is nothing to put a mark on. Best effort:
+// returns null on any problem.
 export async function mapPage(
   run: (script: string) => Promise<any>,
   signals: Record<string, any> | null | undefined,
-  { wake = false, timeoutMs = 4000 }: { wake?: boolean; timeoutMs?: number } = {}
+  { wake = false, timeoutMs = 10_000 }: { wake?: boolean; timeoutMs?: number } = {}
 ): Promise<Outline | null> {
   const locs: any[] = [];
-  for (const sig of Object.values(signals || {})) {
-    if (!sig?.triggered || !Array.isArray(sig.locations)) continue;
+  const spots: unknown[] = [];
+  Object.values(signals || {}).forEach((sig, finding) => {
+    if (!sig?.triggered || !Array.isArray(sig.locations)) return;
     for (const loc of sig.locations) {
-      if (loc && typeof loc.selector === 'string' && loc.rect && locs.length < 120) locs.push(loc);
+      if (!loc?.rect || typeof loc.selector !== 'string' || locs.length >= 120) continue;
+      locs.push(loc);
+      spots.push([
+        sanitizeUntrustedScalar(loc.selector, 300),
+        place(loc.rect.x, 20000),
+        place(loc.rect.y, 200000),
+        int(loc.rect.width, 20000),
+        int(loc.rect.height, 200000),
+        finding,
+      ]);
     }
-  }
-  const spots = locs.map((l) => [
-    sanitizeUntrustedScalar(l.selector, 300),
-    place(l.rect.x, 20000),
-    place(l.rect.y, 200000),
-    int(l.rect.width, 20000),
-    int(l.rect.height, 200000),
-  ]);
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const raw = await Promise.race([
@@ -253,12 +316,14 @@ export async function mapPage(
     if (Array.isArray((raw as any).spots) && (raw as any).spots.length === locs.length) {
       (raw as any).spots.forEach((s: any, i: number) => {
         if (!Array.isArray(s) || int(s[2], 20000) < 1 || int(s[3], 200000) < 1) return;
-        locs[i].rect = {
-          x: place(s[0], 20000),
-          y: place(s[1], 200000),
-          width: int(s[2], 20000),
-          height: int(s[3], 200000),
-        };
+        if (wake && Number(s[4]) < INVISIBLE) delete locs[i].rect;
+        else
+          locs[i].rect = {
+            x: place(s[0], 20000),
+            y: place(s[1], 200000),
+            width: int(s[2], 20000),
+            height: int(s[3], 200000),
+          };
       });
     }
     return outline;
@@ -272,31 +337,38 @@ export async function mapPage(
 // One piece of the page picture, placed in page pixels.
 export type PicturePart = { src: string; x: number; y: number; w: number; h: number };
 
-// The page at half size from the top, then sharper pictures of `views`: the overview and
-// the close-ups the result page opens with. They are drawn over it in the same order.
-// Null when the browser can't take the first one in time; later ones may be missing.
+// The page at half size from the top, then sharper pictures of the overview and of the
+// close-ups of each finding. They are drawn over it in the same order. Null when the
+// browser can't take the first one in time; later ones may be missing.
+// The page's scripts stay off after this: take the pictures last.
 export async function takePagePicture(
   page: any,
   outline: Outline | null,
-  views: Rect[] = [],
+  overview: Rect,
+  closeups: Rect[][] = [],
   { timeoutMs = 4000 }: { timeoutMs?: number } = {}
 ): Promise<PicturePart[] | null> {
   if (!outline) return null;
   const parts: PicturePart[] = [];
   const stopAt = Date.now() + timeoutMs;
+  // For each picture Chrome lays the page out one pixel wide and back again. Scripts that
+  // react to that move things away from where we measured them, so they may not run.
+  const still = (async () => page.setJavaScriptEnabled?.(false))().catch(() => {});
   const shoot = async ([x, y, w, h]: Rect, scale: number, quality: number) => {
     const left = stopAt - Date.now();
     if (left < 100) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const buf = await Promise.race([
-        page
-          .screenshot({
-            type: 'jpeg',
-            quality,
-            captureBeyondViewport: true,
-            clip: { x, y, width: w, height: h, scale },
-          })
+        still
+          .then(() =>
+            page.screenshot({
+              type: 'jpeg',
+              quality,
+              captureBeyondViewport: true,
+              clip: { x, y, width: w, height: h, scale },
+            })
+          )
           .catch(() => null),
         new Promise((resolve) => {
           timer = setTimeout(() => resolve(null), left);
@@ -314,15 +386,17 @@ export async function takePagePicture(
   };
   const height = Math.min(PICTURE_MAX_HEIGHT, outline.height);
   if (!(await shoot([0, 0, outline.width, height], PICTURE_SCALE, 48))) return null;
-  // The overview, then places the first picture doesn't reach, then the rest.
+  // First what the result page opens with. Of the places behind "Next", only those that
+  // the first picture doesn't reach.
   const deep = (v: Rect) => v[1] + v[3] > height;
-  const [overview, ...closeups] = views;
+  const first = closeups.flatMap((views) => views.slice(0, 1));
   const order = [
-    ...(overview ? [overview] : []),
-    ...closeups.filter(deep),
-    ...closeups.filter((v) => !deep(v)),
+    overview,
+    ...first.filter(deep),
+    ...first.filter((v) => !deep(v)),
+    ...closeups.flatMap((views) => views.slice(1)).filter(deep),
   ];
-  for (const v of order.slice(0, 11)) {
+  for (const v of order.slice(0, PICTURE_PARTS - 1)) {
     const scale = Math.min(1.5, Math.max(PICTURE_SCALE, CLOSEUP_WIDTH / v[2]));
     if (!(await shoot(v, scale, 60))) break;
   }

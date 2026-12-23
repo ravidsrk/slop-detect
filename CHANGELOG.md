@@ -6,7 +6,7 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 ### The website
 
-- **A result shows where each problem is.** It opens with the score on one 0–100 scale and the top of the scanned page with every finding marked on it. Each finding has a close-up, what was measured, why it counts and how to fix it, and all of them go into one prompt for a coding tool, which names each place once and says to scan again where the change runs. The picture stays in the browser that ran the scan. A shared link shows the same marks on an outline, because we don't store pictures.
+- **A result shows where each problem is.** It opens with the score on one 0–100 scale and the top of the scanned page with every finding marked on it. Each finding has a close-up, what was measured, why it counts and how to fix it, and all of them go into one prompt for a coding tool, which names each place once and says to scan again where the change runs. The close-ups are taken once the page has stopped moving; what was hidden then, such as a closed menu, is named and not pointed at. The picture stays in the browser that ran the scan. A shared link shows the same marks on an outline, because we don't store pictures.
 - **The home page shows the product.** A made-up landing page, marked by the real scanner, before and after the fixes, with every point it lost. `bun run specimen:build` scans it again and redraws it.
 - **`/compare` compares.** Two addresses in, one page out, with a link to share. It used to be an article with a form.
 - **Plain names everywhere.** "Row of icon cards" instead of `icon_card_grid`. The rule ID stays in the small print and links to the docs, which list every rule with its points.
@@ -33,6 +33,7 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 ### Fixed
 
+- A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
 - A scan started from a link on another site ended on a 404 page first.
 - The fix prompt told people to fix rules that are still on trial and cost nothing.
 - Share cards fell back to a default typeface.
