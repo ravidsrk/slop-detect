@@ -64,12 +64,15 @@ async function scan(file, extraArgs = []) {
 
 try {
   // 1. Flagship clean + DESIGN.md + craft
+  const started = Date.now();
   const clean = await scan('clean-artisan.html', [
     '--copy',
     '--craft',
     '--design-md',
     path.join(FIXTURES, 'artisan-DESIGN.md'),
   ]);
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  console.log(`First scan: ${seconds} s. On a cold machine that is mostly the browser's start.`);
   assert.equal(clean.score, 0, 'clean-artisan score must be 0');
   assert.equal(clean.tier, 'Clean');
   assert.equal(clean.craft.score, 100, 'clean-artisan craft must be 100');
