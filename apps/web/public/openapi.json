@@ -121,8 +121,8 @@
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
-          "502": {
-            "$ref": "#/components/responses/UpstreamError"
+          "500": {
+            "$ref": "#/components/responses/ScanFailed"
           },
           "503": {
             "$ref": "#/components/responses/Busy"
@@ -652,7 +652,7 @@
         }
       },
       "Unscorable": {
-        "description": "The page opened but can't be judged: a bot wall, a refusal, or almost nothing on it. We return no score instead of a wrong one.",
+        "description": "The page did not open (a wrong address, a bad certificate, no answer or a timeout), or it opened but can't be judged (a bot wall, a refusal, or almost nothing on it). `code` and `hint` say which and what to try. We return no score instead of a wrong one.",
         "content": {
           "application/json": {
             "schema": {
@@ -671,8 +671,8 @@
           }
         }
       },
-      "UpstreamError": {
-        "description": "The page could not be opened: no such address, a bad certificate, no answer or a timeout. `code`, `message` and `hint` say which and what to try.",
+      "ScanFailed": {
+        "description": "Something broke on our side. Nothing was saved. Try again in a minute.",
         "content": {
           "application/json": {
             "schema": {
@@ -1244,7 +1244,7 @@
           },
           "code": {
             "type": "string",
-            "description": "A stable name for the problem, where there is one. `/api/scan`: cloudflare_challenge, access_blocked, empty_page (422); address_not_found, bad_certificate, site_unreachable, page_timeout, browser_session_error, scan_failed (502); scanner_busy, browser_quota_exhausted (503)."
+            "description": "A stable name for the problem, where there is one. `/api/scan`: cloudflare_challenge, access_blocked, empty_page, address_not_found, bad_certificate, site_unreachable, page_timeout (422); browser_session_error, scan_failed (500); scanner_busy, browser_quota_exhausted (503)."
           },
           "message": {
             "type": "string",

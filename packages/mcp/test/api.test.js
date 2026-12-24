@@ -55,7 +55,7 @@ test('422 keeps the reason and hint and says it is not a Clean result', async ()
     );
   await expect(scanPage('https://x.com')).rejects.toSatisfy((e) => {
     expect(e.status).toBe(422);
-    expect(e.message).toMatch(/Sparse DOM\./);
+    expect(e.message).toMatch(/Sparse DOM\. Try/);
     expect(e.message).toMatch(/Try a public marketing URL\./);
     expect(e.message).toMatch(/not a Clean result/);
     return true;

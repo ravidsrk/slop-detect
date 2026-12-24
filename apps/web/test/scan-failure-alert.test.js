@@ -59,7 +59,7 @@ test('a browser failure emits a scan_failed line carrying requestId + diagnostic
     },
     env: { BROWSER: {} },
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(500);
   expect(logged).toHaveLength(1);
   const line = logged[0];
   expect(line.level).toBe('error');

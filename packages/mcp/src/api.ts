@@ -40,9 +40,9 @@ async function toApiError(res) {
   } catch {
     // Non-JSON body (HTML error page, plain text): keep a short raw excerpt.
   }
-  const detail = String(
-    (json && (json.message || json.error)) || body.replace(/\s+/g, ' ').trim()
-  ).slice(0, 300);
+  const detail = String((json && (json.message || json.error)) || body.replace(/\s+/g, ' ').trim())
+    .slice(0, 300)
+    .replace(/\.$/, ''); // the sentences below end by themselves
   const hint = json && json.hint ? ` ${String(json.hint).slice(0, 300)}` : '';
 
   if (res.status === 429) {

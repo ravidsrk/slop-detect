@@ -10,10 +10,10 @@
 //   - the success contract: score/tier/grade/verdict + per-pattern triggered/
 //     clean breakdown with weights and evidence, plus the multi-axis shape (MNR-1)
 //   - the error contract: 400 (bad JSON / bad URL / blocked redirect),
-//     422 (anti-bot / dead page, with a hint), 500 (missing binding), 502
-//     (scan/navigation failure) (MNR-3)
+//     422 (a page that doesn't open, blocks us or is dead, with a hint), 500 (our own
+//     failure) (MNR-3)
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test, expect, vi, beforeEach } from 'vitest';
 import { explainFailure, onRequestPost } from '../functions/api/scan.ts';
 import * as shared from '../functions/_shared.ts';
@@ -361,7 +361,7 @@ test('screenshot:true returns a base64 jpeg data URL', async () => {
   expect(r.screenshot.startsWith('data:image/jpeg;base64,')).toBe(true);
 });
 
-// ── Error contract (MNR-3 + the documented 400/422/500/502 states) ───────────
+// ── Error contract (MNR-3 + the documented 400/422/500/503 states) ───────────
 
 // ── The picture for the person who scanned ──────────────────────────────────
 
@@ -501,18 +501,18 @@ test('error bodies carry a generated requestId when none was forwarded', async (
   expect(r.requestId.length).toBeGreaterThan(0);
 });
 
-test('502 bodies carry the forwarded x-request-id', async () => {
+test('a failed scan carries the forwarded x-request-id', async () => {
   mock.gotoError = new Error('Navigation timeout of 25000 ms exceeded');
   const res = await onRequestPost({
     request: postReq(
       { url: 'https://acme.example.com' },
-      { headers: { 'x-request-id': 'trace-502' } }
+      { headers: { 'x-request-id': 'trace-failed' } }
     ),
     env: { BROWSER: {} },
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(422);
   const r = await res.json();
-  expect(r.requestId).toBe('trace-502');
+  expect(r.requestId).toBe('trace-failed');
 });
 
 test('a successful scan bumps status + tier + navMs in one write (single-writer)', async () => {
@@ -593,7 +593,7 @@ test('early scan errors bump status (single-writer covers every return path)', a
   expect(blob.routes.scan.byStatus).toEqual({ 400: 1 });
 });
 
-test('the 502 report log line carries the requestId', async () => {
+test('the report log line of a failed scan carries the requestId', async () => {
   mock.gotoError = new Error('boom');
   const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
   let lines;
@@ -725,7 +725,7 @@ test('a repeat scan of the same URL is served from the 10-minute cache', async (
   expect(mock.launchCount).toBe(2);
 });
 
-test('browser-capacity failures return a friendly retryable 503, not a raw 502', async () => {
+test('browser-capacity failures return a friendly retryable 503', async () => {
   mock.launchError = new Error('Too many concurrent browser sessions');
   const res = await onRequestPost({
     request: postReq({ url: 'https://acme.example.com' }),
@@ -778,7 +778,7 @@ test('a full scanner and a used-up day are told apart, and neither is blamed on 
   // The browser runs, but the address doesn't open. What it is called doesn't matter.
   mock.launchError = null;
   mock.gotoError = new Error('net::ERR_NAME_NOT_RESOLVED at https://daily-quota-429.example.com/');
-  expect((await scan()).slice(0, 2)).toEqual([502, 'address_not_found']);
+  expect((await scan()).slice(0, 2)).toEqual([422, 'address_not_found']);
 });
 
 test('the site says how long to wait: a minute, or until tomorrow', () => {
@@ -852,13 +852,13 @@ test('422 access_blocked for an anti-bot title with sparse DOM', async () => {
   expect(typeof r.hint).toBe('string');
 });
 
-test('502 when navigation throws', async () => {
+test('422 when the page does not load in time', async () => {
   mock.gotoError = new Error('Navigation timeout of 25000 ms exceeded');
   const res = await onRequestPost({
     request: postReq({ url: 'https://acme.example.com' }),
     env: { BROWSER: {} },
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(422);
   const r = await res.json();
   expect(r.error).toMatch(/Navigation timeout/);
 });
@@ -886,9 +886,35 @@ test('a failure is explained in words, not with what the browser said', async ()
     env: { BROWSER: {} },
   });
   const r = await res.json();
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(422);
   expect(r).toMatchObject({ error: cases.address_not_found, code: 'address_not_found' });
   expect(r.message).toContain("couldn't find a site");
+});
+
+// Cloudflare's browsers say the same about a wrong address, a bad certificate and a site that
+// is down (seen live, 2026-12). So the words have to fit a typo, the usual reason, too.
+test('a connection that is cut off could be a typo, and the hint says so', () => {
+  for (const error of ['CONNECTION_RESET', 'HTTP2_PROTOCOL_ERROR', 'TOO_MANY_REDIRECTS']) {
+    const { code, hint } = explainFailure(`net::ERR_${error} at https://exmaple.example/`);
+    expect(code).toBe('site_unreachable');
+    expect(hint).toMatch(/^Check the spelling/);
+  }
+});
+
+// Cloudflare puts a page of its own in place of every 502 and 504 that leaves slop-detect.com:
+// visitors and programs got "error code: 502" and none of our explanation. Previews on
+// pages.dev don't do that, and nor does a local server.
+test('nothing answers with 502 or 504, because our text would never arrive', () => {
+  const root = new URL('../functions/', import.meta.url);
+  const hits = readdirSync(root, { recursive: true })
+    .filter((file) => /\.tsx?$/.test(file))
+    .flatMap((file) =>
+      readFileSync(new URL(file, root), 'utf8')
+        .split('\n')
+        .filter((line) => /\b50[24]\b/.test(line.replace(/\/\/.*/, '')))
+        .map((line) => `${file}: ${line.trim()}`)
+    );
+  expect(hits).toEqual([]);
 });
 
 test('a page that freezes the browser: an answer after a minute, not never', async () => {
@@ -902,7 +928,7 @@ test('a page that freezes the browser: an answer after a minute, not never', asy
     await vi.advanceTimersByTimeAsync(59_000);
     expect(res, 'slow pages get their minute').toBeUndefined();
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(res?.status).toBe(502);
+    expect(res?.status).toBe(422);
     expect(await res.json()).toMatchObject({
       code: 'page_timeout',
       message: 'The page took too long to load.',
@@ -912,41 +938,39 @@ test('a page that freezes the browser: an answer after a minute, not never', asy
   }
 });
 
-test('502 when puppeteer.launch fails', async () => {
-  mock.launchError = new Error('Browser binding unavailable');
-  const res = await onRequestPost({
-    request: postReq({ url: 'https://acme.example.com' }),
-    env: { BROWSER: {} },
-  });
-  expect(res.status).toBe(502);
-  const r = await res.json();
-  expect(r.error).toMatch(/Browser binding unavailable/);
+test('500 when no browser starts, and the page is not blamed for it', async () => {
+  for (const error of ['Browser binding unavailable', 'Timed out after 30000 ms: no browser']) {
+    mock.launchError = new Error(error);
+    const res = await onRequestPost({
+      request: postReq({ url: 'https://acme.example.com' }),
+      env: { BROWSER: {} },
+    });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ error, code: 'scan_failed' });
+  }
 });
 
-test('502 JSON (not a bare edge 502) when navigation rejects with no error value', async () => {
-  // Live: scanning an unresolvable host returned a bare Cloudflare edge 502
-  // ("error code: 502", text/plain) instead of the JSON contract — the catch
-  // block read err.message on a nullish rejection and threw a TypeError that
-  // escaped the handler. The rejection below simulates that binding-level
-  // failure; the handler must still answer JSON.
+test('JSON even when navigation rejects with no error value', async () => {
+  // The catch block once read err.message on a nullish rejection and threw a
+  // TypeError that escaped the handler.
   mock.gotoNullish = true;
   const res = await onRequestPost({
     request: postReq({ url: 'https://acme.example.com' }),
     env: { BROWSER: {} },
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(500);
   const r = await res.json();
   expect(typeof r.error).toBe('string');
   expect(r.error.length).toBeGreaterThan(0);
 });
 
-test('502 keeps the detail of a string rejection (no .message, non-null)', async () => {
+test('a string rejection keeps its detail (no .message, non-null)', async () => {
   mock.gotoError = 'plain string failure from the binding';
   const res = await onRequestPost({
     request: postReq({ url: 'https://acme.example.com' }),
     env: { BROWSER: {} },
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(500);
   const r = await res.json();
   expect(r.error).toBe('plain string failure from the binding');
 });

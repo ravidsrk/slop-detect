@@ -407,9 +407,9 @@ Every field is described in the [OpenAPI file](https://slop-detect.com/openapi.j
 | Status | What went wrong |
 | --- | --- |
 | `400` | The address is missing or not valid |
-| `422` | The page blocked us, or was almost empty |
+| `422` | The page did not open, blocked us or was almost empty. `hint` says what to try |
 | `429` | Too many scans. Wait a minute, or use a key |
-| `502` | The page could not be opened. `message` and `hint` say why |
+| `500` | Something broke on our side. Try again in a minute |
 | `503` | Scanning is paused or at capacity. Try again later |
 
 Send a key as `X-API-Key` or `Authorization: Bearer`. To get one, [open an issue on GitHub](https://github.com/ravidsrk/slop-detect/issues).

@@ -1,6 +1,6 @@
 // CF-01 web scan: index → POST /api/scan → /r/:id (T-39).
 // Happy: a real scan returns a scored result + a shareable permalink.
-// Failure: SSRF-blocked target → 400; empty body → 400.
+// Failure: SSRF-blocked target → 400; empty body → 400; no site there → 422.
 
 import { createCtx, seed, type Ctx } from './lib.ts';
 
@@ -38,6 +38,19 @@ export async function run(ctx: Ctx) {
       body: JSON.stringify({ url: 'http://localhost:9/internal' }),
     });
     ctx.assert(res.status === 400, `expected 400, got ${res.status}`);
+  });
+
+  // Only the live domain can fail this one: Cloudflare replaces a 502 or 504 there.
+  await ctx.step('failure: an address without a site is explained → 422', async () => {
+    const res = await ctx.fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://no-such-page.example.com/', share: false }),
+    });
+    ctx.assert(res.status === 422, `expected 422, got ${res.status}`);
+    const { code, message, hint } = await res.json();
+    ctx.assert(['address_not_found', 'site_unreachable'].includes(code), `got ${code}`);
+    ctx.assert(message && /spelling/.test(hint), 'says what is wrong and what to try');
   });
 
   await ctx.step('failure: empty body → 400', async () => {

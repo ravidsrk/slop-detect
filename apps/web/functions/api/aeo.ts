@@ -39,6 +39,6 @@ export async function onRequestPost({ request }) {
     });
     return json(report);
   } catch (e) {
-    return json({ error: `AEO check failed: ${e instanceof Error ? e.message : String(e)}` }, 502);
+    return json({ error: `AEO check failed: ${e instanceof Error ? e.message : String(e)}` }, 500);
   }
 }
