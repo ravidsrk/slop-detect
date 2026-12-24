@@ -56,7 +56,8 @@ async function scan(file, extraArgs = []) {
   const { stdout } = await execFileAsync(
     BIN,
     ['scan', `${base}/${file}`, ...extraArgs, '--format', 'json'],
-    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30000 }
+    // Room for a slow first start of the browser: the engine gives that 25 seconds.
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60000 }
   );
   return JSON.parse(stdout);
 }
