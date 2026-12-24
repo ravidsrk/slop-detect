@@ -7,7 +7,8 @@
 //
 // Framework-agnostic: this is the layer the route handlers (and a future Hono
 // app) call into, so it imports only the leaf utils, never anything presentational.
-import { PATTERNS } from '@slop-detect/core';
+import { PATTERNS, allowedFindings, fixPath, foundText, slimFindings } from '@slop-detect/core';
+import type { Outline } from './_pagemap.js';
 import { domainOf, newId, tierRank } from './_util.js';
 
 // ── pattern-category clean fractions (shared record + render) ────────────────
@@ -40,12 +41,14 @@ const DOMAIN_TTL = 60 * 60 * 24 * 90;
 const BADGE_TTL = 60 * 60 * 3; // 3 hours
 
 // ── KV persistence ───────────────────────────────────────────────────────────
-// We store a slim snapshot — enough to render the permalink + card + badge,
-// without bloating KV with full evidence blobs for clean patterns.
-export function slimResult(data, id) {
-  const triggered = (data.patterns || [])
-    .filter((p) => p.triggered)
-    .map((p) => ({ id: p.id, label: p.label, short: p.short, weight: p.weight }));
+// We store a slim snapshot: enough to render the permalink + card + badge, without
+// bloating KV with full evidence blobs. For each triggered rule that is the points it
+// added, one measured sentence and up to five places on the page; for the page itself,
+// an outline of grey boxes (no text, no images). Listed in public/privacy.md.
+export function slimResult(data, id, { outline = null }: { outline?: Outline | null } = {}) {
+  const triggered = slimFindings(data);
+  const allowed = allowedFindings(data);
+  const path = fixPath(data);
   const slim: any = {
     id,
     url: data.url,
@@ -69,6 +72,9 @@ export function slimResult(data, id) {
         }
       : {}),
     triggered,
+    ...(allowed.length ? { allowed } : {}),
+    ...(path.length ? { path } : {}),
+    ...(outline ? { page: outline } : {}),
     createdAt: new Date().toISOString(),
   };
   // Multi-axis (#08): persist a compact copy-axis summary + unified headline so
@@ -89,8 +95,29 @@ export function slimResult(data, id) {
         thin: !!copy.thin,
         triggered: (copy.patterns || [])
           .filter((p) => p.triggered)
-          .map((p) => ({ id: p.id, short: p.short, weight: p.weight })),
+          .map((p) => {
+            const found = foundText(p);
+            return {
+              id: p.id,
+              label: p.label,
+              short: p.short,
+              weight: p.weight,
+              ...(found ? { found } : {}),
+            };
+          }),
       },
+    };
+  }
+  // Usability basics (the craft floor): the score and which checks failed.
+  if (data.craft && typeof data.craft.score === 'number') {
+    const checks = (data.craft.checks || []).filter((c) => c.weight > 0 && c.status !== 'na');
+    slim.craft = {
+      score: data.craft.score,
+      total: checks.length,
+      failed: checks
+        .filter((c) => c.status === 'fail')
+        .slice(0, 11)
+        .map((c) => ({ id: c.id, label: c.label })),
     };
   }
   // System axis (Roadmap v2 P2a): persist a compact compliance summary so the
@@ -104,6 +131,11 @@ export function slimResult(data, id) {
       driftCount: (data.system.drift || []).length,
       drift: (data.system.drift || []).slice(0, 5).map((d) => ({ id: d.id, message: d.message })),
     };
+  } else if (data.system) {
+    // Why there was nothing to compare with: the file didn't load, has no rules in it, or
+    // isn't there.
+    const { unreachable, source } = data.system;
+    slim.noDesignMd = unreachable ? 'unreachable' : source ? 'empty' : 'missing';
   }
   return slim;
 }
@@ -146,7 +178,7 @@ const HISTORY_CAP = 50; // keep the last N points per domain
 
 // Slop score is 0–100, lower is better. A regression is the score getting
 // meaningfully WORSE, or the tier dropping a band (Clean → Mild → Heavy).
-const REGRESSION_SCORE_DELTA = 8;
+export const REGRESSION_SCORE_DELTA = 8;
 
 export async function getWatch(kv, domain) {
   if (!kv || !domain) return null;
@@ -195,24 +227,17 @@ export async function issueWatchToken(kv, domain, email) {
 // consistent, ~60s) before cleanup trusts a read of it.
 const CONFIRM_SETTLE_MARGIN = 60 * 60 * 24; // 1 day
 
-// Resolve + burn a token. Returns the {domain, email} claim it was issued for,
-// or null if unknown/expired. Legacy domain-only tokens resolve with
+// The {domain, email} claim a token was issued for, or null if unknown/expired. Reading
+// does not use the token up, so the confirm page can name the site before anyone agrees
+// (#382: opening the link must change nothing). Legacy domain-only tokens resolve with
 // email:null, which the confirm route treats as no longer valid.
-//
-// NOTE: get-then-delete is not atomic, and Workers KV has no compare-and-delete
-// primitive, so two requests racing the SAME token within the (eventually
-// consistent) window can both succeed. We accept this — the blast radius is
-// benign: re-confirming a watch just re-sets verified:true (idempotent), and a
-// raced dashboard token only mints a second session for the SAME owner email.
-// True hard single-use would require a Durable Object; not worth it for this.
-export async function consumeWatchToken(
+export async function readWatchToken(
   kv,
   token
 ): Promise<{ domain: string; email: string | null } | null> {
   if (!kv || !token) return null;
   const raw = await kv.get(`wv:${token}`);
   if (!raw) return null;
-  await kv.delete(`wv:${token}`);
   try {
     const claim = JSON.parse(raw);
     if (claim && typeof claim === 'object' && claim.domain) {
@@ -222,6 +247,20 @@ export async function consumeWatchToken(
     /* legacy plain-domain value */
   }
   return { domain: raw, email: null };
+}
+
+// Resolve + burn a token.
+//
+// NOTE: get-then-delete is not atomic, and Workers KV has no compare-and-delete
+// primitive, so two requests racing the SAME token within the (eventually
+// consistent) window can both succeed. We accept this — the blast radius is
+// benign: re-confirming a watch just re-sets verified:true (idempotent), and a
+// raced dashboard token only mints a second session for the SAME owner email.
+// True hard single-use would require a Durable Object; not worth it for this.
+export async function consumeWatchToken(kv, token) {
+  const claim = await readWatchToken(kv, token);
+  if (claim) await kv.delete(`wv:${token}`);
+  return claim;
 }
 
 // ── Dashboard magic-link tokens (P2b) ────────────────────────────────────────

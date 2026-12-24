@@ -3,7 +3,7 @@
 `slop-detect` is the Playwright-powered command-line runner for local development, static build verification, `DESIGN.md` token workflows, and CI/CD pipelines.
 
 <p align="center">
-  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="Deterministic Scan & Scoring Pipeline" width="100%" />
+  <img src="../apps/web/public/media/architecture-pipeline.svg" alt="How a scan runs: a real browser and a plain request each open the page, the rules look at both, and the answer is scores, marks on the page and a fix prompt" width="100%" />
 </p>
 
 ---
@@ -31,15 +31,56 @@ slop-detect https://your-site.com
 
 ## 2. Core Scanning Workflows
 
+### Reading the Output
+
+```text
+$ slop-detect https://loafbook.example
+
+  https://loafbook.example
+  Loafbook
+
+  41 of 100, Heavy  grade F
+
+                        ▼
+  ━━━━━ ━━━━━━━━━ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Clean Mild      Heavy
+
+    8  Default font                     The headline is set in Inter, and so is all of the text.
+    6  Gradient text                    One piece of text is filled with a gradient.
+    5  Pill above the headline          It says "✨ Now in beta".
+    4  Purple buttons                   1 button is purple.
+    4  Gradient backgrounds             3 gradients across 2 sections.
+    4  Colored glow                     1 element has a colored shadow.
+    4  Row of icon cards                3 matching cards, each with an icon.
+    3  Row of big numbers               3 oversized numbers side by side.
+    3  Sparkle icons                    1 sparkle on the page.
+    0  Centered hero in a default font  A centered 68px headline in Inter. Counted together with the
+                                        default font, 8 points at most.
+
+  Seen, but worth no points yet: one styled word in the headline.
+  The other 34 design rules found nothing.
+
+  Get a prompt for your coding agent   npx slop-detect https://loafbook.example --fix-prompt
+  See where each one is, and the fix   npx slop-detect https://loafbook.example --verbose
+```
+
+The first column is the points each finding adds. Two rules that see the same thing don't
+both count, so a finding can add less than its weight, and the line says why. `--verbose`
+adds the place on the page, the fix and the rule ID, and `slop-detect rules` lists every
+rule with its points.
+
+Colors appear only in a terminal. Set `NO_COLOR=1` to turn them off, or `FORCE_COLOR=1` to
+keep them in a log.
+
 ### Single & Multi-URL Comparison
 
-Pass one URL for a detailed breakdown, or multiple URLs to print a side-by-side comparison table:
+Pass one URL, or several to get a list of their scores at the end:
 
 ```bash
 # Single URL across design + copy + craft + AEO
 slop-detect https://example.com --copy --craft --aeo
 
-# Compare multiple URLs in a terminal table
+# Score several pages
 slop-detect https://bolt.new https://v0.dev https://linear.app --copy
 ```
 
@@ -93,7 +134,7 @@ slop-detect https://example.com --runs 3 --aggregate pessimistic
 
 | Flag | Output Format | Best For |
 | --- | --- | --- |
-| *(default)* | Human-readable ANSI table | Interactive terminal use |
+| *(default)* | The score on its scale, what adds points, and the next command | Reading it yourself |
 | `--json` | `schemas/scan-result.v1.json` | Piping to `jq`, saving baselines, programmatic analysis |
 | `--format agent` | Ultra-compact 1-line-per-finding text | AI coding agent context windows (uses ~75% fewer tokens than JSON) |
 | `--format sarif` | SARIF 2.1.0 JSON | GitHub Code Scanning / Security tab annotations |

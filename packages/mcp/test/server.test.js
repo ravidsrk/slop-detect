@@ -1,7 +1,12 @@
 import { test, expect, afterEach, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { MCP_SERVER_INSTRUCTIONS, MCP_TOOLS } from '@slop-detect/core';
+import {
+  MCP_SCORECARD_META,
+  MCP_SERVER_INSTRUCTIONS,
+  MCP_TOOLS,
+  renderMcpScorecard,
+} from '@slop-detect/core';
 import {
   createServer,
   handleCall,
@@ -466,7 +471,10 @@ test('output schemas: scan tools return scan documents, the rest typed data', as
 
   const scorecard = await loadResource('ui://slop-detect/scorecard.html');
   expect(scorecard.mimeType).toBe('text/html;profile=mcp-app');
-  expect(scorecard.text).toMatch(/matches N default patterns/);
+  // The hosted server sends the same card (apps/web/test/mcp-http.test.js).
+  expect(scorecard.text).toBe(renderMcpScorecard());
+  expect(scorecard._meta).toEqual(MCP_SCORECARD_META);
+  expect(scorecard.text).toMatch(/default-template patterns/);
   expect(scorecard.text).toMatch(/uncalibrated beta/);
 
   const calls = trackApi(() =>

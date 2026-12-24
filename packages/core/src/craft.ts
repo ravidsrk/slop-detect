@@ -7,6 +7,8 @@
 // catalogue and score. They MUST NEVER feed the design score, copy score, or
 // Clean / Mild / Heavy tiers.
 
+import { plainName } from './plain-words.js';
+
 export interface CraftCheckMeta {
   id: string;
   label: string;
@@ -1289,6 +1291,7 @@ export function scoreCraft(
     const { triggered: _t, ...evidence } = raw;
     return {
       id: meta.id,
+      name: plainName(meta),
       label: meta.label,
       weight: meta.weight,
       category: meta.category,

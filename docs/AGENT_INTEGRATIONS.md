@@ -3,7 +3,7 @@
 Slop Detector is designed to run **inside your coding agent's loop** so Claude Code, Cursor, Windsurf, GitHub Copilot, OpenAI Codex, v0, and Lovable can audit their own output in real headless Chromium and fix triggered tells before you ever review the PR.
 
 <p align="center">
-  <img src="../apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate)" width="100%" />
+  <img src="../apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
 
 ---
@@ -60,7 +60,9 @@ Missing or misspelled arguments return an error naming the field; older names (`
 
 ### Interactive MCP App Resource (`ui://slop-detect/scorecard.html`)
 
-Clients supporting the MCP Apps extension (`text/html;profile=mcp-app`) render an inline editorial-instrument scorecard directly in chat via `resources/read` on `ui://slop-detect/scorecard.html`.
+Chat apps that support MCP Apps (`text/html;profile=mcp-app`) show the result of `scan_page`, `check_aeo` and `check_design_system` as a card: the score on its 0–100 scale, each finding with its reason and its fix, and a button that asks the chat to make the fixes. Both servers send the same card; its source is `packages/core/src/mcp-card.ts`.
+
+The card follows the MCP Apps protocol `2026-01-26`: it sends `ui/initialize`, waits for `ui/notifications/tool-result`, and says that it is waiting until then. It takes its colors and fonts from the chat app, in light and dark, and needs no network access.
 
 ---
 

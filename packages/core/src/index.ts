@@ -88,6 +88,25 @@ export {
 } from './calibration.js';
 export { FIXES, FIX_PROMPT_PASSING_LIST_CAP, buildFixPrompt, formatEvidence } from './fixes.js';
 export {
+  aeoName,
+  aeoProblem,
+  nameInSentence,
+  plainFix,
+  plainName,
+  plainWhy,
+} from './plain-words.js';
+export {
+  allowedBy,
+  allowedFindings,
+  discountText,
+  fixPath,
+  foundText,
+  heaviestFirst,
+  slimFindings,
+  whereFound,
+} from './findings.js';
+export type { AllowedFinding, SlimFinding, Spot } from './findings.js';
+export {
   AVOID_LIST_WORD_CAP,
   countWords,
   scanCouldNotScore,
@@ -269,6 +288,7 @@ export { SCAN_SCHEMA_VERSION, stampScanResult };
 
 export { SLOP_DETECT_VERSION } from './version.js';
 export {
+  DESIGN_MD_TEMPLATE,
   MCP_TOOL_NAMES,
   MCP_TOOLS,
   MCP_PROMPTS,
@@ -309,6 +329,12 @@ export {
   hostnameLabel,
   type FixPromptSource,
 } from './mcp-format.js';
+export {
+  MCP_SCORECARD_META,
+  MCP_SCORECARD_MIME,
+  MCP_SCORECARD_URI,
+  renderMcpScorecard,
+} from './mcp-card.js';
 import { SLOP_DETECT_VERSION } from './version.js';
 
 // Honest self-identification User-Agent strings (#294 A-08).
@@ -333,6 +359,8 @@ function tierFor(axis: string, score: number) {
 
 export { DEFINITIONS_VERSION } from './definitions.js';
 import { DEFINITIONS_VERSION } from './definitions.js';
+import { foundText } from './findings.js';
+import { plainName } from './plain-words.js';
 
 export {
   POST_PASS_RULES,
@@ -410,8 +438,10 @@ export function scoreCopy(textCtx: any, _opts: Record<string, any> = {}) {
           status = ev?.error ? 'unknown' : triggered ? (isReviewRule ? 'review' : 'fail') : 'pass';
         }
 
+        const found = triggered ? foundText({ id: p.id, evidence: ev }) : null;
         return {
           id: p.id,
+          name: plainName(p),
           label: p.label,
           short: p.short,
           axis: 'copy',
@@ -429,6 +459,7 @@ export function scoreCopy(textCtx: any, _opts: Record<string, any> = {}) {
           fpRatePre2022: null,
           coOccurrenceOnly: !!p.coOccurrenceOnly,
           triggered,
+          ...(found ? { found } : {}),
           evidence: ev,
         };
       });
@@ -794,10 +825,11 @@ export function applyDeclaredDesignWaivers(result: any, parsedDesignMd: any) {
     return { ...result, waivedPatterns: [] };
   }
   const patterns = Array.isArray(waived.patterns) ? waived.patterns : [];
-  const waivedIds = new Set(waivedPatterns.map((w: any) => w.id));
   const triggered = patterns.filter((p: any) => p.triggered && !p.waived);
   const scoredTriggered = patterns.filter((p: any) => p.status === 'fail' && !p.waived);
   const grade = gradeForScore(waived.score);
+  // What each rule that is left adds now. A discount for overlapping a waived rule is gone.
+  const left = scorePatterns(patterns.map((p: any) => (p.waived ? { ...p, triggered: false } : p)));
   const next: any = {
     ...waived,
     grade,
@@ -809,9 +841,8 @@ export function applyDeclaredDesignWaivers(result: any, parsedDesignMd: any) {
     patternsFlagged: triggered.length,
     patternsScored: scoredTriggered.length,
     reviewCount: patterns.filter((p: any) => p.status === 'review').length,
-    evidence: Array.isArray(result.evidence)
-      ? result.evidence.filter((e: any) => !waivedIds.has(e.id))
-      : result.evidence,
+    evidence: Array.isArray(result.evidence) ? left.evidence : result.evidence,
+    adjustments: Array.isArray(result.adjustments) ? left.adjustments : result.adjustments,
   };
   if (next.axes && next.axes.design) {
     next.axes = {

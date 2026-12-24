@@ -1,5 +1,5 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /leaderboard — "The state of AI design slop", a reproducible research page.
+// GET /leaderboard: how well-known sites score, as a group.
 //
 // Reads the generated dataset (public/leaderboard.json, produced by
 // leaderboard/build.mjs) at request time so regenerating the data needs no
@@ -7,112 +7,105 @@
 // a "being generated" state. The live all-time counter comes from getStats(RESULTS)
 // (MNR-21) and only appears once it reads as momentum (>= 50 scans).
 //
-// Editorial framing on purpose (MNR-27): a corpus aggregate, a 10-bucket
-// distribution, a positive "Hall of Clean" (cleanest overall + cleanest per
-// category), and a by-builder breakdown — never a named hall of shame. Every name
-// links into its /score hub, closing the loop instead of dead-ending on the site.
+// Editorial framing on purpose (MNR-27): the group first (spread, shared habits,
+// averages), never a named hall of shame. A site's own grade shows only when its owner
+// opted in (FIX-04), and a group smaller than MIN_GROUP gets no average, because the
+// average of one site is that site's score. Every name links to its /score hub.
 //
-// Built from the shared shell (_ui.tsx) on the light editorial-instrument system:
-// no AI-default faces, no purple CTA, no gradient or background-clip text, flat 1px
-// surfaces. This page must itself score Clean on the detector it reports.
+// This page must itself score Clean on the detector it reports.
 
-import { raw } from 'hono/html';
-import { DEFINITIONS_VERSION, PATTERNS } from '@slop-detect/core';
+import { DEFINITIONS_VERSION, PATTERNS, plainName } from '@slop-detect/core';
 import { getListing, getStats, getWatch, isEmailVerifiedListing } from './_data.js';
-import { tierFor, tierFill, tierText } from './_theme.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { Nav, Footer, StatsStrip, LeaderboardRow, Cta, ScanInput, UI_CSS } from './_ui.js';
+import { longDate } from './_result.js';
+import { tierFor } from './_theme.js';
+import { LeaderboardRow, Page, Scale, ScanInput, ScoreHistogram } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
 const CALIBRATION_URL = 'https://github.com/ravidsrk/slop-detect/blob/main/CALIBRATION.md';
 
-// Display names + order for the corpus categories (see leaderboard/corpus.json).
+// Display names for the corpus categories (see leaderboard/corpus.json).
 const CATEGORY_NAMES: Record<string, string> = {
   'ai-builder': 'AI builders',
   saas: 'SaaS & dev tools',
   bigtech: 'Big tech',
   classic: 'Classic, deliberately plain',
 };
-const CATEGORY_ORDER = ['classic', 'saas', 'bigtech', 'ai-builder'];
+const CATEGORY_ORDER = ['classic', 'ai-builder', 'saas', 'bigtech'];
 
-// The distribution is bucketed into ten 10-point bands; the last band catches
-// 90..100. Each bar is tinted by the tier its band sits in (Clean / Mild / Heavy),
-// so the chart reads left-to-right as clean -> heavy without any gradient.
+const BUILDER_NAMES: Record<string, string> = {
+  custom: 'Custom code',
+  static: 'Plain HTML files',
+  next: 'Next.js template',
+  bolt: 'Bolt',
+  framer: 'Framer',
+  replit: 'Replit',
+  aura: 'Aura',
+  lovable: 'Lovable',
+  webflow: 'Webflow',
+};
+
 const BUCKETS = 10;
-const BAR_MAX = 140;
+const MIN_GROUP = 3;
 
 const PAGE_CSS = `
-  .lb-wrap{max-width:1080px;margin:0 auto;padding:0 var(--pad-x)}
-  .lb-head{padding:56px 0 26px}
-  .lb-eyebrow{font-family:var(--mono);font-size:13px;color:var(--clean-text);margin-bottom:14px}
-  .lb-h1{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-2);line-height:1.12;letter-spacing:-0.02em;color:var(--text);margin-bottom:18px}
-  .lb-pos{font-size:var(--fs-lead);line-height:1.6;color:var(--text-2);max-width:66ch}
-  .lb-pos strong{color:var(--text);font-weight:600}
-  .lb-pos a{color:var(--text);border-bottom:1px solid var(--border-btn);padding-bottom:1px}
-  .lb-pos a:hover{border-color:var(--text)}
-  .lb-disc{margin-top:16px;font-size:14px;line-height:1.6;color:var(--text-4);max-width:66ch}
-  .lb-live{font-family:var(--mono);font-size:13px;color:var(--text-4);margin:22px 0 4px}
-  .lb-live strong{color:var(--text);font-weight:700}
+  .lb-hero .split-text{padding-top:64px;padding-bottom:64px}
+  .lb-hero .scan{margin-top:28px}
+  .lb-note{margin-top:16px;font-size:16px;line-height:1.55;color:var(--text-3)}
+  .lb-spread .hist-bars{height:220px}
+  .lb-spread .pic-cap{margin-top:18px}
+  .lb-hero code,.lb-method code{white-space:nowrap}
 
-  .lb-sec{padding:34px 0}
-  .lb-sec-h{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-c);line-height:1.18;letter-spacing:-0.02em;color:var(--text)}
-  .lb-sec-sub{margin-top:8px;font-size:14px;color:var(--text-4);max-width:62ch}
+  /* one bar per habit */
+  .prev{columns:2;column-gap:64px;margin-top:32px;list-style:none;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
+  .prev li{break-inside:avoid;display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr) 72px;gap:0 16px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+  .prev a,.prev-end a,.kinds li>.lr-dom{text-decoration:underline;text-decoration-color:var(--border-btn);text-decoration-thickness:1px;text-underline-offset:4px}
+  .prev a:hover,.prev-end a:hover,.kinds li>.lr-dom:hover{text-decoration-color:var(--text)}
+  .prev code{display:block;font-family:var(--mono);font-size:14px;color:var(--text-4)}
+  .prev b{text-align:right;font-weight:400;white-space:nowrap}
+  .prev i{display:block;height:12px;background:var(--off);border-radius:0 3px 3px 0}
+  .prev i::before{content:'';display:block;height:100%;width:var(--of);min-width:3px;background:var(--text-4);border-radius:0 3px 3px 0}
+  .prev li:hover i::before{background:var(--text)}
+  .prev-end a{white-space:nowrap}
+  .prev-end{margin-top:22px;max-width:72ch;font-size:16px;line-height:1.55;color:var(--text-3)}
 
-  /* distribution histogram */
-  .hb-fig{margin:22px 0 0}
-  .hb{display:grid;grid-template-columns:repeat(${BUCKETS},1fr);gap:7px;align-items:end;list-style:none}
-  .hb-col{display:grid;grid-template-rows:18px ${BAR_MAX}px auto;align-items:end;justify-items:center;gap:6px;padding:4px 2px;border-radius:3px}
-  .hb-n{font-family:var(--mono);font-size:12px;color:var(--text-5);line-height:1}
-  .hb-bar{width:100%;align-self:end;border-radius:3px 3px 0 0;min-height:2px;height:var(--h);animation:hb-grow .6s ease both}
-  .hb-x{font-family:var(--mono);font-size:12px;color:var(--text-6);line-height:1}
-  .hb-axis{display:flex;justify-content:space-between;margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--text-5)}
-  .hb-cap{margin-top:12px;font-size:13px;color:var(--text-4);max-width:62ch}
-  @keyframes hb-grow{from{height:0}to{height:var(--h)}}
+  /* averages on the scale */
+  .avgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 64px;margin-top:36px;align-items:start}
+  .avg{width:100%;border-collapse:collapse;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
+  .avg caption{text-align:left;font-size:18px;font-weight:600;padding-bottom:12px}
+  .avg th,.avg td{padding:12px 0;border-top:1px solid var(--border);text-align:left;font-weight:400;vertical-align:middle}
+  .avg thead th,.avg thead td{padding:0 0 8px;border:0;font-size:15px;color:var(--text-4)}
+  .avg tbody th{width:43%;padding-right:20px}
+  .avg small{display:block;font-size:15px;color:var(--text-4)}
+  .avg td:last-child,.avg thead th:last-child{width:84px;text-align:right;font-weight:600}
+  .avg thead th:last-child{font-weight:400}
+  .avg .scale{margin-top:-7px}
 
-  /* interactive filter bar */
-  .lb-controls{margin-top:16px;padding:12px 14px;background:var(--bg-2);border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .lb-search{flex:1;min-width:210px;background:var(--panel);border:1px solid var(--border-btn);border-radius:3px;padding:8px 12px;font-family:var(--mono);font-size:13px;color:var(--text)}
-  .lb-tiers{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .lb-tier-btn{font-family:var(--mono);font-size:12px;color:var(--text-3);background:var(--panel);border:1px solid var(--border-chip);border-radius:3px;padding:6px 11px;cursor:pointer;transition:var(--t)}
-  .lb-tier-btn:hover{border-color:var(--text);color:var(--text)}
-  .lb-tier-btn.active{background:var(--text);color:var(--d-text);border-color:var(--text)}
-  .lb-compare-link{font-family:var(--mono);font-size:12px;color:var(--clean-text)}
-  .lb-compare-link:hover{color:var(--text)}
-  .lb-filter-row[hidden]{display:none}
+  /* the sites themselves */
+  .kinds{columns:3;column-gap:48px;margin-top:32px}
+  .kinds section{break-inside:avoid;padding-bottom:36px}
+  .kinds h3{font-size:18px;font-weight:600;line-height:1.35;padding-bottom:10px;border-bottom:1.5px solid var(--text)}
+  .kinds .lr{align-items:baseline;grid-template-columns:minmax(0,1fr) auto;padding:9px 0;font-size:16px}
+  .kinds ol{list-style:none}
+  .kinds .lr-rank{display:none}
+  .kinds .lr-dom{overflow-wrap:normal}
+  .kinds li>.lr-score{color:var(--text-4)}
 
-  /* the cleanest-overall + per-category 2-up boards */
-  .lb-2col{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 40px;margin-top:18px}
-  .lb-boards{display:grid;grid-template-columns:repeat(2,1fr);gap:32px 40px;margin-top:20px}
-  .lb-board-h{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text-3);letter-spacing:0;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:2px}
-  .lb-board-h small{font-size:12px;color:var(--text-4);font-weight:400}
-  .lb-dir-pill{display:inline-block;font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text-3);background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:2px 8px;margin-left:10px;vertical-align:middle}
-
-  /* by-builder ledger table */
-  .lb-tbl{border-collapse:collapse;width:100%;max-width:520px;margin-top:18px}
-  .lb-tbl caption{text-align:left;font-family:var(--mono);font-size:12px;color:var(--text-5);padding-bottom:8px}
-  .lb-tbl th,.lb-tbl td{text-align:left;padding:9px 14px 9px 0;font-size:14px;border-bottom:1px solid var(--row)}
-  .lb-tbl th{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text-5)}
-  .lb-tbl td:first-child{font-family:var(--mono);color:var(--text-2)}
-  .lb-tbl td.lb-num,.lb-tbl th.lb-num{font-family:var(--mono);text-align:right;white-space:nowrap}
-  .lb-tbl tbody td.lb-num{background:#FFFFFF;padding-right:6px;padding-left:6px}
-
-  /* CTA scan form */
-  .lb-cta{padding:48px 0 8px}
-  .lb-cta-form{max-width:520px;margin:22px auto 0}
-  .lb-cta-note{margin-top:14px;text-align:center;font-family:var(--mono);font-size:13px;color:var(--text-4)}
-  .lb-cta-note a{color:var(--text);border-bottom:1px solid var(--border-btn);padding-bottom:1px}
-  .lb-cta-note a:hover{border-color:var(--text)}
-
-  .lb-meth{margin:8px 0 8px;padding:26px 0 48px;font-size:13px;line-height:1.7;color:var(--text-4);max-width:72ch}
-  .lb-meth code{font-family:var(--mono);color:var(--text-3)}
-
-  @media(max-width:640px){
-    .lb-head{padding-top:40px}
-    .hb-col{grid-template-rows:18px 104px auto;gap:4px}
-    .hb{gap:4px}
+  @media(max-width:1000px){
+    .avgs{grid-template-columns:minmax(0,1fr)}
+    .prev{columns:1}
+    .kinds{columns:2}
   }
-  @media (prefers-reduced-motion: reduce){
-    .hb-bar{animation:none}
+  @media(max-width:900px){
+    .lb-hero .split-text{padding-top:40px;padding-bottom:40px}
+  }
+  @media(max-width:640px){
+    .lb-spread .hist-bars{height:160px}
+    .kinds{columns:1}
+    .prev li{grid-template-columns:minmax(0,1fr) auto;gap:7px 16px;padding:11px 0}
+    .prev i{grid-column:1/-1;grid-row:2}
+    .prev code{display:none}
+    .avg tbody th{width:46%}
+    .avg td:last-child,.avg thead th:last-child{width:62px}
   }
 `;
 
@@ -146,306 +139,216 @@ function distribution(sites: any[], precomputed?: number[]) {
   return counts;
 }
 
-function Histogram({
-  sites,
-  scored,
-  scoreDistribution,
-}: {
-  sites: any[];
-  scored: number;
-  scoreDistribution?: number[];
-}) {
-  const counts = distribution(sites, scoreDistribution);
-  const max = Math.max(1, ...counts);
+const list = (words: string[]) =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+const sitesWord = (n: number) => `${n} ${n === 1 ? 'site' : 'sites'}`;
+
+// How many pages each rule fired on: the dataset's own totals, or a count over the rows.
+function prevalence(sites: any[], data: any): { id: string; name: string; pages: number }[] {
+  const byId: Record<string, number> = {};
+  for (const s of sites) {
+    const ids = Array.isArray(s.patterns)
+      ? s.patterns.filter((p: any) => p?.id && p.triggered).map((p: any) => p.id)
+      : (s.flaggedPatterns || []).filter(Boolean);
+    for (const id of ids) byId[id] = (byId[id] || 0) + 1;
+  }
+  const totals = Object.keys(byId).length ? byId : data?.patternPrevalence || {};
+  return Object.entries<any>(totals)
+    .map(([id, n]) => {
+      const rule = (PATTERNS as any[]).find((p) => p.id === id);
+      return { id, name: rule ? plainName(rule) : id, pages: Number(n) || 0 };
+    })
+    .filter((r) => r.pages > 0)
+    .sort((a, b) => b.pages - a.pages || a.name.localeCompare(b.name));
+}
+
+// The habits these pages share (FIX-04: patterns, never names).
+function Habits({ sites, scored, data }: { sites: any[]; scored: number; data: any }) {
+  const rows = prevalence(sites, data);
+  if (!rows.length) return null;
+  const flagged = sites.map((s) => s.patternsFlagged).filter((n) => typeof n === 'number');
+  const mean = flagged.reduce((a, n) => a + n, 0) / Math.max(1, flagged.length);
+  const none = flagged.filter((n) => n === 0).length;
+  // Rules that fired once make a long tail of equal bars, so three or more of them
+  // share a sentence instead.
+  const single = rows.filter((r) => r.pages === 1);
+  const once = single.length >= 3 && single.length < rows.length ? single : [];
+  const shown = rows.filter((r) => !once.includes(r));
   return (
-    <figure class="hb-fig">
-      <ol
-        class="hb"
-        aria-label={`Slop-score distribution across ${scored} scanned pages, ten bands from clean to heavy`}
-      >
-        {counts.map((n, i) => {
-          const lo = i * 10;
-          const hi = i === BUCKETS - 1 ? 100 : lo + 9;
-          const h = n === 0 ? 2 : Math.max(6, Math.round((n / max) * BAR_MAX));
-          const band = tierFor(lo);
-          return (
-            <li
-              class="hb-col"
-              aria-label={`Scores ${lo} to ${hi}: ${n} ${n === 1 ? 'page' : 'pages'}`}
-            >
-              <span class="hb-n" aria-hidden="true">
-                {n || ''}
-              </span>
-              <span
-                class="hb-bar"
-                style={`--h:${h}px;background:${n === 0 ? 'var(--neutral)' : tierFill(band)}`}
-                aria-hidden="true"
-              />
-              <span class="hb-x" aria-hidden="true">
-                {lo}
-              </span>
-            </li>
-          );
-        })}
+    <section class="wrap sec" aria-labelledby="lb-prev">
+      <h2 class="h2" id="lb-prev">
+        The habits they share
+      </h2>
+      <p class="sec-p">
+        {flagged.length
+          ? `On average, ${Number(mean.toFixed(1))} of our ${PATTERNS.length} patterns triggered per page. ${none || 'None'} of the ${scored} pages had none. `
+          : ''}
+        A full bar would mean that every page has the habit.
+      </p>
+      <ol class="prev">
+        {shown.map((r) => (
+          <li>
+            <span>
+              <a href={`/docs#rule-${r.id}`}>{r.name}</a>
+              <code>{r.id}</code>
+            </span>
+            <i style={`--of:${((r.pages / Math.max(1, scored)) * 100).toFixed(1)}%`} />
+            <b>
+              {r.pages} {r.pages === 1 ? 'page' : 'pages'}
+            </b>
+          </li>
+        ))}
       </ol>
-      <div class="hb-axis" aria-hidden="true">
-        <span>clean</span>
-        <span>heavy</span>
-      </div>
-      <figcaption class="hb-cap" id="hbCaption">
-        Slop scores across {scored} scanned pages, in ten bands. Lower is cleaner: Clean is
-        0&ndash;9, Mild 10&ndash;27, Heavy 28+. Individual scores stay off this chart.
-      </figcaption>
-    </figure>
+      {once.length ? (
+        <p class="prev-end">
+          On one page each:{' '}
+          {once.map((r, i) => (
+            <>
+              {i === 0 ? '' : i === once.length - 1 ? ' and ' : ', '}
+              <a href={`/docs#rule-${r.id}`}>{r.name.toLowerCase()}</a>
+            </>
+          ))}
+          .
+        </p>
+      ) : null}
+    </section>
   );
 }
 
-// One corpus or directory row — third-party grades and tiers are withheld unless
-// the domain is an email-verified directory listing (FIX-04).
+type Group = { name: string; count: number; avg: number | null };
+
+function Averages({ title, groups }: { title: string; groups: Group[] }) {
+  const big = groups
+    .filter((g) => g.count >= MIN_GROUP && g.avg != null)
+    .sort((a, b) => (a.avg as number) - (b.avg as number));
+  const small = groups.filter((g) => g.count < MIN_GROUP);
+  return (
+    <div>
+      <table class="avg">
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Group</th>
+            <td />
+            <th scope="col">Average</th>
+          </tr>
+        </thead>
+        <tbody>
+          {big.map((g) => (
+            <tr>
+              <th scope="row">
+                {g.name}
+                <small>{sitesWord(g.count)}</small>
+              </th>
+              <td>
+                <Scale score={g.avg as number} tier={tierFor(g.avg as number)} bare />
+              </td>
+              <td>{g.avg}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {small.length ? (
+        <p class="prev-end">
+          Fewer than {MIN_GROUP} sites, so no average: {list(small.map((g) => g.name))}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function groupBy(sites: any[], field: string, totals: Record<string, any> = {}): Group[] {
+  const names = field === 'category' ? CATEGORY_NAMES : BUILDER_NAMES;
+  const keys = [...new Set([...Object.keys(totals), ...sites.map((s) => s[field] || 'other')])];
+  return keys.map((k) => {
+    const rows = sites.filter((s) => (s[field] || 'other') === k);
+    const scores = rows.map((s) => s.score).filter((n) => typeof n === 'number');
+    const mean = scores.reduce((a, n) => a + n, 0) / Math.max(1, scores.length);
+    const avg = totals[k]?.avgScore ?? (scores.length ? Math.round(mean * 10) / 10 : null);
+    return { name: names[k] || k, count: totals[k]?.count ?? rows.length, avg };
+  });
+}
+
+// One corpus row. Third-party grades and tiers are withheld unless the domain is an
+// email-verified directory listing (FIX-04).
 function Row({ s, origin, verified }: { s: any; origin: string; verified?: any }) {
-  const dom = String(s.domain || '').toLowerCase();
+  const href = `${origin}/score/${s.domain}`;
   if (verified) {
     return (
-      <li class="lb-filter-row" data-domain={dom} data-tier="verified">
+      <li>
         <LeaderboardRow
           rank={null}
           domain={s.domain}
           score={verified.score ?? s.score}
           grade={verified.grade ?? s.grade}
           tier={verified.tier ?? s.tier}
-          href={`${origin}/score/${s.domain}`}
+          href={href}
         />
       </li>
     );
   }
   return (
-    <li class="lr lb-filter-row" data-domain={dom} data-tier="unverified">
-      <span class="lr-rank">·</span>
-      <span class="lr-name">
-        <a class="lr-dom" href={`${origin}/score/${s.domain}`}>
-          {s.domain}
-        </a>
-      </span>
+    <li class="lr">
+      <a class="lr-dom" href={href}>
+        {s.domain}
+      </a>
       <span class="lr-score">opt-in required</span>
     </li>
   );
 }
 
-// Per-pattern prevalence computed from leaderboard.json (FIX-04).
-function PatternPrevalence({ sites, scored, data }: { sites: any[]; scored: number; data: any }) {
-  const denom = Math.max(1, scored || sites.length);
-  const totalFlagged = sites.reduce((acc, s) => acc + (Number(s.patternsFlagged) || 0), 0);
-  const avgFlagged = Math.round((totalFlagged / denom) * 10) / 10;
-
-  const bands = [
-    { label: '0 patterns triggered', count: 0 },
-    { label: '1–2 patterns triggered', count: 0 },
-    { label: '3–4 patterns triggered', count: 0 },
-    { label: '5+ patterns triggered', count: 0 },
-  ];
-  const byPatternId: Record<string, number> = {};
-  const sitesCarryRules = sites.some(
-    (s) =>
-      (Array.isArray(s.patterns) && s.patterns.length > 0) ||
-      (Array.isArray(s.flaggedPatterns) && s.flaggedPatterns.length > 0)
-  );
-  if (!sitesCarryRules && data?.patternPrevalence && typeof data.patternPrevalence === 'object') {
-    for (const [id, n] of Object.entries<any>(data.patternPrevalence)) {
-      byPatternId[id] = Number(n) || 0;
-    }
-  }
-  for (const s of sites) {
-    const f = Number(s.patternsFlagged) || 0;
-    if (f <= 0) bands[0].count += 1;
-    else if (f <= 2) bands[1].count += 1;
-    else if (f <= 4) bands[2].count += 1;
-    else bands[3].count += 1;
-
-    if (Array.isArray(s.patterns)) {
-      for (const p of s.patterns) {
-        if (p && p.id && p.triggered) byPatternId[p.id] = (byPatternId[p.id] || 0) + 1;
-      }
-    } else if (Array.isArray(s.flaggedPatterns)) {
-      for (const id of s.flaggedPatterns) {
-        if (id) byPatternId[String(id)] = (byPatternId[String(id)] || 0) + 1;
-      }
-    }
-  }
-  const perPatternRows = Object.entries(byPatternId).sort((a, b) => b[1] - a[1]);
-
-  return (
-    <div>
-      <p class="lb-sec-sub">
-        Mean patterns triggered per page: <strong>{avgFlagged}</strong> of {PATTERNS.length} rules (
-        <a href={CALIBRATION_URL}>uncalibrated beta</a>).
-      </p>
-      <table class="lb-tbl">
-        <caption>Per-pattern trigger density across {scored} corpus pages.</caption>
-        <thead>
-          <tr>
-            <th scope="col">pattern band</th>
-            <th scope="col" class="lb-num">
-              pages
-            </th>
-            <th scope="col" class="lb-num">
-              prevalence
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {bands.map((b) => (
-            <tr>
-              <td>{b.label}</td>
-              <td class="lb-num">{b.count}</td>
-              <td class="lb-num">{Math.round((b.count / denom) * 100)}%</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {perPatternRows.length > 0 ? (
-        <table class="lb-tbl">
-          <caption>Per-pattern prevalence by rule ID across {scored} corpus pages.</caption>
-          <thead>
-            <tr>
-              <th scope="col">pattern id</th>
-              <th scope="col" class="lb-num">
-                pages
-              </th>
-              <th scope="col" class="lb-num">
-                prevalence
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {perPatternRows.map(([id, count]) => (
-              <tr>
-                <td>{id}</td>
-                <td class="lb-num">{count}</td>
-                <td class="lb-num">{Math.round((count / denom) * 100)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-    </div>
-  );
-}
-
-// Per-category boards with aggregate statistics; third-party grades withheld unless verified.
-function CategoryBoards({
+function Sites({
   sites,
+  missing,
   origin,
   verifiedMap,
-  byCategory = {},
 }: {
   sites: any[];
+  missing: string[];
   origin: string;
   verifiedMap: Map<string, any>;
-  byCategory?: Record<string, any>;
 }) {
-  const groups: Record<string, any[]> = {};
-  for (const s of sites) (groups[s.category || 'other'] ||= []).push(s);
-  const keys = [
-    ...CATEGORY_ORDER.filter((k) => groups[k]),
-    ...Object.keys(groups).filter((k) => !CATEGORY_ORDER.includes(k)),
-  ];
-  return (
-    <>
-      <div class="lb-controls" role="region" aria-label="Filter leaderboard rows">
-        <input
-          id="lbSearch"
-          class="lb-search"
-          type="search"
-          placeholder="Filter domains (e.g. stripe, linear)…"
-          aria-label="Filter domains"
-        />
-        <div class="lb-tiers" role="group" aria-label="Filter by listing status">
-          <button type="button" class="lb-tier-btn active" data-tier-filter="all">
-            all
-          </button>
-          <button type="button" class="lb-tier-btn" data-tier-filter="verified">
-            opt-in verified
-          </button>
-        </div>
-        <a class="lb-compare-link" href={`${origin}/compare`}>
-          compare head-to-head →
-        </a>
-      </div>
-      <div class="lb-boards stack-900" id="lbCategoryBoards">
-        {keys.map((k) => {
-          const rawRows = groups[k].slice();
-          const hasScores = rawRows.some((r) => typeof r.score === 'number');
-          const catAvg =
-            typeof byCategory?.[k]?.avgScore === 'number'
-              ? byCategory[k].avgScore
-              : hasScores
-                ? Math.round(
-                    (rawRows.reduce((sum, r) => sum + (Number(r.score) || 0), 0) /
-                      Math.max(1, rawRows.length)) *
-                      10
-                  ) / 10
-                : null;
-          const rows = rawRows.sort((a, b) =>
-            String(a.domain || '').localeCompare(String(b.domain || ''))
-          );
-          return (
-            <section aria-label={CATEGORY_NAMES[k] || k} data-cat-sec={k}>
-              <h3 class="lb-board-h">
-                {CATEGORY_NAMES[k] || k}{' '}
-                <small>
-                  · {rows.length}
-                  {catAvg != null ? ` · avg ${catAvg}/100 (uncalibrated beta)` : ''}
-                </small>
-              </h3>
-              <ol>
-                {rows.map((s) => {
-                  const v = verifiedMap.get(String(s.domain || '').toLowerCase());
-                  return <Row s={s} origin={origin} verified={v} />;
-                })}
-              </ol>
-            </section>
-          );
-        })}
-      </div>
-    </>
+  const kinds = [...new Set(sites.map((s) => s.category || 'other'))].sort(
+    (a, b) => CATEGORY_ORDER.indexOf(a) - CATEGORY_ORDER.indexOf(b)
   );
-}
-
-// By-builder rows; [] when there's no usable builder data. Tools, not teams —
-// cleanest tool first.
-function builderEntries(byBuilder: Record<string, any> | undefined) {
-  return Object.entries<any>(byBuilder || {})
-    .filter(([, v]) => v && v.avgScore != null)
-    .sort((a, b) => a[1].avgScore - b[1].avgScore);
-}
-
-function BuilderTable({ entries }: { entries: [string, any][] }) {
   return (
-    <table class="lb-tbl">
-      <caption>Average slop score (uncalibrated beta) grouped by how the site was built.</caption>
-      <thead>
-        <tr>
-          <th scope="col">built with</th>
-          <th scope="col" class="lb-num">
-            n
-          </th>
-          <th scope="col" class="lb-num">
-            avg slop
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {entries.map(([name, v]) => (
-          <tr>
-            <td>{name}</td>
-            <td class="lb-num">{v.count}</td>
-            <td class="lb-num" style={`color:${tierText(tierFor(v.avgScore))}`}>
-              {v.avgScore}
-            </td>
-          </tr>
+    <section class="wrap sec" aria-labelledby="lb-sites">
+      <h2 class="h2" id="lb-sites">
+        The {sites.length} sites
+      </h2>
+      <p class="sec-p">
+        We don't publish the score of a site unless its owner asks us to. Is one of these yours?{' '}
+        <a class="link" href={`${origin}/directory`}>
+          List it in the directory
+        </a>
+        . To see how any of them does, open it here and scan it yourself.
+      </p>
+      <div class="kinds">
+        {kinds.map((k) => (
+          <section>
+            <h3>{CATEGORY_NAMES[k] || k}</h3>
+            <ol>
+              {sites
+                .filter((s) => (s.category || 'other') === k)
+                .sort((a, b) => String(a.domain).localeCompare(String(b.domain)))
+                .map((s) => (
+                  <Row
+                    s={s}
+                    origin={origin}
+                    verified={verifiedMap.get(String(s.domain || '').toLowerCase())}
+                  />
+                ))}
+            </ol>
+          </section>
         ))}
-      </tbody>
-    </table>
+      </div>
+      {missing.length ? (
+        <p class="prev-end">
+          {list(missing)} turned our browser away, so {missing.length === 1 ? 'it is' : 'they are'}{' '}
+          not counted.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -475,213 +378,168 @@ export async function onRequestGet({ request, env }: { request: { url: string };
     );
   }
 
-  const generating = !data || !data.scored;
+  const all: any[] = data?.sites || [];
+  const sites = all.filter((s) => s.scored);
+  const hasData = !!data?.scored && sites.length > 0;
   const stats = data?.stats || {};
-  const sites = (data?.sites || []).filter((s: any) => s.scored);
   const scored = data?.scored || sites.length;
   const def = data?.definitionsVersion || DEFINITIONS_VERSION;
-  const when = data?.generatedAt ? new Date(data.generatedAt).toISOString().slice(0, 10) : '—';
-
   // The all-time live counter (every scan slop-detect has ever run, not just the
   // corpus) shows only once it reads as momentum rather than "0".
   const showLive = !!(live && live.count >= 50);
-  const builders = generating ? [] : builderEntries(data.byBuilder);
-  const hasData = !generating && sites.length > 0;
+  const builders = hasData ? groupBy(sites, 'builtWith', data.byBuilder) : [];
 
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>The State of Design Slop · slop-detect</title>
-        <meta
-          name="description"
-          content="A reproducible scan of well-known landing pages against the design-slop fingerprint: aggregate default-template pattern prevalence across the web."
-        />
-        <link rel="canonical" href={`${ORIGIN}/leaderboard`} />
-        <meta property="og:title" content="The State of Design Slop" />
-        <meta
-          property="og:description"
-          content="Default-template pattern prevalence across a reproducible scan of well-known landing pages."
-        />
-        <meta property="og:url" content={`${ORIGIN}/leaderboard`} />
-        <meta property="og:image" content={`${ORIGIN}/og.png`} />
-        <meta name="twitter:card" content="summary_large_image" />
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="/leaderboard" />
-
-        <header class="lb-head">
-          <div class="lb-wrap">
-            <p class="lb-eyebrow">/leaderboard · the state of slop · uncalibrated beta</p>
-            <h1 class="lb-h1">The state of design slop</h1>
-            {generating ? (
-              <p class="lb-pos">
-                The latest scan is being generated; check back shortly. Meanwhile,{' '}
-                <a href={`${origin}/`}>scan your own site</a>.
-              </p>
-            ) : (
-              <p class="lb-pos">
-                We scanned <strong>{scored}</strong> well-known landing pages across AI builders,
-                SaaS, big tech, and a few deliberately plain classics, against the {def} fingerprint
-                the CLI runs (<a href={CALIBRATION_URL}>uncalibrated beta</a>).{' '}
-                <strong>{stats.slopShare}%</strong> carry detectable default-template tells (score
-                10 or higher).
-              </p>
-            )}
-            <p class="lb-disc">
-              A slop score is a signal, not a verdict. This measures how generic a page reads, never
-              the team behind it. Third-party grades and tiers are withheld unless the domain owner
-              opts in via email-verified directory listing (
-              <a href={`${origin}/directory`}>/directory</a>).
-            </p>
-          </div>
-        </header>
-
-        {hasData ? (
-          <StatsStrip
-            segments={[
-              [{ n: scored.toLocaleString('en-US') }, ' pages scanned'],
-              [
-                'avg slop ',
-                { n: stats.avgScore, color: tierText(tierFor(stats.avgScore)) },
-                ' (uncalibrated beta)',
-              ],
-              [{ n: stats.cleanCount, color: 'var(--clean-text)' }, ' Clean'],
-              [{ n: stats.mildCount, color: 'var(--mild-text)' }, ' Mild'],
-              [{ n: stats.heavyCount, color: 'var(--heavy-text)' }, ' Heavy'],
-            ]}
+    <Page
+      origin={origin}
+      current="/leaderboard"
+      css={PAGE_CSS}
+      head={
+        <>
+          <title>The state of design slop: how well-known sites score</title>
+          <meta
+            name="description"
+            content="How well-known landing pages score for design slop, as a group: the spread of scores, the template habits they share and the averages by kind of site."
           />
-        ) : null}
-
-        <main class="lb-wrap">
-          {showLive ? (
-            <p class="lb-live">
-              Across every page slop-detect has scored:{' '}
-              <strong>{live.count.toLocaleString('en-US')}</strong> scans, average{' '}
-              <strong>{live.avgScore}</strong>/100 (uncalibrated beta), {live.slopShare}% carry
-              slop.
-            </p>
-          ) : null}
-
+          <link rel="canonical" href={`${ORIGIN}/leaderboard`} />
+          <meta
+            property="og:title"
+            content="The state of design slop: how well-known sites score"
+          />
+          <meta
+            property="og:description"
+            content="The spread of scores, the template habits they share and the averages by kind of site."
+          />
+          <meta property="og:url" content={`${ORIGIN}/leaderboard`} />
+          <meta property="og:image" content={`${ORIGIN}/og.png`} />
+          <meta name="twitter:card" content="summary_large_image" />
+        </>
+      }
+    >
+      <header class="split lb-hero">
+        <div class="split-text">
+          <h1 class="display-page">
+            How <span class="nowrap">well-known</span> sites score
+          </h1>
           {hasData ? (
-            <>
-              <section class="lb-sec" aria-labelledby="lb-dist">
-                <h2 class="lb-sec-h" id="lb-dist">
-                  Slop distribution
-                </h2>
-                <p class="lb-sec-sub">
-                  Where the corpus falls on the 0&ndash;100 scale. Most pages cluster where
-                  default-template styles land.
-                </p>
-                <Histogram
-                  sites={sites}
-                  scored={scored}
-                  scoreDistribution={data?.scoreDistribution}
-                />
-              </section>
-
-              <section class="lb-sec" aria-labelledby="lb-prev">
-                <h2 class="lb-sec-h" id="lb-prev">
-                  Per-pattern prevalence <span class="lb-dir-pill">Aggregate statistics</span>
-                </h2>
-                <PatternPrevalence sites={sites} scored={scored} data={data} />
-              </section>
-
-              <section class="lb-sec" aria-labelledby="lb-cat">
-                <h2 class="lb-sec-h" id="lb-cat">
-                  By category <span class="lb-dir-pill">Aggregate stats · opt-in grades only</span>
-                </h2>
-                <p class="lb-sec-sub">
-                  Category averages and corpus domains. Individual third-party grades are shown only
-                  for email-verified directory listings.
-                </p>
-                <CategoryBoards
-                  sites={sites}
-                  origin={origin}
-                  verifiedMap={verifiedMap}
-                  byCategory={data?.byCategory}
-                />
-              </section>
-
-              {builders.length > 0 ? (
-                <section class="lb-sec" aria-labelledby="lb-builder">
-                  <h2 class="lb-sec-h" id="lb-builder">
-                    By builder
-                  </h2>
-                  <p class="lb-sec-sub">
-                    Average slop score grouped by how the site was built. Tools, not teams.
-                  </p>
-                  <BuilderTable entries={builders} />
-                </section>
-              ) : null}
-            </>
-          ) : null}
-
-          <section class="lb-cta">
-            <Cta
-              heading="Don't see your site?"
-              body="Scan any URL against the same fingerprint. It is free and runs in a headless browser."
-            />
-            <div class="lb-cta-form">
-              <ScanInput
-                variant="leaderboard"
-                action={`${origin}/score`}
-                id="scan-leaderboard"
-                label="Scan"
-              />
-            </div>
-            <p class="lb-cta-note">
-              Already clean? <a href={`${origin}/#monitor`}>Keep it that way with monitoring</a>.
+            <p class="lead">
+              We scanned {scored} landing pages with the rules your own scan uses. {stats.slopShare}
+              % of them score 10 or higher, which makes them Mild or Heavy.
             </p>
+          ) : (
+            <p class="lead">
+              The latest scan is being generated, so there is nothing to compare with right now.
+              Check back shortly.
+            </p>
+          )}
+          <ScanInput
+            variant="leaderboard"
+            action={`${origin}/score`}
+            id="scan-leaderboard"
+            label="Scan"
+          />
+          <p class="lb-note">
+            {hasData
+              ? 'Scan yours to see where it lands among them.'
+              : 'You can scan your own page.'}
+          </p>
+        </div>
+        <div class="split-field">
+          {hasData ? (
+            <figure class="lb-spread">
+              <ScoreHistogram
+                bins={distribution(sites, data.scoreDistribution)}
+                binSize={10}
+                noun="pages"
+                counts
+                dark
+              />
+              <figcaption class="pic-cap">
+                Slop distribution: how many of the {scored} pages fall in each step of 10 points.
+                The average is {stats.avgScore}. Lower is better: Clean is 0 to 9, Mild is 10 to 27
+                and Heavy is 28 or more.
+              </figcaption>
+            </figure>
+          ) : null}
+        </div>
+      </header>
+
+      {hasData ? (
+        <>
+          <Habits sites={sites} scored={scored} data={data} />
+
+          <section class="wrap sec" aria-labelledby="lb-avg">
+            <h2 class="h2" id="lb-avg">
+              How the groups compare
+            </h2>
+            <p class="sec-p">
+              Average scores, on the same scale. The points are our own judgment and still an{' '}
+              <a class="link" href={CALIBRATION_URL}>
+                uncalibrated beta
+              </a>
+              .
+            </p>
+            <div class="avgs">
+              <Averages
+                title="By kind of site"
+                groups={groupBy(sites, 'category', data.byCategory)}
+              />
+              {builders.length ? <Averages title="By builder" groups={builders} /> : null}
+            </div>
           </section>
 
-          <p class="lb-meth">
-            Methodology: each URL scanned once in a headless browser against the {PATTERNS.length}
-            -pattern, weighted, deterministic design-slop fingerprint (definitions {def},{' '}
-            <a href={CALIBRATION_URL}>uncalibrated beta</a>), {String(when)}. Reproduce any row:{' '}
-            <code>npx slop-detect &lt;url&gt;</code>. A slop score is a fingerprint, not a verdict:
-            it measures how generic the result reads, nothing about the team behind it.
-          </p>
-        </main>
+          <Sites
+            sites={sites}
+            missing={all.filter((s) => !s.scored).map((s) => s.domain)}
+            origin={origin}
+            verifiedMap={verifiedMap}
+          />
+        </>
+      ) : null}
 
-        <Footer origin={origin} meta={`definitions ${def} · MIT`} />
-        <script>
-          {raw(`(function(){
-  var search=document.getElementById('lbSearch');
-  var rows=Array.prototype.slice.call(document.querySelectorAll('.lb-filter-row'));
-  var tierBtns=Array.prototype.slice.call(document.querySelectorAll('[data-tier-filter]'));
-  if(!rows.length)return;
-  var activeTier='all';
-  function apply(){
-    var q=(search&&search.value?search.value:'').trim().toLowerCase();
-    rows.forEach(function(r){
-      var dom=r.getAttribute('data-domain')||'';
-      var tier=r.getAttribute('data-tier')||'';
-      var okDom=!q||dom.indexOf(q)!==-1;
-      var okTier=activeTier==='all'||tier===activeTier;
-      r.hidden=!(okDom&&okTier);
-    });
-  }
-  if(search)search.addEventListener('input',apply);
-  tierBtns.forEach(function(b){
-    b.addEventListener('click',function(){
-      activeTier=b.getAttribute('data-tier-filter')||'all';
-      tierBtns.forEach(function(x){x.classList.toggle('active',x===b);});
-      apply();
-    });
-  });
-})();`)}
-        </script>
-      </body>
-    </html>
+      <section class="wrap sec" aria-labelledby="lb-how">
+        <h2 class="h2" id="lb-how">
+          Check it yourself
+        </h2>
+        <div class="lb-method">
+          <p class="sec-p">
+            {data?.generatedAt
+              ? `We opened each page once in a headless browser on ${longDate(data.generatedAt, false)} and scored it with rules ${def}. `
+              : ''}
+            The same page always gets the same number, so <code>npx slop-detect</code> with any of
+            these addresses should agree unless the site has changed since.
+          </p>
+          <p class="sec-p">
+            The data behind this page is in{' '}
+            <a class="link" href="/leaderboard.json">
+              leaderboard.json
+            </a>
+            . Per-pattern prevalence by rule ID is under <code>patternPrevalence</code>.
+          </p>
+          <p class="sec-p">
+            A score says how much a page looks like a template. It says nothing about the people who
+            made it.
+          </p>
+          {showLive ? (
+            <p class="sec-p">
+              Beyond this group, people have run{' '}
+              <strong>{live!.count.toLocaleString('en-US')}</strong> scans, average {live!.avgScore}{' '}
+              out of 100.
+            </p>
+          ) : null}
+          <p class="sec-p">
+            Is your page already clean?{' '}
+            <a class="link" href={`${origin}/#monitor`}>
+              Get an email if that changes
+            </a>
+            .
+          </p>
+        </div>
+      </section>
+    </Page>
   );
 
-  const html = '<!doctype html>' + doc.toString();
-
-  return new Response(html, {
+  return new Response('<!doctype html>' + doc.toString(), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=300, s-maxage=600',

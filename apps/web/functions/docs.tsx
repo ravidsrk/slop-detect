@@ -1,520 +1,103 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /docs (alias /methodology) — the methodology reference.
+// GET /docs (also /methodology, see _redirects): how a scan works, every rule, and how to
+// run it yourself.
 //
-// The single "how the scan works" page: the four axes, install + CLI, the AEO
-// axis, the DESIGN.md system axis, the web/REST API surface, the continuity
-// endpoints, programmatic use, presets + MCP, the CI gate, and the tier/grade
-// reference. A 1240px layout: a 212px sticky sidebar TOC (a nav landmark with
-// in-page anchors) + a 760px content column (design "Screen inventory > 4. Docs").
-//
-// One source of truth: every count, axis, check, preset, grade band, and the
-// definitions version is READ FROM THE ENGINE (@slop-detect/core), never typed in
-// twice — so the docs can't drift from the live catalogue (MNR-5, MNR-23). The
-// shell (Nav, Footer, CodeBlock, ScanInput, Button) and tokens come from the
-// merged _ui.tsx / _brand.ts / _theme.ts foundation, imported read-only.
-//
-// Dogfood by construction: the editorial-instrument register — Newsreader serif
-// display, Libre Franklin prose, JetBrains Mono data voice, near-black ink on cool
-// paper, flat 1px-bordered surfaces, the 1.5px ink ledger rule as the only ruled
-// device, the 2px tier-colored top rules on the tier columns. No slop fonts, no
-// purple, no gradient or background-clip text, no shadow. This page must itself
-// score Clean. Copy stays dry (copy axis 0): no buzzwords, no "not just X, it's Y".
-//
-// /methodology -> /docs is a redirect owned by the _redirects file (task 02); the
-// sitemap entry for /docs is owned by the sitemap (task 16). This file only serves
-// /docs and carries the canonical "/methodology" eyebrow + canonical link.
+// The facts are in _docs.ts, which reads them from the engine and also feeds docs.md. This
+// file is the layout. Results, the leaderboard and comparisons link to single rules as
+// /docs#rule-<id>, so every rule in the catalogue keeps an element with that id.
 
+import { DEFINITIONS_VERSION, aeoName } from '@slop-detect/core';
 import { raw } from 'hono/html';
-import { Nav, Footer, CodeBlock, ScanInput, UI_CSS } from './_ui.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from './_brand.js';
-import { tierFill, tierText } from './_theme.js';
-import { jsonForScript } from './_render.js';
+import specimen from '../specimen/specimen.json' with { type: 'json' };
 import {
-  PATTERNS,
-  COPY_PATTERNS,
-  CRAFT_CHECKS,
-  AEO_CHECKS,
-  PRESETS,
-  GRADE_BANDS,
-  DEFINITIONS_VERSION,
-} from '@slop-detect/core';
+  ACTION_INPUTS,
+  AEO_GROUPS,
+  AGENT_TOOLS,
+  CHECKS,
+  COMMANDS,
+  CONTENTS,
+  ENDPOINTS,
+  ERRORS,
+  EXAMPLE,
+  EXIT_CODES,
+  LEAD,
+  LIMITS,
+  OPTIONS,
+  PROSE,
+  RULE_GROUPS,
+  RULE_SETS,
+  SNIPPETS,
+  SYSTEM_RULES,
+  TIERS,
+  VERSION_LINE,
+  WATCH_ENDPOINTS,
+} from './_docs.js';
+import { TRACK_CSS, Track } from './_figures.js';
+import { bracketPath } from './_pagemap.js';
+import { jsonForScript } from './_render.js';
+import { tierFill } from './_theme.js';
+import { CodeBlock, Page, ScanEnd } from './_ui.js';
 
 const ORIGIN = 'https://slop-detect.com';
+const TITLE = 'How the scan works · slop-detect';
+const DESCRIPTION =
+  'Every rule, what it costs and how the score adds up. How to run the same scan in a terminal, in pull requests, from a coding agent or over HTTP.';
 
-// ── engine-derived reference data ──────────────────────────────────────────────
-// Counts come from the live arrays so a re-weight / added pattern updates the docs
-// with no edit here (MNR-23: the count is never hardcoded).
-const N_DESIGN = PATTERNS.length;
-const N_COPY = COPY_PATTERNS.length;
-const N_CRAFT = CRAFT_CHECKS.length;
-const N_AEO = AEO_CHECKS.length;
-const N_AEO_REQUIRED = AEO_CHECKS.filter((c) => c.severity === 'required').length;
+// ── small parts ──────────────────────────────────────────────────────────────
 
-// The five product axes. Design + copy score template overlap (lower is better);
-// craft floor, DESIGN.md system compliance, and AEO eligibility want higher scores.
-const FIVE_AXES = [
-  {
-    name: 'design slop',
-    color: 'var(--heavy-text)',
-    desc: `The deterministic CSS/DOM fingerprint: ${N_DESIGN} rules covering default fonts, indigo/violet CTAs, gradient text, glassmorphism, and layout convergence. Weight 0 review rules add no points.`,
-    polarity: 'lower is better',
-  },
-  {
-    name: 'copy slop',
-    color: 'var(--mild-text)',
-    desc: `${N_COPY} prose and paste-artifact rules: buzzword density, antithesis constructions, filler openers, and leaked chatbot markup or placeholders.`,
-    polarity: 'lower is better',
-  },
-  {
-    name: 'craft floor',
-    color: 'var(--text)',
-    desc: `${N_CRAFT} objective rendering, WCAG contrast, mobile 390px reflow, broken media, and interaction checks. Reported separately — never feeds Clean/Mild/Heavy.`,
-    polarity: 'higher is better',
-  },
-  {
-    name: 'system · DESIGN.md',
-    color: 'var(--system-text)',
-    desc: 'Does the rendered page honor its own declared DESIGN.md or DTCG tokens? Named, contestable drift against your own design system, never a verdict.',
-    polarity: 'higher is better',
-  },
-  {
-    name: 'AEO · agent-readable',
-    color: 'var(--clean-text)',
-    desc: `Can search and AI answer crawlers fetch, parse, and cite the page? ${N_AEO} HTTP eligibility checks against documented crawler rules.`,
-    polarity: 'higher is better',
-  },
-];
-
-// The real API surface (the file-based handlers under functions/api/). GET reads
-// are public; POST writes are rate-limited (see auth tiers below).
-const ENDPOINTS = [
-  {
-    method: 'POST',
-    path: '/api/scan',
-    desc: 'Score a URL on the design (and optional copy) axis. Add "designMd": true for the system axis, "preset" for a subset.',
-  },
-  {
-    method: 'POST',
-    path: '/api/aeo',
-    desc: 'Score whether AI engines can fetch, read, and cite a page. Higher is better.',
-  },
-  {
-    method: 'GET',
-    path: '/api/patterns',
-    desc: 'The live pattern catalogue: id, label, category, weight, and the definitions version.',
-  },
-  {
-    method: 'POST',
-    path: '/api/fix-prompt',
-    desc: 'Assemble a paste-ready prompt that de-slops a page, scoped to its heaviest tells.',
-  },
-  {
-    method: 'GET',
-    path: '/?mode=agent',
-    desc: 'A machine-readable capability document (capabilities, endpoints, auth, discovery) in one fetch.',
-  },
-  {
-    method: 'GET',
-    path: '/api/health',
-    desc: 'Live readiness probe reporting engine version, definitions version, and KV health.',
-  },
-];
-
-// The continuity layer (the optional, paid memory over a domain). Detection stays
-// free and stateless; these remember a domain and email you on regression.
-const CONTINUITY = [
-  {
-    method: 'POST',
-    path: '/api/watch',
-    desc: 'Register a daily re-scan with regression + DESIGN.md-drift email alerts (double opt-in).',
-  },
-  {
-    method: 'GET',
-    path: '/api/watch/confirm',
-    desc: 'Confirm the emailed opt-in link and switch alerts on.',
-  },
-  {
-    method: 'GET',
-    path: '/api/watch/unsubscribe',
-    desc: 'One-click RFC 8058 unsubscribe endpoint for domain watch alerts.',
-  },
-  {
-    method: 'GET',
-    path: '/api/sites',
-    desc: 'The public, owner-gated directory dataset of listed domains.',
-  },
-  {
-    method: 'GET',
-    path: '/api/stats',
-    desc: 'Aggregate scan stats: total scans, median score, share carrying slop.',
-  },
-  {
-    method: 'POST',
-    path: '/api/dashboard/link',
-    desc: 'Email a single-use magic sign-in link for the multi-domain dashboard.',
-  },
-  {
-    method: 'GET',
-    path: '/api/me/export',
-    desc: 'Self-serve GDPR/DPDP JSON export of all watches owned by the signed-in session.',
-  },
-  {
-    method: 'POST',
-    path: '/api/me/erase',
-    desc: 'Self-serve GDPR/DPDP erasure of all watches and email records for the signed-in session.',
-  },
-];
-
-// Tier + grade reference, computed from the engine's GRADE_BANDS so the columns can
-// never disagree with the scorer. Group each grade's [min, max] range by tier.
-function tierForScore(s) {
-  if (s >= 28) return 'Heavy';
-  if (s >= 10) return 'Mild';
-  return 'Clean';
-}
-function gradeRanges() {
-  const out: Array<{ grade: string; min: number; max: number; tier: string }> = [];
-  let prevMax = -1;
-  for (const band of GRADE_BANDS) {
-    const min = prevMax + 1;
-    out.push({ grade: band.grade, min, max: band.max, tier: tierForScore(min) });
-    prevMax = band.max;
-  }
-  return out;
-}
-const TIER_COLUMNS = [
-  { tier: 'Clean', range: '0-9', blurb: 'Few default-template patterns matched.' },
-  { tier: 'Mild', range: '10-27', blurb: 'Matches a few default-template patterns.' },
-  { tier: 'Heavy', range: '28+', blurb: 'Matches many default-template patterns.' },
-].map((c) => ({ ...c, grades: gradeRanges().filter((g) => g.tier === c.tier) }));
-
-// The 11-item TOC. Each entry is an in-page anchor; the matching <section> uses the
-// same id. Order mirrors the content flow (design "Docs sidebar").
-const TOC = [
-  { id: 'axes', label: 'The five axes' },
-  { id: 'install', label: 'Install' },
-  { id: 'cli', label: 'The CLI' },
-  { id: 'aeo', label: 'AEO · agent-readable' },
-  { id: 'system', label: 'The system axis' },
-  { id: 'api', label: 'Web & REST API' },
-  { id: 'continuity', label: 'Continuity & directory' },
-  { id: 'programmatic', label: 'Programmatic (core)' },
-  { id: 'presets', label: 'Presets & agents' },
-  { id: 'ci', label: 'CI gate' },
-  { id: 'tiers', label: 'Tiers & grades' },
-];
-
-// ── code-block tokenizer ───────────────────────────────────────────────────────
-// CodeBlock's `html` prop is rendered raw, so EVERY literal must be HTML-escaped
-// here (a stray < in a snippet would otherwise break the markup). `c.*` helpers
-// wrap escaped text in the named syntax-accent spans from UI_CSS.
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const c = {
-  cmt: (s) => `<span class="t-cmt">${esc(s)}</span>`,
-  cmd: (s) => `<span class="t-cmd">${esc(s)}</span>`,
-  str: (s) => `<span class="t-str">${esc(s)}</span>`,
-  key: (s) => `<span class="t-key">${esc(s)}</span>`,
-  kw: (s) => `<span class="t-kw">${esc(s)}</span>`,
-};
-
-const CODE = {
-  install: [
-    c.cmt('# one-off scan, zero install'),
-    `${c.cmd('npx')} slop-detect ${esc('https://your-site.com')}`,
-    '',
-    c.cmt('# or install the CLI globally'),
-    `${c.cmd('npm')} i -g slop-detect`,
-    `slop-detect ${esc('https://your-site.com')}`,
-  ].join('\n'),
-
-  cli: [
-    `slop-detect ${esc('verify [url|dir]')}       ${c.cmt('# one-command 5-axis gate + baseline ratchet')}`,
-    `slop-detect ${esc('init')}                   ${c.cmt('# bootstrap MCP, hooks & CI for coding agents')}`,
-    `slop-detect ${esc('doctor')}                 ${c.cmt('# verify Chromium, DESIGN.md, .sloprc & hooks')}`,
-    `slop-detect ${esc('<url> [...urls]')}        ${c.cmt('# score one or many pages')}`,
-    `  ${c.key('--copy --craft')}      ${c.cmt('# add copy axis + craft floor checks')}`,
-    `  ${c.key('--axes all')}          ${c.cmt('# design + copy + craft together')}`,
-    `  ${c.key('--aeo')}               ${c.cmt('# score the ' + N_AEO + '-check AEO axis')}`,
-    `  ${c.key('--design-md auto')}    ${c.cmt('# check against <origin>/DESIGN.md')}`,
-    `  ${c.key('--format agent')}      ${c.cmt('# ~32-token selector-addressed agent output')}`,
-    `  ${c.key('--preset strict')}     ${c.cmt('# score a curated subset')}`,
-    `  ${c.key('--remote')}            ${c.cmt('# scan via the API, no local browser')}`,
-    `  ${c.key('--json')}              ${c.cmt('# machine-readable output')}`,
-    `  ${c.key('--fail-on heavy')}     ${c.cmt('# exit non-zero to gate CI')}`,
-  ].join('\n'),
-
-  curl: [
-    c.cmt('# score a page on the design + copy axes'),
-    `${c.cmd('curl')} -s -X POST ${esc('https://slop-detect.com/api/scan')} \\`,
-    `  -H ${c.str("'Content-Type: application/json'")} \\`,
-    `  -d ${c.str('\'{"url":"https://your-site.com","axes":["design","copy"]}\'')} | ${c.cmd('jq')}`,
-  ].join('\n'),
-
-  drift: [
-    `slop-detect ${esc('https://your-site.com')} ${c.key('--design-md auto')}`,
-    '',
-    `  ◳ system   ${c.str('Drifting')}   62/100   ${c.cmt('(DESIGN.md)')}`,
-    `  ${c.str('drift')}  Inter is in use but is not declared in the system`,
-    `  ${c.str('drift')}  the CTA fill is off the declared palette`,
-    `  ${c.str('drift')}  a 16px card radius is off the declared 4 / 8 / 12 scale`,
-  ].join('\n'),
-
-  js: [
-    `${c.kw('import')} { scorePatterns, PATTERNS, DEFINITIONS_VERSION } ${c.kw('from')} ${c.str("'slop-detect-core'")};`,
-    '',
-    c.cmt('// core is pure: YOU open the page (Playwright/Puppeteer) and run each'),
-    c.cmt("// pattern's detect() in-page, then hand the triggered results to the scorer."),
-    `${c.kw('const')} summary = ${c.cmd('scorePatterns')}(results);`,
-    `console.${c.cmd('log')}(summary.score, summary.grade, summary.tier);`,
-    `console.${c.cmd('log')}(PATTERNS.length, DEFINITIONS_VERSION); ${c.cmt(`// ${N_DESIGN} ${DEFINITIONS_VERSION}`)}`,
-  ].join('\n'),
-
-  mcp: [
-    '{',
-    `  ${c.key('"mcpServers"')}: {`,
-    `    ${c.key('"slop-detect"')}: {`,
-    `      ${c.key('"command"')}: ${c.str('"npx"')},`,
-    `      ${c.key('"args"')}: [${c.str('"-y"')}, ${c.str('"-p"')}, ${c.str('"slop-detect"')}, ${c.str('"-p"')}, ${c.str('"slop-detect-mcp"')}, ${c.str('"slop-detect-mcp"')}, ${c.str('"--local"')}]`,
-    '    }',
-    '  }',
-    '}',
-  ].join('\n'),
-
-  ci: [
-    `${c.key('- uses')}: ravidsrk/slop-detect/packages/action@v0.9.2`,
-    `  ${c.key('with')}:`,
-    `    ${c.key('url')}: ${esc('${{ steps.preview.outputs.url }}')}   ${c.cmt('# your deploy-preview URL')}`,
-    `    ${c.key('axes')}: ${c.str("'design,copy,craft'")}`,
-    `    ${c.key('design-md')}: ${c.str("'auto'")}`,
-    `    ${c.key('fail-under')}: ${c.str("'B'")}                       ${c.cmt('# fail if the grade drops below B')}`,
-    `    ${c.key('upload-sarif')}: ${c.str("'true'")}`,
-  ].join('\n'),
-};
-
-// ── page styles ────────────────────────────────────────────────────────────────
-// Light-first, referencing BRAND_CSS tokens. The grid is the only page-local
-// layout; everything else reuses foundation classes. The single @media(max-width:
-// 900px) collapses the sticky sidebar to a static, full-width block (design
-// "Responsive": the docs sidebar collapses at <=900px).
-const PAGE_CSS = `
-  .docs{max-width:1240px;margin:0 auto;padding:40px var(--pad-x) 96px;
-    display:grid;grid-template-columns:212px 1fr;gap:56px;align-items:start}
-
-  /* sidebar TOC — sticky, mono, a 2px transparent left border that greens on hover */
-  .toc{position:sticky;top:84px}
-  .toc-list{list-style:none}
-  .toc-link{display:block;font-family:var(--mono);font-size:13px;color:var(--text-4);
-    border-left:2px solid transparent;padding:5px 0 5px 12px}
-  .toc-link:hover{color:var(--text);border-left-color:var(--clean)}
-  .toc-meta{margin-top:22px;padding-top:16px;border-top:1px solid var(--border);
-    font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--text-5)}
-
-  .doc-main{min-width:0;max-width:760px}
-
-  /* intro */
-  .doc-eyebrow{font-family:var(--mono);font-size:13px;color:var(--clean-text)}
-  .doc-h1{font-family:var(--serif);font-weight:500;font-size:var(--fs-display-3);
-    line-height:1.12;letter-spacing:-0.02em;color:var(--text);margin:10px 0 16px;text-wrap:balance}
-  .doc-intro{font-size:var(--fs-lead);line-height:1.65;color:var(--text-2);max-width:64ch}
-  .doc-note{margin-top:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;
-    color:var(--text-4);max-width:70ch}
-  .doc-note a{color:var(--text-3);border-bottom:1px solid var(--border-2)}
-  .doc-note a:hover{border-color:var(--text)}
-
-  /* a content section: the signature 1.5px ink top rule above an H2 */
-  .doc-sec{margin-top:52px;border-top:1.5px solid var(--text);padding-top:14px}
-  .doc-tag{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--clean-text);font-variant-numeric:tabular-nums}
-  .doc-sec h2{font-family:var(--serif);font-weight:500;font-size:var(--fs-h2-static);
-    line-height:1.2;letter-spacing:-0.01em;color:var(--text);margin:8px 0 12px;text-wrap:balance}
-  .doc-sec p{color:var(--text-2);max-width:66ch;margin-bottom:12px}
-  .doc-sec p a{color:var(--text);border-bottom:1px solid var(--border-2)}
-  .doc-sec p a:hover{border-color:var(--text)}
-  .doc-sub{font-family:var(--mono);font-size:12.5px;color:var(--text-4);margin:18px 0 8px}
-
-  /* reference tables — colored name column, rows divided by border-2, ink header */
-  .tbl{width:100%;border-collapse:collapse;margin:6px 0 4px;font-size:14px}
-  .tbl th{text-align:left;font-family:var(--mono);font-size:12px;font-weight:500;
-    color:var(--text-4);border-bottom:1.5px solid var(--text);padding:0 14px 8px 0;
-    letter-spacing:0;vertical-align:bottom}
-  .tbl td{border-bottom:1px solid var(--border-2);padding:10px 14px 10px 0;
-    color:var(--text-2);vertical-align:top}
-  .tbl td.name{font-family:var(--mono);font-size:13px;white-space:nowrap}
-  .tbl td.num{font-family:var(--mono);font-size:13px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .tbl td.pol{font-family:var(--mono);font-size:12px;color:var(--text-4);white-space:nowrap}
-  .tbl .meth{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text-4)}
-
-  /* language hint above a code block */
-  .code{margin:10px 0 6px}
-  .code-lang{display:block;font-family:var(--mono);font-size:12px;color:var(--text-5);
-    margin-bottom:6px}
-
-  /* callouts — flat 1px panels, no shadow */
-  .callout{border:1px solid var(--border-2);border-radius:6px;background:var(--panel);
-    padding:14px 16px;font-size:14px;color:var(--text-2);margin:10px 0}
-  .callout .lab{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text-4);
-    margin-right:8px}
-  .callout-green{background:#E9F4EE;border-color:#A9D8BD;color:#1f3a2b}
-  .callout-green .lab{color:var(--clean-text)}
-  .callout-green a{color:var(--clean-text);border-bottom:1px solid #A9D8BD}
-
-  /* editorial technical plates (Nano Banana diagrams) */
-  .doc-fig{margin:18px 0 14px;border:1px solid var(--border);border-radius:6px;background:var(--panel);overflow:hidden}
-  .doc-fig img{display:block;width:100%;height:auto;border-bottom:1px solid var(--border-2)}
-  .doc-figcap{padding:10px 14px;font-family:var(--mono);font-size:12px;color:var(--text-4);line-height:1.55;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .doc-figcap b{color:var(--text-2);font-weight:700}
-
-  /* interactive live catalogue explorer inside #axes */
-  .cat-exp{margin-top:22px;border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:16px}
-  .cat-exp-hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border-2)}
-  .cat-exp-title{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
-  .cat-exp-ctrls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .cat-pill{font-family:var(--mono);font-size:12px;color:var(--text-3);background:var(--bg);border:1px solid var(--border-2);border-radius:4px;padding:4px 9px;cursor:pointer;font-variant-numeric:tabular-nums}
-  .cat-pill:hover{border-color:var(--text);color:var(--text)}
-  .cat-pill[aria-pressed="true"]{background:var(--ink-deep);color:#F4F5F2;border-color:var(--ink-deep)}
-  .cat-search{font-family:var(--mono);font-size:12px;color:var(--text);background:var(--bg);border:1px solid var(--border-2);border-radius:4px;padding:4px 10px;min-width:170px}
-  .cat-search:focus{outline:none;border-color:var(--clean)}
-  .cat-list{max-height:380px;overflow:auto;margin-top:8px}
-  .cat-row{display:grid;grid-template-columns:170px 76px 1fr 48px;gap:12px;align-items:baseline;padding:8px 4px;border-bottom:1px solid var(--row);font-size:13px}
-  .cat-row:last-child{border-bottom:0}
-  .cat-id{font-family:var(--mono);font-size:12px;color:var(--text);font-weight:500}
-  .cat-cat{font-family:var(--mono);font-size:12px;color:var(--text-4)}
-  .cat-lbl{color:var(--text-2)}
-  .cat-w{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right;color:var(--heavy-text);font-variant-numeric:tabular-nums}
-
-  /* auth tiers line */
-  .auth{font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--text-4);
-    border:1px solid var(--border-2);border-radius:6px;padding:12px 16px;margin-top:10px}
-  .auth b{color:var(--text-2);font-weight:500}
-
-  /* tiers & grades — three columns, each under a 2px tier-colored top rule */
-  .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:6px}
-  .tier-col{padding-top:12px}
-  .tier-name{font-family:var(--mono);font-weight:700;font-size:14px;letter-spacing:0.02em}
-  .tier-range{font-family:var(--mono);font-size:12px;color:var(--text-4);margin:2px 0 10px;font-variant-numeric:tabular-nums}
-  .tier-grades{list-style:none}
-  .tier-grades li{display:flex;justify-content:space-between;gap:12px;
-    font-family:var(--mono);font-size:12.5px;color:var(--text-3);
-    padding:5px 0;border-bottom:1px solid var(--row);font-variant-numeric:tabular-nums}
-  .tier-grades .gr{font-weight:700;color:var(--text)}
-  .tier-blurb{margin-top:10px;font-size:13px;color:var(--text-3);line-height:1.55}
-
-  /* closer */
-  .closer{margin-top:60px;border-top:1.5px solid var(--text);padding-top:32px;text-align:center}
-  .closer-q{font-family:var(--serif);font-style:italic;font-size:var(--fs-quote-lg);
-    line-height:1.4;color:var(--text-3);max-width:30ch;margin:0 auto 8px}
-  .closer-b{color:var(--text-3);margin-bottom:20px}
-  .closer-form{max-width:440px;margin:0 auto}
-
-  @media(max-width:900px){
-    .docs{grid-template-columns:1fr;gap:28px}
-    .toc{position:static;top:auto;border-bottom:1px solid var(--border);padding-bottom:8px}
-    .toc-list{display:flex;flex-wrap:wrap;gap:4px 16px}
-    .toc-link{border-left:0;padding:4px 0}
-    .toc-meta{margin-top:14px}
-  }
-  @media(max-width:640px){
-    .docs{padding-left:20px;padding-right:20px}
-    .tiers{grid-template-columns:1fr;gap:0}
-    .tier-col{border-top:2px solid var(--border);margin-top:14px}
-    .cat-row{grid-template-columns:1fr auto}
-    .cat-cat{display:none}
-    .tbl{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
-    .tbl td.name,.tbl td.pol{white-space:normal;word-break:break-word}
-  }
-`;
-
-const CATALOGUE_FILTER_SCRIPT = `(function(){
-  var root = document.getElementById('docCatExp');
-  if (!root) return;
-  var btns = root.querySelectorAll('[data-cat-filter]');
-  var search = document.getElementById('docCatSearch');
-  var rows = root.querySelectorAll('[data-cat-row]');
-  var countEl = document.getElementById('docCatCount');
-  var active = 'all';
-  function apply() {
-    var q = (search && search.value ? search.value : '').toLowerCase().trim();
-    var shown = 0;
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      var axis = r.getAttribute('data-axis') || '';
-      var cat = r.getAttribute('data-cat') || '';
-      var text = (r.textContent || '').toLowerCase();
-      var matchCat = active === 'all' || active === axis || active === cat;
-      var matchQ = !q || text.indexOf(q) !== -1;
-      var vis = matchCat && matchQ;
-      r.style.display = vis ? '' : 'none';
-      if (vis) shown++;
-    }
-    if (countEl) countEl.textContent = shown + ' shown';
-  }
-  for (var j = 0; j < btns.length; j++) {
-    btns[j].addEventListener('click', function() {
-      active = this.getAttribute('data-cat-filter') || 'all';
-      for (var k = 0; k < btns.length; k++) {
-        btns[k].setAttribute('aria-pressed', btns[k] === this ? 'true' : 'false');
-      }
-      apply();
-    });
-  }
-  if (search) search.addEventListener('input', apply);
-})();`;
-
-// ── small components ───────────────────────────────────────────────────────────
-
-// A content section: the 1.5px ink ledger rule + a mono tag + an anchored H2.
-function DocSection({ id, tag, title, children }) {
+function Section({ id, title, children }: { id: string; title: string; children: any }) {
   return (
-    <section id={id} class="doc-sec" aria-labelledby={`${id}-h`}>
-      <span class="doc-tag">§ {tag}</span>
-      <h2 id={`${id}-h`}>{title}</h2>
+    <section class="doc-sec ruled" id={id} aria-labelledby={`${id}-h`}>
+      <h2 class="h2" id={`${id}-h`}>
+        {title}
+      </h2>
       {children}
     </section>
   );
 }
 
-// A dark code block with a visible mono language hint (the language hint the a11y
-// spec asks for, in addition to CodeBlock's aria-label). Scrolls, never clips.
-function Code({ lang, html }) {
-  return (
-    <div class="code">
-      <span class="code-lang">{lang}</span>
-      <CodeBlock html={html} label={`${lang} example`} wrap={false} />
-    </div>
-  );
-}
+const Snippet = ({ of }: { of: keyof typeof SNIPPETS }) => <CodeBlock {...SNIPPETS[of]} copy />;
 
-function DocFigure({ src, alt, figNum, caption }) {
-  return (
-    <figure class="doc-fig">
-      <img src={src} alt={alt} width="1200" height="675" />
-      <figcaption class="doc-figcap">
-        <span>
-          <b>{figNum}</b> · {caption}
-        </span>
-        <span>definitions·{DEFINITIONS_VERSION}</span>
-      </figcaption>
-    </figure>
-  );
-}
+// A sentence from _docs.ts, with its `code` and [links](/path).
+const Text = ({ children }: { children: string }) => (
+  <>
+    {children.split(/(`[^`]+`|\[[^\]]+\]\([^)]+\))/).map((part) => {
+      if (part[0] === '`') return <code>{part.slice(1, -1)}</code>;
+      const link = /^\[(.+)\]\((.+)\)$/.exec(part);
+      if (!link) return part;
+      return (
+        <a class="link" href={link[2]}>
+          {link[1]}
+        </a>
+      );
+    })}
+  </>
+);
+const P = ({ children, id }: { children: string; id?: string }) => (
+  <p class="doc-p" id={id}>
+    <Text>{children}</Text>
+  </p>
+);
 
-function EndpointTable({ rows, caption }) {
+// Two columns: something you type, and what it does.
+function Terms({ rows, head }: { rows: [string, string][]; head: [string, string] }) {
   return (
-    <table class="tbl">
-      <caption class="sr-only">{caption}</caption>
+    <table class="ref terms">
       <thead>
         <tr>
-          <th scope="col">Endpoint</th>
-          <th scope="col">What it returns</th>
+          <th scope="col">{head[0]}</th>
+          <th scope="col">{head[1]}</th>
         </tr>
       </thead>
       <tbody>
-        {rows.map((e) => (
+        {rows.map(([term, text]) => (
           <tr>
-            <td class="name">
-              <span class="meth">{e.method}</span>{' '}
-              <span style="color:var(--clean-text)">{e.path}</span>
+            <th scope="row">
+              <code>{term}</code>
+            </th>
+            <td>
+              <Text>{text}</Text>
             </td>
-            <td>{e.desc}</td>
           </tr>
         ))}
       </tbody>
@@ -522,504 +105,852 @@ function EndpointTable({ rows, caption }) {
   );
 }
 
-// ── handler ────────────────────────────────────────────────────────────────────
+// ── the header ───────────────────────────────────────────────────────────────
+
+// One rule at work: the headline of the example page and what the browser said about it.
+function Trace() {
+  const { width, height } = specimen.views.desktop;
+  const found = EXAMPLE.habits.find((h) => h.id === 'gradient_text')!;
+  const [x, y, w, h] = found.where[0].r;
+  const d = bracketPath([x - 8, y - 4, w + 16, h + 8], 26);
+  return (
+    <figure class="tr">
+      <div class="pic">
+        <svg
+          viewBox="150 122 980 254"
+          role="img"
+          aria-label="The headline of an example page. The second line is filled with a gradient, and marked."
+        >
+          <image href="/specimen/before-desktop.webp" width={width} height={height} />
+          <path class="mk-halo" d={d} />
+          <path class="mk-line" d={d} />
+        </svg>
+      </div>
+      <figcaption>
+        <dl class="tr-l">
+          <div>
+            <dt>Rule</dt>
+            <dd>{found.name}</dd>
+          </div>
+          <div>
+            <dt>Place</dt>
+            <dd>
+              <code>{found.where[0].s}</code> in the headline
+            </dd>
+          </div>
+          <div>
+            <dt>Computed style</dt>
+            <dd>
+              <code>background-clip: text</code> over a gradient
+            </dd>
+          </div>
+          <div>
+            <dt>Cost</dt>
+            <dd>{found.points} points, once</dd>
+          </div>
+        </dl>
+      </figcaption>
+    </figure>
+  );
+}
+
+// ── how scoring works ────────────────────────────────────────────────────────
+
+function FiveChecks() {
+  return (
+    <Section id="axes" title="The five checks">
+      <P>{PROSE.axes.intro}</P>
+      <table class="ref five">
+        <thead>
+          <tr>
+            <th scope="col">Check</th>
+            <th scope="col">What it looks at</th>
+            <th scope="col">Where you want to be</th>
+          </tr>
+        </thead>
+        <tbody>
+          {CHECKS.map((c) => (
+            <tr>
+              <th scope="row">
+                {c.name}
+                <code>{c.key}</code>
+              </th>
+              <td>{c.what}</td>
+              <td>
+                <Track check={c} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
+// How the example's points add up, one habit after the other.
+function AddUp() {
+  const span = 50; // the scale of the drawing, in points
+  let at = 0;
+  const steps = EXAMPLE.habits.map((h) => {
+    const from = at;
+    at += h.points;
+    return { ...h, from };
+  });
+  return (
+    <figure class="add" style={`--at-mild:${(10 / span) * 100}%;--at-heavy:${(28 / span) * 100}%`}>
+      <table class="ref nums add-t">
+        <caption class="sr-only">How the example page gets to {EXAMPLE.score} points</caption>
+        <thead>
+          <tr>
+            <th scope="col">Habit</th>
+            <th scope="col">What the scan measured</th>
+            <th scope="col" class="add-c">
+              <span class="add-m">Mild</span>
+              <span class="add-h">Heavy</span>
+            </th>
+            <th scope="col" class="num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {steps.map((s) => (
+            <tr>
+              <th scope="row">
+                <a href={`#rule-${s.id}`}>{s.name}</a>
+              </th>
+              <td>{s.found}</td>
+              <td class="add-c" aria-hidden="true">
+                {s.points ? (
+                  <i style={`left:${(s.from / span) * 100}%;width:${(s.points / span) * 100}%`} />
+                ) : null}
+              </td>
+              <td class="num">{s.points}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Score</th>
+            <td>
+              {EXAMPLE.tier}, grade {EXAMPLE.grade}
+            </td>
+            <td class="add-c" aria-hidden="true">
+              <i style={`left:0;width:${(EXAMPLE.score / span) * 100}%`} />
+            </td>
+            <td class="num">{EXAMPLE.score}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </figure>
+  );
+}
+
+function PointsAndGrades() {
+  return (
+    <Section id="tiers" title="Points and grades">
+      <P>{PROSE.tiers.intro}</P>
+      <AddUp />
+      <P>{PROSE.tiers.pairs}</P>
+      <div class="tiers">
+        {TIERS.map((t) => (
+          <div class="tier">
+            <h3 class="h3">
+              <i class="tier-k" style={`background:${tierFill(t.tier)}`} />
+              {t.tier}
+            </h3>
+            <p class="tier-r">score {t.max === 100 ? `${t.min}+` : `${t.min}-${t.max}`}</p>
+            <p class="tier-p">{t.says}</p>
+            <table class="tier-g">
+              <caption class="sr-only">Grades in {t.tier}</caption>
+              <tbody>
+                {t.grades.map((g) => (
+                  <tr>
+                    <th scope="row">{g.grade}</th>
+                    <td>
+                      {g.min}-{g.max}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+      <P>{PROSE.tiers.limits}</P>
+    </Section>
+  );
+}
+
+function RuleGroup({ g }: { g: (typeof RULE_GROUPS)[number] }) {
+  return (
+    <div class="r-group" id={`rules-${g.key}`} data-tab={g.key}>
+      <h3 class="h3 r-name">{g.name}</h3>
+      <p class="r-intro">{g.intro}</p>
+      <table class="ref nums r-t">
+        <thead>
+          <tr>
+            <th scope="col">Rule</th>
+            <th scope="col">Why it counts</th>
+            <th scope="col">What to do instead</th>
+            <th scope="col" class="num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {g.scored.map((r) => (
+            <tr id={`rule-${r.id}`} data-rule>
+              <th scope="row">
+                <a href={`#rule-${r.id}`}>{r.name}</a>
+                <code>{r.id}</code>
+              </th>
+              <td>{r.why}</td>
+              <td class="r-fix">{r.fix}</td>
+              <td class="num">{r.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div class="r-trial">
+        <h4>On trial</h4>
+        <p class="r-intro">{PROSE.rules.trial} Pick one to read more.</p>
+        <ul>
+          {g.trial.map((r) => (
+            <li id={`rule-${r.id}`} data-rule>
+              <a href={`#rule-${r.id}`}>{r.name}</a>
+              {r.retired ? ' (retired)' : null}
+              <div class="r-more">
+                <p>
+                  {r.why} {r.fix}
+                </p>
+                <code>{r.id}</code>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function EveryRule() {
+  return (
+    <Section id="rules" title="Every rule">
+      <P>{PROSE.rules.intro}</P>
+      <div class="r-bar" id="ruleBar" hidden>
+        <div class="r-tabs" role="tablist" aria-label="Kinds of rules" id="ruleTabs">
+          {RULE_GROUPS.map((g) => (
+            <button
+              type="button"
+              role="tab"
+              id={`tab-${g.key}`}
+              aria-controls={`rules-${g.key}`}
+              data-for={g.key}
+            >
+              {g.name}
+            </button>
+          ))}
+        </div>
+        <div class="r-find">
+          <label for="ruleSearch">Find a rule</label>
+          <input id="ruleSearch" type="search" placeholder="font" autocomplete="off" />
+        </div>
+      </div>
+      <p class="r-none" id="ruleCount" role="status" />
+      {RULE_GROUPS.map((g) => (
+        <RuleGroup g={g} />
+      ))}
+    </Section>
+  );
+}
+
+function RuleSets() {
+  return (
+    <Section id="presets" title="Rule sets">
+      <P>{PROSE.presets.intro}</P>
+      <table class="ref nums sets">
+        <thead>
+          <tr>
+            <th scope="col">Set</th>
+            <th scope="col">What it does</th>
+            <th scope="col" class="num">
+              Rules with points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {RULE_SETS.map((s) => (
+            <tr>
+              <th scope="row">
+                {s.name}
+                <code>{s.id}</code>
+              </th>
+              <td>{s.what}</td>
+              <td class="num">{s.rules}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <P>{PROSE.presets.waiver}</P>
+      <Snippet of="waiver" />
+    </Section>
+  );
+}
+
+function DesignRules() {
+  return (
+    <Section id="system" title="Your own design rules">
+      <P>{PROSE.system.what}</P>
+      <P>{PROSE.system.effect}</P>
+      <Snippet of="designMd" />
+      <table class="ref nums">
+        <thead>
+          <tr>
+            <th scope="col">What we compare</th>
+            <th scope="col" class="num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {SYSTEM_RULES.map((r) => (
+            <tr>
+              <td>{r.text}</td>
+              <td class="num">{r.weight || 'Reported only'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <P>{PROSE.system.result}</P>
+    </Section>
+  );
+}
+
+function AiReadability() {
+  return (
+    <Section id="aeo" title="AI readability">
+      <P>{PROSE.aeo.intro}</P>
+      <P>{PROSE.aeo.points}</P>
+      <table class="ref nums aeo">
+        <thead>
+          <tr>
+            <th scope="col">What should be true</th>
+            <th scope="col">Id</th>
+            <th scope="col" class="num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        {AEO_GROUPS.map((g) => (
+          <tbody>
+            <tr class="aeo-g">
+              <th scope="rowgroup" colspan={3}>
+                {g.name}
+              </th>
+            </tr>
+            {g.checks.map((c) => (
+              <tr>
+                <th scope="row">
+                  {aeoName(c)}
+                  <small>{c.label}</small>
+                </th>
+                <td class="aeo-id">
+                  <code>{c.id}</code>
+                </td>
+                <td class="num">{c.weight || ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+      <p class="callout-green">
+        <Text>{PROSE.aeo.own}</Text>
+      </p>
+    </Section>
+  );
+}
+
+// ── run it yourself ──────────────────────────────────────────────────────────
+
+function Terminal() {
+  return (
+    <Section id="cli" title="Terminal">
+      <P id="install">{PROSE.cli.intro}</P>
+      <Snippet of="install" />
+      <Terms rows={COMMANDS} head={['Command', 'What it does']} />
+      <Terms rows={OPTIONS} head={['Add', 'To']} />
+      <h3 class="h3 doc-h3">When it runs in a script</h3>
+      <P>{PROSE.cli.scripts}</P>
+      <Terms rows={EXIT_CODES} head={['Exit code', 'Meaning']} />
+    </Section>
+  );
+}
+
+function PullRequests() {
+  return (
+    <Section id="ci" title="Pull requests">
+      <P>{PROSE.ci.intro}</P>
+      <Snippet of="action" />
+      <Terms rows={ACTION_INPUTS} head={['Input', 'What it does']} />
+      <P>{PROSE.ci.safety}</P>
+    </Section>
+  );
+}
+
+function Agents() {
+  return (
+    <Section id="agents" title="Coding agents">
+      <P>{PROSE.agents.intro}</P>
+      <Snippet of="mcp" />
+      <Terms rows={AGENT_TOOLS} head={['Tool', 'What your agent can do']} />
+      <P>{PROSE.agents.hosted}</P>
+    </Section>
+  );
+}
+
+function HttpApi() {
+  return (
+    <Section id="api" title="HTTP API">
+      <P>{PROSE.api.intro}</P>
+      <Snippet of="scan" />
+      <Snippet of="response" />
+      <Terms rows={ENDPOINTS} head={['Address', 'What it does']} />
+      <P>{PROSE.api.fields}</P>
+      <div class="pair">
+        <table class="ref nums">
+          <thead>
+            <tr>
+              <th scope="col">Who is asking</th>
+              <th scope="col" class="num">
+                Scans
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {LIMITS.map(([who, n]) => (
+              <tr>
+                <td>{who}</td>
+                <td class="num">{n}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table class="ref codes">
+          <thead>
+            <tr>
+              <th scope="col">Status</th>
+              <th scope="col">What went wrong</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ERRORS.map(([code, text]) => (
+              <tr>
+                <th scope="row">{code}</th>
+                <td>
+                  <Text>{text}</Text>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <P>{PROSE.api.key}</P>
+      <h3 class="h3 doc-h3" id="programmatic">
+        The engine on its own
+      </h3>
+      <P>{PROSE.api.engine}</P>
+      <Snippet of="engine" />
+    </Section>
+  );
+}
+
+function Watch() {
+  return (
+    <Section id="continuity" title="Watch a domain">
+      <P>{PROSE.continuity.intro}</P>
+      <P>{PROSE.continuity.list}</P>
+      <Terms rows={WATCH_ENDPOINTS} head={['Address', 'What it does']} />
+    </Section>
+  );
+}
+
+// ── the page ─────────────────────────────────────────────────────────────────
+
+function Toc() {
+  return (
+    <nav class="toc" aria-label="On this page" id="contents">
+      {CONTENTS.map((c) => (
+        <div>
+          <p class="toc-h">{c.group}</p>
+          <ul>
+            {c.items.map(([id, label]) => (
+              <li>
+                <a class="toc-link" href={`#${id}`}>
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <p class="toc-meta">{VERSION_LINE}</p>
+    </nav>
+  );
+}
+
+const PAGE_CSS = `
+  .d-hero .split-text{padding-top:72px;padding-bottom:64px}
+  .d-hero .d-alt{margin-top:22px;font-size:16px;color:var(--text-3)}
+  .tr{min-width:0}
+  .tr-l{margin-top:22px;font-size:17px;line-height:1.45;color:var(--d-text)}
+  .tr-l div{display:grid;grid-template-columns:148px minmax(0,1fr);gap:16px;padding:9px 0;border-top:1px solid rgba(244,245,242,0.22)}
+  .tr-l div:first-child{border-top:0}
+  .tr-l dt{color:var(--f-text-2)}
+
+  .docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:72px;align-items:start;padding-top:64px}
+  .toc{position:sticky;top:96px;display:grid;gap:26px;max-height:calc(100vh - 112px);overflow:auto}
+  .toc ul{list-style:none}
+  .toc-h{font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px}
+  .toc-link{display:block;padding:5px 0;font-size:15px;line-height:1.4;color:var(--text-3)}
+  .toc-link:hover{color:var(--text);text-decoration:underline;text-underline-offset:4px}
+  .toc-link[aria-current]{color:var(--text);text-decoration:underline;text-decoration-color:var(--clean);text-decoration-thickness:2px;text-underline-offset:5px}
+  .toc-meta{font-size:14px;line-height:1.5;color:var(--text-4)}
+  .toc-back{display:none}
+
+  .doc-body{min-width:0}
+  .doc-sec{padding-top:24px;scroll-margin-top:84px}
+  .doc-sec+.doc-sec{margin-top:80px}
+  .doc-sec .h2{font-size:34px}
+  .doc-p{margin-top:14px;max-width:66ch;font-size:17px;line-height:1.6;color:var(--text-2)}
+  .doc-h3{margin-top:44px}
+  .doc-h3+.doc-p{margin-top:8px}
+  .doc-body :not(pre)>code{overflow-wrap:anywhere}
+  .doc-p>code,.terms td>code,.codes td>code{background:var(--bg-2);border-radius:3px;padding:2px 5px}
+  .cb-box{margin-top:22px}
+  .cb-box+.cb-box{margin-top:12px}
+
+  .ref{width:100%;margin-top:28px;border-collapse:collapse;font-size:16px;line-height:1.5;color:var(--text-2)}
+  .ref th,.ref td{padding:13px 28px 13px 0;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;font-weight:400}
+  .ref thead th{padding-top:0;padding-bottom:10px;font-size:15px;color:var(--text-4);border-bottom-color:var(--text)}
+  .ref tbody th,.ref tfoot th{color:var(--text);font-weight:600;line-height:1.4}
+  .ref tr>:last-child{padding-right:0}
+  .ref .num{width:1%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ref tbody .num,.ref tfoot .num{color:var(--text);font-weight:600}
+  .ref th>code{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--text-4)}
+  .doc-p+.ref,.ref+.doc-p,.add+.doc-p,.pair+.doc-p{margin-top:26px}
+
+  .terms th[scope=col]:first-child{width:300px}
+  .terms tbody th{font-weight:400}
+  .terms th>code{display:inline;font-size:14px;color:var(--text)}
+
+  .five thead th:nth-child(1){width:196px}
+  .five thead th:nth-child(3){width:264px}
+  .five td,.five tbody th{padding-top:18px;padding-bottom:18px}
+  ${TRACK_CSS}
+
+  .add-t thead th:nth-child(1){width:196px}
+  .add-t thead th:nth-child(3){width:264px}
+  .add-t td{font-size:15px}
+  .add-t td.num{font-size:16px}
+  .add-t th a,.r-t th a,.r-trial a{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--border-btn);text-underline-offset:3px}
+  .add-t th a:hover,.r-t th a:hover,.r-trial a:hover{text-decoration-color:var(--text)}
+  .add-c{position:relative}
+  .add-c i{position:absolute;top:17px;height:14px;background:var(--heavy);border-radius:2px}
+  .add-c::before,.add-c::after{content:'';position:absolute;top:0;bottom:0;border-left:1px solid var(--border-btn)}
+  .add-c::before{left:var(--at-mild)}
+  .add-c::after{left:var(--at-heavy)}
+  thead .add-c::before,thead .add-c::after{top:auto;height:8px}
+  .add-m,.add-h{position:absolute;bottom:10px}
+  .add-m{left:var(--at-mild)}
+  .add-h{left:var(--at-heavy)}
+  .add-t tfoot th,.add-t tfoot td{border-bottom:0;font-size:18px;font-weight:600;color:var(--text);padding-top:16px}
+  .add-t tfoot .add-c i{top:20px;background:var(--text)}
+
+  .tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:36px}
+  .tier{padding-top:14px;border-top:1px solid var(--text)}
+  .tier-k{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:9px}
+  .tier-r{font-size:15px;color:var(--text-4);font-variant-numeric:tabular-nums}
+  .tier-p{margin-top:8px;font-size:16px;line-height:1.45;color:var(--text-2)}
+  .tier-g{width:100%;margin-top:12px;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+  .tier-g th,.tier-g td{padding:6px 0;border-top:1px solid var(--border);text-align:left}
+  .tier-g td{text-align:right;color:var(--text-3)}
+  .tiers+.doc-p{margin-top:32px}
+
+  .r-bar{display:flex;align-items:end;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;margin-top:28px}
+  .r-tabs{display:flex;gap:26px}
+  .r-tabs button{font:inherit;font-size:18px;color:var(--text-3);background:none;border:0;padding:8px 0;cursor:pointer}
+  .r-tabs button:hover{color:var(--text)}
+  .r-tabs [aria-selected=true]{color:var(--text);font-weight:600;text-decoration:underline;text-decoration-color:var(--clean);text-decoration-thickness:3px;text-underline-offset:8px}
+  .r-find{display:flex;align-items:center;gap:12px}
+  .r-find label{font-size:15px;color:var(--text-3)}
+  .r-find input{width:220px;font-size:16px;color:var(--text);background:var(--panel);border:1px solid var(--border-btn);border-radius:6px;padding:9px 12px}
+  .r-find input::placeholder{color:var(--text-4);opacity:1}
+  .r-find input:focus-visible{outline:2px solid var(--clean);outline-offset:1px}
+  .r-none{margin-top:18px;font-size:16px;color:var(--text-3)}
+  .r-none:empty{display:none}
+  .r-group{margin-top:36px}
+  .is-tabbed .r-group{margin-top:20px}
+  .is-tabbed .r-name{display:none}
+  .is-tabbed.is-finding .r-name{display:block}
+  .is-finding .r-intro{display:none}
+  .r-intro{max-width:66ch;font-size:16px;line-height:1.55;color:var(--text-3)}
+  .r-t thead th:nth-child(1){width:226px}
+  .r-t thead th:nth-child(3){width:38%}
+  .r-t td{font-size:15px}
+  .r-t td.num{font-size:17px}
+  .r-t tr,.r-trial li{scroll-margin-top:92px}
+  .r-t tr:target>*{background:var(--clean-wash)}
+  .r-t tr:target>:first-child{padding-left:12px}
+  .r-t tr:target>:last-child{padding-right:12px}
+  .r-trial{margin-top:36px}
+  .r-trial h4{font-size:16px;font-weight:600}
+  .r-trial ul{list-style:none;margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;font-size:15px;line-height:1.4}
+  .r-trial li{padding:9px 0;border-top:1px solid var(--border)}
+  .r-more{display:none}
+  .r-trial li:target{grid-column:1/-1;background:var(--clean-wash);padding:14px 12px 16px}
+  .r-trial li:target>a{font-weight:600}
+  .r-trial li:target .r-more{display:block;margin-top:6px}
+  .r-more p{max-width:72ch;font-size:16px;line-height:1.5;color:var(--text-2)}
+  .r-more code{display:block;margin-top:6px;font-size:14px !important;color:var(--text-4)}
+
+  .aeo .aeo-g th{padding-top:28px;font-size:17px;font-weight:600;border-bottom-color:var(--border-btn)}
+  .aeo tbody th{font-weight:400}
+  .aeo small{display:block;margin-top:2px;font-size:14px;line-height:1.45;color:var(--text-4)}
+  .aeo-id{white-space:nowrap}
+  .aeo-id code{font-size:14px !important}
+  .callout-green{margin-top:26px;background:var(--clean-wash);color:var(--on-clean);border-radius:6px;padding:16px 20px;font-size:16px;line-height:1.55}
+  .pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 56px;align-items:start;margin-top:12px}
+  .codes tbody th{width:72px;font-variant-numeric:tabular-nums}
+
+
+  @media(max-width:900px){
+    .d-hero .split-text{padding-top:44px;padding-bottom:40px}
+    .docs{grid-template-columns:1fr;gap:44px;padding-top:36px}
+    .toc{position:static;max-height:none;grid-template-columns:1fr 1fr;gap:20px 24px}
+    .toc-link{padding:8px 0;font-size:16px}
+    .toc-meta{grid-column:1/-1}
+    .toc-back{display:block;position:sticky;bottom:16px;z-index:2;width:max-content;margin:40px 0 0 auto;padding:13px 18px;font-size:15px;font-weight:600;line-height:20px;color:var(--bg);background:var(--text);border-radius:6px}
+  }
+  @media(max-width:700px){
+    .doc-sec+.doc-sec{margin-top:60px}
+    .doc-sec .h2{font-size:30px}
+    .tr-l div{grid-template-columns:1fr;gap:2px}
+    .ref thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+    .nums thead{position:static;display:block;width:auto;height:auto;clip:auto}
+    .nums thead tr{padding:0 0 8px;border-bottom-color:var(--text)}
+    .nums thead th{display:none}
+    .nums thead th:first-child,.nums thead .num,.nums thead .add-c{display:block}
+    .ref,.ref tbody,.ref tfoot{display:block}
+    .ref tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;padding:16px 0;border-bottom:1px solid var(--border)}
+    .ref th,.ref td,.five td,.five tbody th,.add-t tfoot th,.add-t tfoot td{display:block;width:auto;padding:0;border:0}
+    .ref tr>*{grid-column:1/-1}
+    .ref tr>:first-child{grid-column:1}
+    .ref .num{grid-column:2;grid-row:1}
+    .terms tr{padding:13px 0}
+    .five tr>:last-child{margin-top:8px}
+    .add-t tr>.add-c{height:14px;margin-top:6px}
+    .add-c i,.add-t tfoot .add-c i{top:0}
+    .add-t thead tr>.add-c{width:auto;height:28px;margin-top:0}
+    .add-m,.add-h{bottom:8px}
+    .add-t thead tr{padding-bottom:0}
+    .r-t tr>.r-fix{display:none}
+    .r-t tr:target>.r-fix{display:block;margin-top:4px}
+    .r-t tr:target{background:var(--clean-wash);padding:16px 12px}
+    .r-t tr:target>:first-child,.r-t tr:target>:last-child{padding:0}
+    .aeo tr.aeo-g{padding:24px 0 10px}
+    .aeo-id{display:none !important}
+    .codes tr{grid-template-columns:56px minmax(0,1fr)}
+    .codes tr>:last-child{grid-column:2}
+    .tiers{grid-template-columns:minmax(0,1fr);gap:28px}
+    .pair{grid-template-columns:minmax(0,1fr)}
+    .r-tabs{gap:20px}
+    .r-tabs button{font-size:16px}
+    .r-find,.r-find input{width:100%}
+    .r-find label{white-space:nowrap}
+    .r-trial ul{grid-template-columns:minmax(0,1fr)}
+    .r-trial li{padding:11px 0}
+  }
+`;
+
+// 1. Marks the section you are reading in the table of contents.
+// 2. Shows the rules of one kind at a time, and finds rules by any word in them.
+// 3. A link to one rule (#rule-…) opens the kind it belongs to.
+// Without the script all of it is simply on the page.
+const SCRIPT = `(function(){
+  var links = {};
+  document.querySelectorAll('.toc-link').forEach(function (a) { links[a.hash.slice(1)] = a; });
+  var secs = Array.prototype.slice.call(document.querySelectorAll('.doc-sec'));
+  var waiting = false;
+  function here() {
+    waiting = false;
+    var now = null;
+    secs.forEach(function (s) { if (s.getBoundingClientRect().top < window.innerHeight * 0.3) now = s; });
+    secs.forEach(function (s) {
+      var a = links[s.id];
+      if (!a) return;
+      if (s === now) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+  }
+  window.addEventListener('scroll', function () {
+    if (!waiting) { waiting = true; requestAnimationFrame(here); }
+  }, { passive: true });
+  here();
+
+  var box = document.getElementById('rules');
+  var bar = document.getElementById('ruleBar');
+  var find = document.getElementById('ruleSearch');
+  var count = document.getElementById('ruleCount');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('#ruleTabs button'));
+  var groups = Array.prototype.slice.call(box.querySelectorAll('.r-group'));
+  var open = tabs[0].getAttribute('data-for');
+  function show(key) {
+    open = key;
+    tabs.forEach(function (t) {
+      var on = t.getAttribute('data-for') === key;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    groups.forEach(function (g) { g.hidden = g.getAttribute('data-tab') !== key; });
+  }
+  function search() {
+    var words = find.value.toLowerCase().split(/\\s+/).filter(Boolean);
+    box.classList.toggle('is-finding', words.length > 0);
+    var total = 0;
+    groups.forEach(function (g) {
+      var hits = 0;
+      g.querySelectorAll('[data-rule]').forEach(function (r) {
+        var text = r.textContent.toLowerCase();
+        var hit = words.every(function (w) { return text.indexOf(w) !== -1; });
+        r.hidden = !hit;
+        if (hit) hits++;
+      });
+      ['.r-t', '.r-trial'].forEach(function (part) {
+        var el = g.querySelector(part);
+        el.hidden = !el.querySelector('[data-rule]:not([hidden])');
+      });
+      total += hits;
+      if (words.length) g.hidden = !hits;
+    });
+    if (!words.length) { count.textContent = ''; show(open); return; }
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', 'false'); });
+    count.textContent = total
+      ? total + (total === 1 ? ' rule mentions “' : ' rules mention “') + find.value.trim() + '”.'
+      : 'No rule mentions “' + find.value.trim() + '”. Try a shorter word.';
+  }
+  function reveal() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    if (id.indexOf('rule-') !== 0) return;
+    var rule = document.getElementById(id);
+    if (!rule) return;
+    if (find.value) { find.value = ''; search(); }
+    show(rule.closest('.r-group').getAttribute('data-tab'));
+    rule.scrollIntoView();
+  }
+  groups.forEach(function (g) {
+    g.setAttribute('role', 'tabpanel');
+    g.setAttribute('aria-labelledby', 'tab-' + g.getAttribute('data-tab'));
+  });
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { find.value = ''; search(); show(t.getAttribute('data-for')); });
+    t.addEventListener('keydown', function (e) {
+      var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      var next = tabs[(i + step + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  });
+  find.addEventListener('input', search);
+  bar.hidden = false;
+  box.classList.add('is-tabbed');
+  show(open);
+  window.addEventListener('hashchange', reveal);
+  reveal();
+})();`;
 
 export async function onRequestGet({ request }) {
   const origin = new URL(request.url).origin;
-  const metaLine = `definitions·${DEFINITIONS_VERSION} · ${N_DESIGN} design · ${N_COPY} copy · ${N_AEO} AEO · MIT`;
   const jsonLd = jsonForScript({
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
-    headline: 'How the scan works · slop-detect methodology',
+    headline: 'How the scan works',
+    description: DESCRIPTION,
     version: DEFINITIONS_VERSION,
     url: `${ORIGIN}/docs`,
     author: { '@type': 'Organization', name: 'slop-detect', url: ORIGIN },
   });
 
   const doc = (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>How the scan works · slop-detect</title>
-        <meta
-          name="description"
-          content="The slop-detect methodology: a deterministic, weighted, reproducible fingerprint of default-template design and copy patterns, plus the craft floor, DESIGN.md system compliance, and AEO eligibility axes. The five axes, CLI, MCP, API, presets, and CI gate."
-        />
-        <link rel="canonical" href={`${ORIGIN}/docs`} />
-        <link rel="alternate" type="text/markdown" href={`${ORIGIN}/docs.md`} />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta property="og:title" content="How the scan works · slop-detect" />
-        <meta
-          property="og:description"
-          content="The methodology behind the deterministic Chromium verifier: five axes, CLI, REST API, presets, MCP, and CI gate."
-        />
-        <meta property="og:url" content={`${ORIGIN}/docs`} />
-        <meta property="og:image" content={`${ORIGIN}/og.png`} />
-        <script type="application/ld+json">{raw(jsonLd)}</script>
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(BRAND_CSS + UI_CSS + PAGE_CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="/docs" />
-
-        <div class="docs">
-          {/* sidebar TOC — a nav landmark with in-page anchors */}
-          <nav class="toc" aria-label="On this page">
-            <ul class="toc-list">
-              {TOC.map((t) => (
-                <li>
-                  <a class="toc-link" href={`#${t.id}`}>
-                    {t.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p class="toc-meta">{metaLine}</p>
-          </nav>
-
-          <main class="doc-main">
-            {/* 3. Intro */}
-            <p class="doc-eyebrow">/methodology</p>
-            <h1 class="doc-h1">How the scan works</h1>
-            <p class="doc-intro">
-              slop-detect scores a page against a fixed, weighted catalogue of the CSS and copy
-              tells that Cursor, v0, Lovable, and Bolt converged on. It runs in real headless
-              Chromium against the page's own computed styles. Same page in, same score out: no
-              model, no randomness, auditable, reproducible, safe to gate CI on.
-            </p>
-            <p class="doc-note">
-              A fingerprint, not a verdict. Everyone uses AI now; the score measures how generic the
-              result reads, nothing about the team behind it. The full positioning against ML
-              detectors and Lighthouse lives at <a href={`${origin}/compare`}>/compare</a>; the live
-              catalogue is at <a href={`${origin}/api/patterns`}>/api/patterns</a> (definitions·
-              {DEFINITIONS_VERSION}) and the raw markdown twin is at{' '}
-              <a href={`${origin}/docs.md`}>/docs.md</a>.
-            </p>
-
-            {/* 4. The five axes */}
-            <DocSection id="axes" tag="01" title="The five axes">
-              <p>
-                A landing page can drift in more than one way. slop-detect evaluates five orthogonal
-                axes: the two default-template axes want a low score, while the craft floor,
-                DESIGN.md system compliance, and AEO eligibility axes want a high one.
-              </p>
-              <table class="tbl">
-                <thead>
-                  <tr>
-                    <th scope="col">Axis</th>
-                    <th scope="col">What it measures</th>
-                    <th scope="col">Polarity</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {FIVE_AXES.map((a) => (
-                    <tr>
-                      <td class="name" style={`color:${a.color}`}>
-                        {a.name}
-                      </td>
-                      <td>{a.desc}</td>
-                      <td class="pol">{a.polarity}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <DocFigure
-                src="/media/docs-four-axes-architecture.png"
-                alt="Multi-axis telemetry architecture schematic showing Design Slop, Copy Slop, System Compliance, and AEO checks converging into a deterministic report"
-                figNum="FIG. 01"
-                caption="Telemetry architecture: headless Chromium DOM extraction feeding design, copy, craft, system, and AEO instruments."
-              />
-
-              <DocFigure
-                src="/media/architecture-pipeline.svg"
-                alt="Deterministic Scan & Scoring Pipeline schematic"
-                figNum="FIG. 01B"
-                caption="Deterministic scan and scoring pipeline from Playwright / Cloudflare Browser Rendering to the 5-axis telemetry payload."
-              />
-
-              <DocFigure
-                src="/media/five-axis-model.svg"
-                alt="Five-Axis Orthogonal Telemetry Model schematic"
-                figNum="FIG. 01C"
-                caption="Five-axis orthogonal model: Design Slop, Copy Slop, Craft Floor, DESIGN.md System Compliance, and AEO Readiness."
-              />
-
-              <DocFigure
-                src="/media/calibration-funnel.svg"
-                alt="Held-Out Calibration & Promotion Gate schematic"
-                figNum="FIG. 01D"
-                caption="Calibration Protocol v2 (K-01 / K-04): domain-grouped 70/30 held-out split, LR >= 3.0 gate, and Clopper-Pearson 95% CIs."
-              />
-
-              {/* Interactive live catalogue explorer */}
-              <div class="cat-exp" id="docCatExp">
-                <div class="cat-exp-hd">
-                  <span class="cat-exp-title">
-                    live rule explorer · {N_DESIGN + N_COPY + N_CRAFT} rules ({N_DESIGN} design +{' '}
-                    {N_COPY} copy + {N_CRAFT} craft) ·{' '}
-                    <span id="docCatCount">{N_DESIGN + N_COPY + N_CRAFT} shown</span>
-                  </span>
-                  <div class="cat-exp-ctrls">
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="all"
-                      aria-pressed="true"
-                    >
-                      all ({N_DESIGN + N_COPY + N_CRAFT})
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="design"
-                      aria-pressed="false"
-                    >
-                      design ({N_DESIGN})
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="copy"
-                      aria-pressed="false"
-                    >
-                      copy ({N_COPY})
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="craft"
-                      aria-pressed="false"
-                    >
-                      craft ({N_CRAFT})
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="fonts"
-                      aria-pressed="false"
-                    >
-                      fonts
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="colors"
-                      aria-pressed="false"
-                    >
-                      colors
-                    </button>
-                    <button
-                      type="button"
-                      class="cat-pill"
-                      data-cat-filter="layout"
-                      aria-pressed="false"
-                    >
-                      layout
-                    </button>
-                    <input
-                      type="search"
-                      id="docCatSearch"
-                      class="cat-search"
-                      placeholder="Filter by id or tell..."
-                      aria-label="Filter pattern catalogue"
-                    />
-                  </div>
-                </div>
-                <div class="cat-list">
-                  {PATTERNS.map((p) => (
-                    <div
-                      class="cat-row"
-                      data-cat-row="1"
-                      data-axis="design"
-                      data-cat={p.category || 'design'}
-                    >
-                      <span class="cat-id">{p.id}</span>
-                      <span class="cat-cat">design·{p.category || 'css'}</span>
-                      <span class="cat-lbl">{p.label}</span>
-                      <span class="cat-w">+{p.weight}</span>
-                    </div>
-                  ))}
-                  {COPY_PATTERNS.map((p) => (
-                    <div class="cat-row" data-cat-row="1" data-axis="copy" data-cat="copy">
-                      <span class="cat-id">{p.id}</span>
-                      <span class="cat-cat" style="color:var(--mild-text)">
-                        copy
-                      </span>
-                      <span class="cat-lbl">{p.label}</span>
-                      <span class="cat-w" style="color:var(--mild-text)">
-                        +{p.weight}
-                      </span>
-                    </div>
-                  ))}
-                  {CRAFT_CHECKS.map((p) => (
-                    <div class="cat-row" data-cat-row="1" data-axis="craft" data-cat="craft">
-                      <span class="cat-id">{p.id}</span>
-                      <span class="cat-cat" style="color:var(--system-text)">
-                        craft
-                      </span>
-                      <span class="cat-lbl">{p.label}</span>
-                      <span class="cat-w" style="color:var(--system-text)">
-                        -{p.weight}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </DocSection>
-
-            {/* 5. Install */}
-            <DocSection id="install" tag="02" title="Install">
-              <p>
-                Nothing to set up for a one-off scan. <code>npx</code> fetches the CLI, opens the
-                page in a real browser, and prints the score.
-              </p>
-              <Code lang="bash" html={CODE.install} />
-            </DocSection>
-
-            {/* 6. The CLI */}
-            <DocSection id="cli" tag="03" title="The CLI">
-              <p>
-                Score one or many URLs. The flags compose: axes, presets, the system axis, CI
-                gating.
-              </p>
-              <Code lang="bash" html={CODE.cli} />
-              <div class="callout">
-                <span class="lab">tip</span>
-                <code>--remote</code> scans through the API and needs no local Playwright install,
-                so it is the right default in CI and on air-gapped runners.
-              </div>
-            </DocSection>
-
-            {/* 7. AEO */}
-            <DocSection id="aeo" tag="04" title="AEO · agent-readable">
-              <p>
-                The AEO axis asks a different question: can AI engines actually fetch, read, and
-                cite this page? A page can look perfectly human-made and still be invisible to
-                ChatGPT, Claude, or Perplexity because it blocks their crawlers or serves JS soup.{' '}
-                {N_AEO} checks. {N_AEO_REQUIRED} required checks carry the scored fundamentals.
-                Recommended checks add the rest of the applicable points. Weight 0 checks are
-                reported and do not change the score. Higher is better: Eligible (≥80), Partially
-                Eligible (≥50), Restricted (&lt;50).
-              </p>
-              <DocFigure
-                src="/media/docs-aeo-crawler-pipeline.png"
-                alt="AEO agent-readable verification pipeline schematic"
-                figNum="FIG. 02"
-                caption={`AEO verification circuit: ${N_AEO} checks across fetch access, robots and snippet controls, server-rendered prose, markdown twins, and llms.txt.`}
-              />
-              <table class="tbl">
-                <thead>
-                  <tr>
-                    <th scope="col">Check</th>
-                    <th scope="col">Weight</th>
-                    <th scope="col">Severity</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {AEO_CHECKS.map((k) => (
-                    <tr>
-                      <td>
-                        <code>{k.id}</code> · {k.label}
-                      </td>
-                      <td
-                        class="num"
-                        style={`color:${k.severity === 'required' ? 'var(--clean-text)' : 'var(--mild-text)'}`}
-                      >
-                        {k.weight}
-                      </td>
-                      <td class="pol">{k.severity}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div class="callout callout-green">
-                <span class="lab">eating our own cooking</span>
-                slop-detect serves a markdown twin for every page (
-                <a href={`${origin}/docs.md`}>/docs.md</a>), publishes an{' '}
-                <a href={`${origin}/llms.txt`}>llms.txt</a>, and lets AI crawlers in. Run the axis
-                on this very page: <code>POST /api/aeo</code> with{' '}
-                <code>{'{ "url": "https://slop-detect.com/docs" }'}</code>.
-              </div>
-            </DocSection>
-
-            {/* 8. The system axis (DESIGN.md) */}
-            <DocSection id="system" tag="05" title="The system axis · DESIGN.md">
-              <p>
-                The absolute slop score measures how many default-template patterns a page matches.
-                The system axis asks the durable question: does the page honor its own declared
-                design system? Point it at a{' '}
-                <a
-                  href="https://github.com/google-labs-code/design.md"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  DESIGN.md
-                </a>{' '}
-                (Google Labs' open spec: colors, typography, radii) and it reports drift: fonts in
-                use that aren't declared, CTA or surface colors off the palette, radii off the
-                scale. A bespoke site checked against its own system scores Aligned, never "slop".
-                Every drift item is a named, contestable signal.
-              </p>
-              <DocFigure
-                src="/media/docs-design-md-drift.png"
-                alt="Side-by-side comparison of declared DESIGN.md tokens versus live rendered DOM drift"
-                figNum="FIG. 03"
-                caption="Relative token verification: comparing declared DESIGN.md typography, palette, and corner radii against live rendered DOM styles."
-              />
-              <Code lang="bash" html={CODE.drift} />
-            </DocSection>
-
-            {/* 9. Web & REST API */}
-            <DocSection id="api" tag="06" title="Web & REST API">
-              <p>
-                One curl away. POST a URL, read back the grade, score, verdict, and definitions
-                version.
-              </p>
-              <Code lang="bash" html={CODE.curl} />
-              <p class="doc-sub">endpoints</p>
-              <EndpointTable rows={ENDPOINTS} caption="Public REST endpoints" />
-              <p class="auth">
-                <b>Auth.</b> No key needed for normal use. GET endpoints are public; POST is per-IP
-                rate-limited (scan 6/min from the web, 3/min server-to-server). Pass{' '}
-                <code>X-API-Key</code> or <code>Authorization: Bearer</code> for higher, per-key
-                limits: <b>free</b> 10/min, <b>pro</b> 60/min, <b>unlimited</b>. Foreign browser
-                origins are rejected without a key; the CLI and MCP are not.
-              </p>
-            </DocSection>
-
-            {/* 10. Continuity & directory */}
-            <DocSection id="continuity" tag="07" title="Continuity & directory">
-              <p>
-                Detection is free and stateless. The optional continuity layer remembers a domain,
-                re-scans it daily, and emails you when it regresses to slop or drifts off its
-                DESIGN.md between redesigns. <code>list: true</code> also opts the domain into the
-                public, crawlable <a href={`${origin}/directory`}>directory</a> with a real
-                backlink.
-              </p>
-              <EndpointTable rows={CONTINUITY} caption="Continuity and directory endpoints" />
-            </DocSection>
-
-            {/* 11. Programmatic (core) */}
-            <DocSection id="programmatic" tag="08" title="Programmatic · the core engine">
-              <p>
-                <code>slop-detect-core</code> is the pure, runtime-agnostic engine: it runs in Node,
-                a Cloudflare Worker, or the browser, and knows nothing about fetching a page. You
-                open the page, run each pattern's <code>detect()</code> in-page, then hand the
-                triggered results to the scorer.
-              </p>
-              <Code lang="javascript" html={CODE.js} />
-            </DocSection>
-
-            {/* 12. Presets & agents */}
-            <DocSection id="presets" tag="09" title="Presets & agents">
-              <p>
-                Not every audience cares about the same tells. A preset scores a curated subset or
-                weighting without forking the ruleset. Pass <code>--preset</code> on the CLI or{' '}
-                <code>{'{ "preset": "strict" }'}</code> to the API.
-              </p>
-              <table class="tbl">
-                <thead>
-                  <tr>
-                    <th scope="col">Preset</th>
-                    <th scope="col">Scores</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.values(PRESETS).map((p) => (
-                    <tr>
-                      <td class="name">{p.id}</td>
-                      <td>{p.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p class="doc-sub">MCP · self-audit before shipping</p>
-              <p>
-                <code>slop-detect-mcp</code> is a Model Context Protocol server that lets an agent
-                scan a local or live page before shipping, inspect real CSS selectors, extract or
-                lint <code>DESIGN.md</code>, and pull remediation prompts back into the loop. Seven
-                tools: <code>scan_page</code>, <code>check_aeo</code>,{' '}
-                <code>check_design_system</code>, <code>extract_design_system</code>,{' '}
-                <code>fix_prompt</code>, <code>lint_design_md</code>, and{' '}
-                <code>diff_design_md</code>.
-              </p>
-              <Code lang="json" html={CODE.mcp} />
-              <DocFigure
-                src="/media/docs-ci-mcp-loop.png"
-                alt="Closed-loop engineering workflow connecting in-editor MCP self-audit, GitHub Action PR CI gate, and daily continuity sweep"
-                figNum="FIG. 04"
-                caption="Closed-loop verification: in-editor MCP self-audit before commit, pull-request CI gate on preview URLs, and daily continuity monitoring."
-              />
-            </DocSection>
-
-            {/* 13. CI gate */}
-            <DocSection id="ci" tag="10" title="CI gate · GitHub Action">
-              <p>
-                The action scans a deploy-preview URL, posts a sticky PR comment with the grade and
-                triggered patterns, and fails the check when slop creeps above your threshold.{' '}
-                <code>fail-under</code> takes a number (fail if the score exceeds it) or a letter
-                grade. Leave it empty for report-only mode.
-              </p>
-              <Code lang="yaml" html={CODE.ci} />
-            </DocSection>
-
-            {/* 14. Tiers & grades */}
-            <DocSection id="tiers" tag="11" title="Tiers & grades">
-              <p>
-                The 0-100 score is the source of truth; the tier and letter grade are derived from
-                it. Lower is cleaner. The grade bands are read from the engine, so they cannot
-                disagree with the scorer.
-              </p>
-              <div class="tiers">
-                {TIER_COLUMNS.map((col) => (
-                  <div class="tier-col" style={`border-top:2px solid ${tierFill(col.tier)}`}>
-                    <div
-                      class="tier-name"
-                      style={`color:${col.tier === 'Clean' ? 'var(--clean-text)' : col.tier === 'Mild' ? 'var(--mild-text)' : 'var(--heavy-text)'}`}
-                    >
-                      {col.tier}
-                    </div>
-                    <div class="tier-range">score {col.range}</div>
-                    <ul class="tier-grades">
-                      {col.grades.map((g) => (
-                        <li>
-                          <span class="gr">{g.grade}</span>
-                          <span>
-                            {g.min}
-                            {g.max > g.min ? `-${g.max}` : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    <p class="tier-blurb">{col.blurb}</p>
-                  </div>
-                ))}
-              </div>
-            </DocSection>
-
-            {/* 15. Closer */}
-            <section class="closer" aria-labelledby="closer-h">
-              <blockquote class="closer-q" id="closer-h">
-                Empty is better than fake. Show the product, don't decorate around it.
-              </blockquote>
-              <p class="closer-b">Scan a page and read its fingerprint in about eight seconds.</p>
-              <div class="closer-form">
-                <ScanInput variant="hero" id="docs-scan" label="Scan" />
-              </div>
-            </section>
-          </main>
+    <Page
+      origin={origin}
+      current="/docs"
+      css={PAGE_CSS}
+      mainClass="doc-main"
+      script={SCRIPT}
+      head={
+        <>
+          <title>{TITLE}</title>
+          <meta name="description" content={DESCRIPTION} />
+          <link rel="canonical" href={`${ORIGIN}/docs`} />
+          <link rel="alternate" type="text/markdown" href={`${ORIGIN}/docs.md`} />
+          <meta property="og:title" content={TITLE} />
+          <meta property="og:description" content={DESCRIPTION} />
+          <meta property="og:url" content={`${ORIGIN}/docs`} />
+          <meta property="og:image" content={`${ORIGIN}/og.png`} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <script type="application/ld+json">{raw(jsonLd)}</script>
+        </>
+      }
+    >
+      <header class="split d-hero">
+        <div class="split-text">
+          <h1 class="display-page">How the scan works</h1>
+          <p class="lead">{LEAD}</p>
+          <p class="d-alt">
+            This page is also available as{' '}
+            <a class="link" href="/docs.md">
+              Markdown
+            </a>
+            , and the rules as{' '}
+            <a class="link" href="/api/patterns">
+              JSON
+            </a>
+            .
+          </p>
         </div>
+        <div class="split-field">
+          <Trace />
+        </div>
+      </header>
 
-        <script>{raw(CATALOGUE_FILTER_SCRIPT)}</script>
-        <Footer origin={origin} />
-      </body>
-    </html>
+      <div class="wrap docs">
+        <Toc />
+        <div class="doc-body">
+          <FiveChecks />
+          <PointsAndGrades />
+          <EveryRule />
+          <RuleSets />
+          <DesignRules />
+          <AiReadability />
+          <Terminal />
+          <PullRequests />
+          <Agents />
+          <HttpApi />
+          <Watch />
+          <a class="toc-back" href="#contents">
+            Contents
+          </a>
+        </div>
+      </div>
+
+      <ScanEnd id="docs-scan" origin={origin} heading="See it on your own page">
+        <p class="cta-manifesto">Empty is better than fake. Show the product.</p>
+      </ScanEnd>
+    </Page>
   );
 
-  const html = '<!doctype html>' + doc.toString();
-  return new Response(html, {
+  return new Response('<!doctype html>' + doc.toString(), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=600, s-maxage=1200',

@@ -56,7 +56,9 @@ New rules (and changes that broaden what an existing rule fires on) follow **Cal
 2. **Write a deterministic detector.** `extract(ctx)` runs in the page's DOM; `detect(signals)` returns `true`/`false`. Avoid heuristics that depend on screenshots, ML, or wall-clock timing.
 3. **Enter at `weight: 0, status: 'review'` (`rule:weight-0`).** Every new rule ships at weight `0` first so it collects evidence in scan output without altering any site's score or tier. To graduate to a positive weight (`1–8`, `status: 'active'`), it must pass the **K-04 Promotion Gate** on the locked 30% held-out calibration split ($\text{LR}_+ \ge 3.0$, Clopper–Pearson 95% CI, and zero regressions on `packages/core/test/pioneers.test.js`).
 4. **Write a fix recipe.** Add a `FIXES` entry in `packages/core/src/fixes.ts` with: `problem`, `fix`, `alternatives`, and `rule` (following [K-06](https://github.com/ravidsrk/slop-detect/issues/301): describe default-template pattern overlap, never claim a page is "AI-generated").
-5. **Update the normative spec.** Add the rule to [`spec/patterns.md`](spec/patterns.md) or [`spec/copy-axis.md`](spec/copy-axis.md) (and run `node scripts/export-vale.mjs` if adding a regex-expressible copy rule).
+5. **Give it plain words.** Add a name, a reason and a one-line fix to `packages/core/src/plain-words.ts`, and a sentence about what was measured to `foundText` in `packages/core/src/findings.ts`. That is what people read on the site, in the terminal, in pull requests and in chats. Return `locations` from the detector, so the finding can be marked on the page.
+6. **Update the normative spec.** Add the rule to [`spec/patterns.md`](spec/patterns.md) or [`spec/copy-axis.md`](spec/copy-axis.md) (and run `node scripts/export-vale.mjs` if adding a regex-expressible copy rule).
+7. **Rebuild the pages.** The home page and the docs list every rule: run `bun run pages:build` and commit the result.
 
 Open an issue first using the [**New Pattern**](.github/ISSUE_TEMPLATE/new_pattern.md) template before writing code.
 
@@ -193,6 +195,7 @@ bun run web:dev
 - [ ] You ran the CLI against ≥2 URLs and confirmed your change behaves as expected
 - [ ] If you added a pattern: ≥10 real-world examples in the PR description AND `spec/patterns.md` updated
 - [ ] If you changed a fix recipe: a before/after comparison of the generated prompt
+- [ ] If you changed a page, a style or a rule: you ran `bun run pages:build` and looked at the page on a desktop and a phone width. [DESIGN.md](DESIGN.md) says what belongs on it
 - [ ] README / pattern table updated if the public surface changed
 
 ## Releasing

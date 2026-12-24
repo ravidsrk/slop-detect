@@ -32,7 +32,7 @@ curl -s -X POST https://slop-detect.com/api/scan \
 
 ### Option C: In the Web Workbench
 
-Open [**https://slop-detect.com**](https://slop-detect.com), paste any public URL, and inspect triggered tells in the interactive X-Ray breakdown.
+Open [**https://slop-detect.com**](https://slop-detect.com), paste any public URL, and see your page with every finding marked on it.
 
 ---
 

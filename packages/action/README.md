@@ -3,16 +3,56 @@
 > Score a landing page against the versioned **AI-design-slop fingerprint** and gate your PRs.
 
 A [composite GitHub Action](https://docs.github.com/actions/creating-actions/creating-a-composite-action)
-that scans a URL (typically a **deploy-preview**), posts a **sticky PR comment**
-with the grade/score, writes a job summary, and can **fail the check** when a page
-is too sloppy.
+that scans a URL (typically a **deploy-preview**), puts the result in **one comment on the
+pull request**, writes a job summary, and can **fail the check** when a page is too sloppy.
 
 The slop **score is 0–100 where _lower is better_** (Clean `0–9`, Mild `10–27`,
 Heavy `28+`), surfaced as a letter grade (`A+ … F`).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate)" width="100%" />
+  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
+
+---
+
+## What reviewers see
+
+The comment says whether the page passed, what adds points and where, and what the other
+checks found. It is updated after each push, so there is only ever one. This is the comment
+for a made-up page with a limit of 10:
+
+> ### slop-detect failed: 41 of 100, Heavy
+>
+> Score 41 exceeds the limit of 10. Lower is better. Clean is 0 to 9, Mild is 10 to 27, Heavy is 28 and up.
+>
+> | Points | Found on the page | Where |
+> | ---: | :--- | :--- |
+> | 8 | **Default font**<br>The headline is set in Inter, and so is all of the text. | `h1`<br>`header` |
+> | 6 | **Gradient text**<br>One piece of text is filled with a gradient. | `span.grad` |
+> | 5 | **Pill above the headline**<br>It says "✨ Now in beta". | `span.pill` |
+> | 4 | **Purple buttons**<br>1 button is purple. | `a.go` |
+> | 4 | **Gradient backgrounds**<br>3 gradients across 2 sections. | `section.hero`<br>`section#features` |
+> | 4 | **Colored glow**<br>1 element has a colored shadow. | `a.go` |
+> | 4 | **Row of icon cards**<br>3 matching cards, each with an icon. | `article.card` |
+> | 3 | **Row of big numbers**<br>3 oversized numbers side by side. | `b` |
+> | 3 | **Sparkle icons**<br>1 sparkle on the page. | `span.pill` |
+> | 0 | **Centered hero in a default font**<br>A centered 68px headline in Inter. Already counted with another finding. | `h1` |
+>
+> Seen, but worth no points yet: one styled word in the headline.
+>
+> | Other checks | Result | Goal | To fix |
+> | :--- | :--- | ---: | :--- |
+> | Writing | Too little text to judge |  |  |
+> | Your own design rules | 47 of 100, Off-system | 100 | Fonts that DESIGN.md doesn’t list: inter<br>1 of 2 buttons use a color that isn’t in the palette |
+> | Usability basics | 100 of 100 | 100 |  |
+> | AI readability | 90 of 100, Eligible | 100 | No Markdown version<br>The page doesn’t link to a Markdown version |
+>
+> **See each finding marked on the page**, with a prompt your coding agent can use to fix them.
+>
+> <sub>[slop-detect](https://slop-detect.com), rules 2026.11. A match with common template habits, not a verdict on who made the page.</sub>
+
+The names and the sentences come from the scan, so they are the same ones you see on
+slop-detect.com and in the terminal. Each finding is also a warning on the check itself.
 
 ---
 

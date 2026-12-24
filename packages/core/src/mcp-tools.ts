@@ -555,3 +555,31 @@ export function renderMcpPrompt(
     messages: [{ role: 'user', content: { type: 'text', text } }],
   };
 }
+
+// What `slop://spec/design-md-template` answers with, on both servers.
+export const DESIGN_MD_TEMPLATE = `---
+specVersion: "alpha"
+name: "Brand Design System"
+colors:
+  surface: "#F4F5F2"
+  ink: "#181815"
+  primary: "#0E6B3A"
+typography:
+  h1:
+    fontFamily: "Newsreader"
+  body:
+    fontFamily: "Libre Franklin"
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 8px
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+---
+
+# Brand Design System (\`DESIGN.md\`)
+
+Publish this file at \`/DESIGN.md\` on your origin so \`slop-detect\` and coding agents can verify live DOM alignment against your declared tokens.
+`;

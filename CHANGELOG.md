@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased — the redesign (2026-12-23)
+
+No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and every score is the same. IDs, fields, exit codes and error codes are unchanged. Texts did change, so a script that matches on our sentences needs a look.
+
+### The website
+
+- **A result shows where each problem is.** It opens with the score on one 0–100 scale and the top of the scanned page with every finding marked on it. Each finding has a close-up, what was measured, why it counts and how to fix it, and all of them go into one prompt for a coding tool, which names each place once and says to scan again where the change runs. The close-ups are taken once the page has stopped moving; what was hidden then, such as a closed menu, is named and not pointed at. The picture stays in the browser that ran the scan. A shared link shows the same marks on an outline, because we don't store pictures.
+- **The home page shows the product.** A made-up landing page, marked by the real scanner, before and after the fixes, with every point it lost. `bun run specimen:build` scans it again and redraws it.
+- **`/compare` compares.** Two addresses in, one page out, with a link to share. It used to be an article with a form.
+- **Plain names everywhere.** "Row of icon cards" instead of `icon_card_grid`. The rule ID stays in the small print and links to the docs, which list every rule with its points.
+- **Leaderboard, docs, blog, brand, directory, dashboard, client report, email-link pages, 404 and emails** are redrawn in the same system. Unknown posts and mistyped domains get a real page instead of a line of text.
+- **The dashboard can change things.** The DESIGN.md check, the directory listing and the webhook can be changed per domain, and a watch can be stopped. The signed-in owner sees their own full report without making it public.
+- **[DESIGN.md](DESIGN.md) describes the design we have.** One palette, one file, and a test that fails when a color or a corner in the styles isn't in it.
+- **Every page fits every screen.** A test opens all of them at 17 widths, from 320 to 1920 pixels, and fails when something sticks out or a name on a picture is cut off or covered.
+- The HTML pages in `apps/web/public/` are built from `apps/web/pages/` with `bun run pages:build`, and a test fails when they are out of date.
+
+### Command line, MCP and GitHub Action
+
+- **The terminal output is new.** The score on its scale, then each finding by its plain name with its points and what was measured. The points add up to the score. `--verbose` adds the places, the fixes and the rule IDs. `--json` and `--format` are not affected.
+- **`slop-detect rules` lists every rule** with its ID and points. `--help` no longer does, and is grouped by what you want to do.
+- **The score card in AI chats works.** It never finished the MCP Apps handshake, so every scan showed "example.com, 0/100, Clean". Both servers now share one card (`packages/core/src/mcp-card.ts`) with the real score, the findings and the marked page.
+- **The pull request comment leads with the verdict**: passed or failed, why, and one table of findings with their points and places. Text from the scanned page is escaped, so a page can't add links, mentions or table cells to the comment.
+- **Results carry the words people read.** Pattern rows gain `name` and `found`, AI readability checks gain `name` and `problem`, and MCP summaries gain `points`. All of them are additions to `schemaVersion` 1.
+- **More findings say where they are.** Thirteen more design rules return `locations`: gradient backgrounds, blurred blobs, colored stripes, glass panels, the pill above the headline, icon cards, numbered steps, big numbers, FAQ, sparkles, pale text, squeezed headlines and nested cards.
+- **Plain messages** when a page can't be scored and when it drifts from its DESIGN.md.
+
+### API
+
+- `POST /api/scan` takes `"picture": true` and adds `outline`, `picture` and, when nothing was saved, `unsaved`. The picture is never stored.
+- Every refusal of `POST /api/watch` carries a `message` you can show to a person.
+- The `system` block says `"unreachable": true` when the DESIGN.md didn't load: the site refused, answered with an error or took too long.
+
+### Fixed
+
+- A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
+- A scan started from a link on another site ended on a 404 page first.
+- The fix prompt told people to fix rules that are still on trial and cost nothing.
+- A rule that the site's DESIGN.md allows was still listed as a finding on the result page and in the fix prompt. It is now named separately, and the points of the other findings add up to the score.
+- An app that answers every address with its own page counted as having a DESIGN.md.
+- A build that failed on a limit in `.sloprc.json` ended with exit code 1 and no reason. It now names the limit.
+- Share cards fell back to a default typeface.
+- `/bot` said that `robots.txt` stops the scanner. It never did, and the page now says how to keep it out. The AI readability check sends the user agent that page publishes.
+- The API guide and `llms.txt` promised a followed link from the directory. Those links are `rel="ugc nofollow"`.
+- The bot page, pricing and `llms-full.txt` described daily checks as running. Monitoring is still a waitlist (`alertsActive: false`).
+- The README quoted the Show HN study with wrong figures.
+
 ## v0.9.2 — security hardening, opt-in guardrails, CI & Rust engine parity (2026-12-19)
 
 No new weighted rules or calibration changes: `DEFINITIONS_VERSION` stays `2026.11`. Published npm packages (`slop-detect-core`, `slop-detect`, `slop-detect-mcp`) bump to `0.9.2`. This release resolves issues `#368–#390` and hardens the web edge, CLI, MCP, agent plugins/hooks, CI workflows, supply chain, and native Rust/WASM engine.

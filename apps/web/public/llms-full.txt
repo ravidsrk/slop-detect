@@ -144,15 +144,17 @@ https://slop-detect.com/.well-known/mcp/server-card.json
 
 ## Monitoring, system axis & dashboard
 
-A score is a snapshot; monitoring is the continuity layer. `POST /api/watch`
-`{ domain, email }` re-scans the domain daily and emails on slop regression
-(double opt-in, nothing is sent until the address confirms). `system: true`
-also checks each scan against the site's own DESIGN.md (Google Labs spec) and
-alerts on design drift: undeclared fonts, off-palette CTA/surface colors,
-off-scale radii. The system axis is relative and higher-is-better (Aligned >=80,
+A score is a snapshot; monitoring is the continuity layer. It is on a waitlist:
+`POST /api/watch` `{ domain, email }` records the current score as the baseline,
+and the daily re-scans and regression emails (double opt-in, nothing is sent until
+the address confirms) start at launch. The API reports `alertsActive: false` until
+then. `system: true` also checks each scan against the site's own DESIGN.md (Google
+Labs spec) and alerts on design drift: undeclared fonts, off-palette CTA/surface
+colors, off-scale radii. The system axis is relative and higher-is-better (Aligned >=80,
 Drifting >=50, Off-system <50) and is never folded into the slop score.
-`list: true` opts the domain into the public directory (dofollow backlink).
-Each monitored domain gets a print-friendly client report at /report/<domain>;
+`list: true` adds the domain to the public directory once the address is confirmed,
+with a link to the site. Each monitored domain gets a print-friendly client report at
+/report/<domain>;
 the dashboard at /dashboard (magic-link sign-in via POST /api/dashboard/link)
 shows every domain on one email. Privacy: /privacy.md.
 
@@ -187,7 +189,7 @@ Free and open source (MIT). No paid tiers. See https://slop-detect.com/pricing.m
 - llms.txt: https://slop-detect.com/llms.txt
 - Methodology: https://slop-detect.com/docs (Markdown twin: https://slop-detect.com/docs.md)
 - Research blog: https://slop-detect.com/blog
-- Side-by-side compare: https://slop-detect.com/compare (Markdown twin: https://slop-detect.com/compare/index.md)
+- Compare two pages side by side: https://slop-detect.com/compare (Markdown twin: https://slop-detect.com/compare/index.md)
 - Brand & identity: https://slop-detect.com/brand
 - OpenAPI: https://slop-detect.com/openapi.json
 - Health probe: https://slop-detect.com/api/health

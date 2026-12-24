@@ -28,9 +28,13 @@ import {
 import {
   AEO_CHECKS,
   DEFINITIONS_VERSION,
+  DESIGN_MD_TEMPLATE,
   MCP_ICONS,
   MCP_LOCAL_SERVER_COMMAND,
   MCP_PROMPTS,
+  MCP_SCORECARD_META,
+  MCP_SCORECARD_MIME,
+  MCP_SCORECARD_URI,
   MCP_SERVER_INSTRUCTIONS,
   MCP_TOOLS,
   buildMcpDesignSystem,
@@ -51,6 +55,7 @@ import {
   mcpUnknownToolMessage,
   observedTokensOf,
   renderMcpPrompt,
+  renderMcpScorecard,
   stampScanResult,
   systemStructured,
   validateMcpToolArguments,
@@ -240,39 +245,10 @@ export const TOOLS = MCP_TOOLS.map((tool) => ({
   ...tool,
   icons: MCP_ICONS,
   ...(OUTPUT_SCHEMAS[tool.name] ? { outputSchema: OUTPUT_SCHEMAS[tool.name] } : {}),
-  ...(UI_TOOL_NAMES.has(tool.name)
-    ? { _meta: { ui: { resourceUri: 'ui://slop-detect/scorecard.html' } } }
-    : {}),
+  ...(UI_TOOL_NAMES.has(tool.name) ? { _meta: { ui: { resourceUri: MCP_SCORECARD_URI } } } : {}),
 }));
 
 export const PROMPTS = MCP_PROMPTS.map((prompt) => ({ ...prompt, icons: MCP_ICONS }));
-
-export const DESIGN_MD_TEMPLATE = `---
-specVersion: "alpha"
-name: "Brand Design System"
-colors:
-  surface: "#F4F5F2"
-  ink: "#181815"
-  primary: "#0E6B3A"
-typography:
-  h1:
-    fontFamily: "Newsreader"
-  body:
-    fontFamily: "Libre Franklin"
-rounded:
-  sm: 4px
-  md: 6px
-  lg: 8px
-components:
-  button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.surface}"
----
-
-# Brand Design System (\`DESIGN.md\`)
-
-Publish this file at \`/DESIGN.md\` on your origin so \`slop-detect\` and coding agents can verify live DOM alignment against your declared tokens.
-`;
 
 export const RESOURCES = [
   {
@@ -300,11 +276,11 @@ export const RESOURCES = [
     icons: MCP_ICONS,
   },
   {
-    uri: 'ui://slop-detect/scorecard.html',
-    name: 'Slop Detector Interactive MCP App Scorecard',
+    uri: MCP_SCORECARD_URI,
+    name: 'Score card',
     description:
-      'Interactive MCP App HTML scorecard (text/html;profile=mcp-app) rendering design, copy, system, craft, and AEO axes with K-06 compliant framing and uncalibrated beta disclosure.',
-    mimeType: 'text/html;profile=mcp-app',
+      'The result as a card in the chat: the score on its scale, what was found with the fix for each, and a button that asks for the fixes.',
+    mimeType: MCP_SCORECARD_MIME,
     icons: MCP_ICONS,
   },
 ];
@@ -319,106 +295,6 @@ export const RESOURCE_TEMPLATES = [
     icons: MCP_ICONS,
   },
 ];
-
-export const MCP_APP_SCORECARD_HTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Slop Detector — MCP App Scorecard</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0a0b09;
-      --surface: #121410;
-      --border: #262922;
-      --ink: #ebede8;
-      --muted: #93998b;
-      --accent: #3ddc84;
-      --warn: #eab308;
-      --danger: #ef4444;
-    }
-    body {
-      margin: 0;
-      padding: 16px;
-      background: var(--bg);
-      color: var(--ink);
-      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-    .card {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      padding: 16px;
-      border-radius: 5px;
-    }
-    .hdr {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-    }
-    .badge {
-      font-size: 11px;
-      padding: 2px 6px;
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: 10px;
-    }
-    .cell {
-      border: 1px solid var(--border);
-      padding: 10px;
-      border-radius: 5px;
-    }
-    .k { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-    .v { font-size: 18px; font-weight: 700; margin-top: 4px; }
-    .note { margin-top: 12px; color: var(--muted); font-size: 11px; }
-  </style>
-</head>
-<body>
-  <div class="card" id="scorecard">
-    <div class="hdr">
-      <strong>SLOP DETECTOR // INSTRUMENT SCORECARD</strong>
-      <span class="badge">uncalibrated beta · defs ${DEFINITIONS_VERSION}</span>
-    </div>
-    <div class="grid">
-      <div class="cell"><div class="k">Design Axis</div><div class="v" id="design-score">waiting for scan</div></div>
-      <div class="cell"><div class="k">Copy Axis</div><div class="v" id="copy-score">0–100 (lower is better)</div></div>
-      <div class="cell"><div class="k">System (DESIGN.md)</div><div class="v" id="system-score">0–100 (higher is better)</div></div>
-      <div class="cell"><div class="k">AEO Eligibility</div><div class="v" id="aeo-score">0–100 (higher is better)</div></div>
-    </div>
-    <p class="note" id="note">Waiting for scan — displays "matches N default patterns" (not page authorship).</p>
-  </div>
-  <script>
-    window.addEventListener('message', (ev) => {
-      if (window.parent === window || ev.source !== window.parent) return;
-      const msg = ev.data;
-      if (!msg || typeof msg !== 'object') return;
-      const p = msg.params?.structuredContent || msg.result?.structuredContent || msg.structuredContent || msg.data || msg;
-      if (!p || typeof p !== 'object') return;
-      if (typeof p.score === 'number' && p.axis !== 'aeo' && p.declared === undefined) {
-        document.getElementById('design-score').textContent = p.score + '/100 · ' + (p.tier || '');
-      }
-      if (p.axes?.copy && typeof p.axes.copy.score === 'number') {
-        document.getElementById('copy-score').textContent = p.axes.copy.score + '/100 · ' + (p.axes.copy.tier || '');
-      }
-      if (p.system && p.system.declared && typeof p.system.score === 'number') {
-        document.getElementById('system-score').textContent = p.system.score + '/100 · ' + (p.system.tier || '');
-      } else if (p.declared === true && typeof p.score === 'number') {
-        document.getElementById('system-score').textContent = p.score + '/100 · ' + (p.tier || '');
-      }
-      if (p.axis === 'aeo' && typeof p.score === 'number') {
-        document.getElementById('aeo-score').textContent = p.score + '/' + (p.maxScore || 100) + ' · ' + (p.tier || '');
-      }
-    });
-  </script>
-</body>
-</html>`;
 
 // ── Scan store ───────────────────────────────────────────────────────────────
 // The last few full scan documents, keyed by scan_id. A stdio server lives for
@@ -794,11 +670,12 @@ export async function loadResource(uri: string) {
       ),
     };
   }
-  if (uri === 'ui://slop-detect/scorecard.html') {
+  if (uri === MCP_SCORECARD_URI) {
     return {
       uri,
-      mimeType: 'text/html;profile=mcp-app',
-      text: MCP_APP_SCORECARD_HTML,
+      mimeType: MCP_SCORECARD_MIME,
+      text: renderMcpScorecard(),
+      _meta: MCP_SCORECARD_META,
     };
   }
   throw new McpError(ErrorCode.InvalidParams, `Unknown resource URI: ${uri}`);

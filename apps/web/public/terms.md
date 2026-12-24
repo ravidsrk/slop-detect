@@ -1,6 +1,6 @@
 # Slop Detector — Terms of Service
 
-_Last updated: 2026-09-15 · Version: 2026.09_
+_Last updated: 2026-12-23 · Version: 2026.09_
 
 Slop Detector (`slop-detect.com`, the API, the CLI, and the MCP server —
 "the service") scores public web pages against a deterministic,
@@ -52,8 +52,9 @@ that violate these terms, without notice.
 
 ## 4. Your content and scan results
 
-- Scan results (score, triggered patterns, title/H1 — never full page
-  content) are stored with three different retention periods:
+- Scan results (score, triggered patterns with where they were found,
+  title/H1 and a grey outline of the page — never full page content or a
+  picture of it) are stored with three different retention periods:
   - the result permalink/badge payload: ~90 days;
   - the per-domain score history behind `/score/<domain>`: up to 1 year,
     refreshed on each new scan of the domain;

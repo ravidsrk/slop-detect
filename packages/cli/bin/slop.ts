@@ -23,7 +23,6 @@ import type { ScanOptions } from '../src/index.js';
 import {
   isPreset,
   PRESETS,
-  PATTERNS,
   DEFINITIONS_VERSION,
   SLOP_DETECT_VERSION,
   GRADE_BANDS,
@@ -58,6 +57,8 @@ import {
   formatDoctorReport,
   runDoctor,
 } from '../src/doctor.js';
+import { helpText, rulesText, usageText } from '../src/help.js';
+import { paint, renderScan, renderSummary, whyFailed, type Look } from '../src/terminal.js';
 import {
   avoidListWithinCap,
   diffSavedScans,
@@ -497,7 +498,10 @@ for (let i = 0; i < args.length; i++) {
   } else if (a === '--site-name' || a.startsWith('--site-name=')) {
     flags.siteName = a.startsWith('--site-name=') ? a.slice('--site-name='.length) : args[++i];
   } else if (a === 'init' && i === 0) flags.init = true;
-  else if (a === 'doctor' && i === 0) flags.doctor = true;
+  else if (a === 'rules' && i === 0) {
+    console.log(rulesText());
+    process.exit(0);
+  } else if (a === 'doctor' && i === 0) flags.doctor = true;
   else if (a === 'verify' && i === 0) flags.verify = true;
   else if (a === '--providers' || a.startsWith('--providers=')) {
     flags.initProviders = a.startsWith('--providers=') ? a.slice('--providers='.length) : args[++i];
@@ -511,7 +515,7 @@ for (let i = 0; i < args.length; i++) {
   } else if (a === '--dir' || a.startsWith('--dir=')) {
     flags.initDir = a.startsWith('--dir=') ? a.slice('--dir='.length) : args[++i];
   } else if (a === '--help' || a === '-h') {
-    help();
+    console.log(helpText());
     process.exit(0);
   } else if (a === '--preset' || a === '-p') {
     const val = args[++i];
@@ -817,7 +821,7 @@ const formatSavedFile = Boolean(
 );
 
 if (!formatSavedFile && urls.length === 0) {
-  help();
+  console.log(usageText());
   process.exit(2);
 }
 
@@ -877,409 +881,24 @@ if (!formatSavedFile) {
   }
 }
 
-function help() {
-  // Generate the pattern list from core so it never drifts from what ships.
-  const patternLines = PATTERNS.map((p, i) => {
-    const n = String(i + 1).padStart(2, ' ');
-    const short = p.short || p.id;
-    // Use the longer label as the description, unless it just repeats the short
-    // name or is too long for one line.
-    const desc = p.label && p.label.length <= 52 && p.label !== short ? p.label : '';
-    const line = `  ${n}. ${short.padEnd(20, ' ')}` + (desc ? ` — ${desc}` : '');
-    return `${line} (w${p.weight})`;
-  }).join('\n');
-
-  console.log(`
-Slop Detector — score landing pages against ${PATTERNS.length} AI-design-slop patterns (defs ${DEFINITIONS_VERSION})
-
-Usage:
-  slop-detect <url|dir> [<url2> ...] [options]
-  slop-detect verify [url|dir]      One-command 5-axis gate (design+copy+craft+DESIGN.md+baseline)
-  slop-detect doctor                Diagnose Node, Chromium, DESIGN.md, .sloprc.json, MCP & hooks
-  slop-detect init                  Bootstrap MCP, hooks, and CI config for coding agents
-  slop-detect diff <a> <b>          Compare two saved scan JSON files
-
-Options:
-  --json, -j          Emit JSON instead of pretty output
-  --format <name>     agent, github, sarif, junit, gitlab, or json
-  --sarif             Emit SARIF 2.1.0 report for GitHub Code Scanning
-  --fix-prompt, --fix Emit the long remediation prompt
-  --brief [file]      Short avoid list (at most 120 words). Does not replace
-                      --fix-prompt. A saved scan JSON skips the browser.
-  --diff-scan <a> <b> Diff two saved scan JSON files
-  --compare-to <baseline> [current]
-                      Compare scan JSON. A definitions mismatch is not a score
-                      delta. Two files and no URL stays offline. One file scans
-                      the URL, then compares. --fail-on-regression [maxDelta]
-                      exits 1 when the score rises above maxDelta (default 0)
-                      or a new pattern appears. A mismatch exits 2.
-  --save-baseline <file>
-                      Write this scan as a baseline. One URL. An unscored page
-                      exits 2 and is not a Clean score.
-  --runs <n>          Scan 1 to 5 times. The page score stays the last run.
-                      A median or --aggregate pessimistic score is printed
-                      beside it. Not a measured CLI-vs-API identity proof.
-  --aggregate <m>     median (default) or pessimistic. Used with --runs.
-  --copy-dir <dir>    Score HTML files on the copy axis. Does not render.
-                      Pre-2022 Heavy rate is unmeasured.
-  --site-copy <n>     Fetch up to n same-origin HTML pages and score copy.
-                      n is 1 to 15. Does not render. Not a design score.
-  --site <n>          Render up to n same-origin pages. Median beside homepage.
-                      Shared template selectors count once. Word gate is not
-                      applied, because scan results have no visible-word count.
-  --emit-aeo-fixes <dir>
-                      Write starter robots.txt, llms.txt, ard.json, and link
-                      headers. No model. Not a live mirror of ai.robots.txt.
-  init                Write project skill, MCP, and hook files (--dir, --providers,
-                      --scope=project, --no-hooks, --ci github, --local-url).
-                      The dev-server URL is detected from package.json when
-                      --local-url is absent. Not a registry submission. Does not
-                      write outside --dir or the project.
-  --init-design-md    Extract live DOM tokens and generate a starter DESIGN.md
-  --init-tokens       Extract live DOM tokens and write a DTCG tokens.json
-  --lint-design-md <file>
-                      Lint a local DESIGN.md (broken refs, contrast, orphans).
-                      No URL and no browser. Exits 1 when the file has errors.
-  --diff-design-md <base> <head>
-                      Diff two local DESIGN.md files. Exits 1 when the diff
-                      removes or changes a token.
-  --a11y              Optional axe-core report. Off by default. Local browser
-                      only. Never changes Clean/Mild/Heavy, craft, or the gate.
-                      Requires the optional axe-core package.
-  --screenshot        Include a base64 hero screenshot in JSON output
-  --verbose, -v       Show evidence details for every triggered pattern
-  --preset, -p <p>    Scoring preset: full (default), strict, marketing, minimal,
-                      editorial, devtool. Filters design only. Copy, craft,
-                      AEO, and system keep their own scores.
-  --axes <list>       Axes to score: design (default), copy, craft. Comma-separated or "all"
-  --copy              Also score the copy axis
-  --craft             Also score the craft-floor axis (never feeds Clean/Mild/Heavy)
-  --aeo               Add the AEO axis: can AI search and agent crawlers fetch
-                      and parse this page? (network checks, no browser)
-  --remote            Scan via the slop-detect.com API instead of a local browser
-                      (no Playwright/Chromium install needed; private share:false by default).
-                      Honors SLOP_API_KEY. Pass --share to mint a public permalink.
-  --share             Opt in to a public permalink when using --remote
-  --pretty            Force human terminal output even under CLAUDECODE/CURSOR_AGENT
-  --api <url>         Use a custom API base (implies --remote). Env: SLOP_API
-  --design-md <src>   System axis: check the page against its declared design
-                      system (DESIGN.md spec). <src> = file path, URL, or "auto"
-                      (looks for <origin>/DESIGN.md). Reports drift, not slop —
-                      higher is better.
-  --tokens <src>      Alias for --design-md accepting a DTCG tokens.json or DESIGN.md
-  --extract-tokens [file]
-                      Extract live DOM tokens as DTCG 2025.10 JSON (stdout or file)
-  --ref <src>         Reference DESIGN.md / tokens file to verify against
-  --config <file>     Path to a .sloprc.json config with assertions and waivers
-  --only <ids>        Comma-separated pattern IDs or axis names to include
-  --skip <ids>        Comma-separated pattern IDs or axis names to exclude
-  --no-inline-ignores Ignore inline data-slop-ignore / comment waivers on the page
-  --experimental      Include weight-0 experimental watchlist checks
-  --annotate-screenshot <png>
-                      Save a PNG screenshot with bounding boxes on triggered patterns
-  --budget <n>        Alias for --fail-under <n> (maximum allowed slop score 0-100)
-  --sitemap, --crawl  Alias for --site 5 (or combine with --max-pages <n>)
-  --max-pages <n>     Page sample limit (1-15) for --sitemap / --crawl / --site
-  diff <a> <b>        Alias for --diff-scan <a> <b>
-  bench <manifest>    Evaluate a benchmark manifest JSON and print TSV/JSON summary
-  --fail-on <tier>    Exit 1 if any scored page is at/above tier: mild | heavy.
-                      A blocked or errored scan exits 2, with or without this flag.
-                      Exit 2 means the scan could not run. It is not a Clean score.
-  --fail-under <g|n>  Exit non-zero (1) if any page's grade/score is worse than <g|n>
-                      (e.g. --fail-under B or --fail-under 15).
-  --timeout <ms>      Local Playwright navigation timeout in ms (default 30000)
-  --version, -V       Print CLI and definitions version
-  --help, -h          Show this help
-
-Examples:
-  slop-detect https://news.ycombinator.com
-  slop-detect https://aura.build https://lovable.dev --verbose
-  slop-detect https://example.com --copy             # design + copy slop
-  slop-detect https://example.com --fix-prompt       # generate LLM remediation prompt
-  slop-detect https://example.com --init-design-md > DESIGN.md
-  slop-detect https://example.com --init-tokens > tokens.json
-  slop-detect --lint-design-md ./DESIGN.md
-  slop-detect --diff-design-md ./base/DESIGN.md ./head/DESIGN.md
-  slop-detect https://mysite.com --fail-on heavy     # CI gate: fail on heavy slop
-  slop-detect https://mysite.com --fail-under B      # CI gate: require at least grade B
-
-The ${PATTERNS.length} patterns scored:
-${patternLines}
-
-Tier thresholds:
-  Clean: 0-9   ·   Mild: 10-27   ·   Heavy: 28+
-`);
-}
-
-// ── ANSI colors ──────────────────────────────────────────────────────────────
-const C = {
-  reset: '\x1b[0m',
-  bold: '\x1b[1m',
-  dim: '\x1b[2m',
-  red: '\x1b[31m',
-  green: '\x1b[32m',
-  yellow: '\x1b[33m',
-  blue: '\x1b[34m',
-  magenta: '\x1b[35m',
-  cyan: '\x1b[36m',
-  grey: '\x1b[90m',
+// ── What a person sees ───────────────────────────────────────────────────────
+// Colors only where somebody is looking: a terminal, or a build log that shows them.
+const look: Look = {
+  color:
+    !process.env.NO_COLOR &&
+    Boolean(process.stdout.isTTY || process.env.FORCE_COLOR || process.env.GITHUB_ACTIONS),
+  width: Math.max(60, Math.min(110, process.stdout.columns || 100)),
+  verbose: flags.verbose,
 };
 
-function tierStyle(tier) {
-  if (tier === 'Heavy') return C.red;
-  if (tier === 'Mild') return C.yellow;
-  return C.green;
+// A scan takes a few seconds. Say so while somebody waits, and leave nothing behind.
+function sayBusy(text: string): () => void {
+  if (machineOutput || !process.stderr.isTTY) return () => {};
+  process.stderr.write(`  ${cleanTerm(text, look.width - 4)}`);
+  return () => process.stderr.write('\r\x1b[2K');
 }
 
-function emoji(tier) {
-  if (tier === 'Heavy') return '🔴';
-  if (tier === 'Mild') return '🟡';
-  return '🟢';
-}
-
-function waivedNote(result) {
-  if (!Array.isArray(result.waivedPatterns) || result.waivedPatterns.length === 0) return '';
-  return `  ${C.grey}(raw ${result.rawScore} · ${result.waivedPatterns.length} waived by DESIGN.md)${C.reset}`;
-}
-
-function renderPretty(result) {
-  // Blocked / dead-page result has no tier and no patterns to render.
-  if (result.blocked) {
-    console.log();
-    console.log(`${C.bold}${cleanTerm(result.url)}${C.reset}`);
-    if (result.title) console.log(`${C.grey}${cleanTerm(result.title)}${C.reset}`);
-    console.log();
-    console.log(
-      `  ${C.yellow}⚠ Cannot score${C.reset}  ·  ${C.grey}${cleanTerm(result.code)}${C.reset}`
-    );
-    console.log(`  ${cleanTerm(result.error)}`);
-    if (result.hint) console.log(`  ${C.grey}${cleanTerm(result.hint)}${C.reset}`);
-    console.log();
-    return;
-  }
-
-  const ts = tierStyle(result.tier);
-  console.log();
-  console.log(`${C.bold}${cleanTerm(result.url)}${C.reset}`);
-  if (result.title) console.log(`${C.grey}${cleanTerm(result.title)}${C.reset}`);
-  if (result.h1) console.log(`${C.grey}H1: "${cleanTerm(result.h1)}"${C.reset}`);
-  console.log();
-
-  // Multi-axis: show the unified headline + per-axis breakdown.
-  // Craft is a separate floor (higher is better) and has no Clean/Mild/Heavy tier.
-  const scoredAxes = result.axes
-    ? Object.fromEntries(Object.entries(result.axes).filter(([name]) => name !== 'craft'))
-    : null;
-  const multi = scoredAxes && scoredAxes.copy;
-  if (multi) {
-    const ut = tierStyle(result.unifiedTier);
-    console.log(
-      `  ${emoji(result.unifiedTier)} ${ut}${C.bold}${result.unifiedTier}${C.reset}` +
-        `  ·  ${C.bold}${result.unifiedGrade}${C.reset}` +
-        `  ·  unified ${C.bold}${result.unifiedScore}${C.reset}/100` +
-        `  ${C.grey}(${Object.keys(scoredAxes).length} axes)${C.reset}`
-    );
-    console.log();
-    for (const name of Object.keys(scoredAxes)) {
-      const ax = scoredAxes[name];
-      const ax_ts = tierStyle(ax.tier);
-      const note = ax.thin ? `${C.grey} (too little copy to judge)${C.reset}` : '';
-      console.log(
-        `  ${emoji(ax.tier)} ${C.bold}${name.padEnd(7)}${C.reset} ${ax_ts}${ax.tier.padEnd(6)}${C.reset}` +
-          `  ${ax.grade.padEnd(3)}  score ${C.bold}${String(ax.score).padStart(3)}${C.reset}/100` +
-          `  ${String(ax.patternsFlagged).padStart(2)}/${ax.patternsTotal} flagged${note}`
-      );
-    }
-    if (Array.isArray(result.waivedPatterns) && result.waivedPatterns.length) {
-      console.log(
-        `  ${C.grey}DESIGN.md waived ${result.waivedPatterns.length} declared pattern(s); raw design score ${result.rawScore}.${C.reset}`
-      );
-    }
-    console.log();
-  } else {
-    console.log(
-      `  ${emoji(result.tier)} ${ts}${C.bold}${result.tier}${C.reset}` +
-        `  ·  ${C.bold}${result.grade || '?'}${C.reset}` +
-        `  ·  score ${C.bold}${result.score}${C.reset}/100` +
-        `  ·  ${C.bold}${result.patternsFlagged}${C.reset}/${result.patternsTotal} patterns triggered` +
-        waivedNote(result)
-    );
-    if (result.verdict) console.log(`  ${C.grey}${result.verdict}${C.reset}`);
-    console.log();
-  }
-
-  // Design-axis pattern detail (always shown — it's the primary fingerprint).
-  // Declared DESIGN.md waivers stay out of the triggered list.
-  const flagged = result.patterns.filter((p) => p.triggered && !p.waived);
-  const waivedRows = result.patterns.filter((p) => p.waived);
-  const clean = result.patterns.filter((p) => !p.triggered);
-
-  if (flagged.length) {
-    console.log(`${C.bold}Triggered:${C.reset}`);
-    for (const p of flagged) {
-      console.log(`  ${C.red}✗${C.reset} ${p.label}  ${C.grey}(+${p.weight})${C.reset}`);
-      if (flags.verbose) {
-        const ev = { ...p.evidence };
-        delete ev.triggered;
-        console.log(`      ${C.grey}${cleanTerm(JSON.stringify(ev), 200)}${C.reset}`);
-      }
-    }
-    console.log();
-  }
-
-  if (clean.length && !flags.json) {
-    console.log(`${C.dim}Clean:${C.reset}`);
-    const names = clean.map((p) => p.short).join(', ');
-    console.log(`  ${C.dim}${names}${C.reset}`);
-    console.log();
-  }
-
-  if (result.craft) {
-    const craft = result.craft;
-    console.log(
-      `  ${C.bold}craft${C.reset}   score ${C.bold}${craft.score}${C.reset}/100` +
-        `  ${C.grey}(floor · does not change ${result.tier})${C.reset}`
-    );
-    const failed = craft.failed || [];
-    if (failed.length) {
-      console.log(`${C.bold}Craft floor:${C.reset}`);
-      for (const p of failed) {
-        console.log(`  ${C.red}✗${C.reset} ${p.label}  ${C.grey}(${p.weight})${C.reset}`);
-      }
-    }
-    console.log();
-  }
-
-  if (waivedRows.length) {
-    console.log(`${C.bold}Waived by DESIGN.md:${C.reset}`);
-    const reasons = new Map((result.waivedPatterns || []).map((w) => [w.id, w.reason]));
-    for (const p of waivedRows) {
-      console.log(
-        `  ${C.grey}·${C.reset} ${cleanTerm(p.label)}  ${C.grey}${cleanTerm(reasons.get(p.id) || '')}${C.reset}`
-      );
-    }
-    console.log();
-  }
-
-  const axe = result.a11y && result.a11y.axe;
-  if (axe && axe.enabled) {
-    const count = typeof axe.violationCount === 'number' ? axe.violationCount : 0;
-    console.log(
-      `  ${C.bold}a11y${C.reset}   axe ${C.bold}${count}${C.reset} violations` +
-        `  ${C.grey}(separate · does not change the score)${C.reset}`
-    );
-    if (axe.error) console.log(`  ${C.yellow}⚠ ${axe.error}${C.reset}`);
-    const rules = Array.isArray(axe.rules) ? axe.rules : [];
-    for (const rule of rules.slice(0, 15)) {
-      console.log(
-        `  ${C.grey}·${C.reset} ${rule.ruleId}  ${C.grey}(${rule.impact}, ${rule.nodeCount} nodes)${C.reset}`
-      );
-    }
-    if (rules.length > 15) {
-      console.log(`  ${C.grey}… ${rules.length - 15} more in --json${C.reset}`);
-    }
-    if (axe.disclaimer) console.log(`  ${C.grey}${axe.disclaimer}${C.reset}`);
-    console.log();
-  }
-
-  // Copy axis detail.
-  if (result.axes && result.axes.copy && !result.axes.copy.thin) {
-    const cflag = result.axes.copy.patterns.filter((p) => p.triggered);
-    if (cflag.length) {
-      console.log(`${C.bold}Copy slop:${C.reset}`);
-      for (const p of cflag) {
-        console.log(`  ${C.red}✗${C.reset} ${p.label}  ${C.grey}(+${p.weight})${C.reset}`);
-        if (flags.verbose) {
-          const ev = { ...p.evidence };
-          delete ev.triggered;
-          console.log(`      ${C.grey}${JSON.stringify(ev).slice(0, 200)}${C.reset}`);
-        }
-      }
-      console.log();
-    }
-  }
-}
-
-function aeoTierStyle(tier) {
-  if (tier === 'Eligible' || tier === 'AI-Ready') return C.green;
-  if (tier === 'Partially Eligible' || tier === 'Partial') return C.yellow;
-  return C.red;
-}
-function aeoEmoji(tier) {
-  if (tier === 'Eligible' || tier === 'AI-Ready') return '🟢';
-  if (tier === 'Partially Eligible' || tier === 'Partial') return '🟡';
-  return '🔴';
-}
-
-function renderAeo(aeo) {
-  const ts = aeoTierStyle(aeo.tier);
-  console.log(
-    `  ${aeoEmoji(aeo.tier)} ${C.bold}AEO    ${C.reset} ${ts}${String(aeo.tier).padEnd(20)}${C.reset}` +
-      `  score ${C.bold}${String(aeo.score).padStart(3)}${C.reset}/${aeo.maxScore}` +
-      `  ${C.grey}(${aeo.passed.length}/${aeo.checks.length} checks · ${aeo.durationMs}ms)${C.reset}`
-  );
-  console.log(`  ${C.grey}Can this page be fetched and read?${C.reset}`);
-  console.log();
-  const failed = aeo.failed;
-  if (failed.length) {
-    console.log(`${C.bold}AEO issues:${C.reset}`);
-    for (const c of failed) {
-      const sev = c.severity === 'required' ? C.red : C.yellow;
-      console.log(
-        `  ${sev}✗${C.reset} ${c.label}  ${C.grey}(${c.severity}, -${c.weight})${C.reset}`
-      );
-      if (flags.verbose) console.log(`      ${C.grey}${c.message}${C.reset}`);
-    }
-    console.log();
-  }
-  const passed = aeo.passed;
-  if (passed.length && !flags.json) {
-    console.log(`${C.dim}AEO passed:${C.reset}`);
-    console.log(`  ${C.dim}${passed.map((c) => c.id).join(', ')}${C.reset}`);
-    console.log();
-  }
-}
-
-function systemTierStyle(tier) {
-  if (tier === 'Aligned') return C.green;
-  if (tier === 'Drifting') return C.yellow;
-  if (tier === 'Off-system') return C.red;
-  return C.grey;
-}
-function systemEmoji(tier) {
-  if (tier === 'Aligned') return '🟢';
-  if (tier === 'Drifting') return '🟡';
-  if (tier === 'Off-system') return '🔴';
-  return '⚪';
-}
-
-function renderSystem(sys) {
-  if (!sys.declared) {
-    console.log(`  ${C.grey}⚪ system  — ${sys.message}${C.reset}\n`);
-    return;
-  }
-  const ts = systemTierStyle(sys.tier);
-  const name = sys.name ? ` ${C.grey}(${cleanTerm(sys.name, 120)})${C.reset}` : '';
-  console.log(
-    `  ${systemEmoji(sys.tier)} ${C.bold}system ${C.reset} ${ts}${sys.tier.padEnd(10)}${C.reset}` +
-      `  score ${C.bold}${String(sys.score).padStart(3)}${C.reset}/100` +
-      `  ${C.grey}(${sys.checksEvaluated} checks · ${sys.checksSkipped} skipped)${C.reset}${name}`
-  );
-  console.log(`  ${C.grey}Does this page honor its declared design system?${C.reset}`);
-  console.log();
-  if (sys.drift.length) {
-    console.log(`${C.bold}Drift:${C.reset}`);
-    for (const d of sys.drift) {
-      console.log(
-        `  ${C.red}✗${C.reset} ${cleanTerm(d.message)}  ${C.grey}(${cleanTerm(d.id, 80)})${C.reset}`
-      );
-      if (flags.verbose && d.evidence) {
-        console.log(`      ${C.grey}${cleanTerm(JSON.stringify(d.evidence), 200)}${C.reset}`);
-      }
-    }
-    console.log();
-  }
-}
+const failed = (text: string) => console.error(paint(look, 'red', text));
 
 if (
   flags.designMd &&
@@ -1346,6 +965,8 @@ const machineOutput =
   }
 
   const staticServers: Array<{ close: () => Promise<void> }> = [];
+  // A folder is scanned through a short-lived local address. People see what they typed.
+  const typedAs = new Map<string, string>();
   try {
     for (let i = 0; i < urls.length; i++) {
       if (isLocalTarget(urls[i])) {
@@ -1355,6 +976,7 @@ const machineOutput =
         }
         const srv = await startStaticTargetServer(urls[i]);
         staticServers.push(srv);
+        typedAs.set(srv.url, urls[i]);
         if (flags.site && urls.length === 1) {
           const cap = flags.site;
           urls.splice(0, 1, ...srv.urls.slice(0, cap));
@@ -1447,7 +1069,7 @@ const machineOutput =
             if (loaded) scanOpts.designMd = loaded.text;
             else if (!machineOutput)
               console.error(
-                `${C.grey}No DESIGN.md found for ${url} (auto) — skipping the system axis.${C.reset}`
+                `  No DESIGN.md at ${cleanTerm(url)}, so its own design rules were not checked.`
               );
           } else if (designMdInput && flags.remote) {
             if (designMdInput !== 'auto' && !/^https?:\/\//i.test(designMdInput)) {
@@ -1458,7 +1080,14 @@ const machineOutput =
             }
             scanOpts.designMd = designMdInput;
           }
-          const r = flags.remote ? await scanRemote(url, scanOpts) : await scanUrl(url, scanOpts);
+          const done = sayBusy(
+            flags.remote
+              ? `Scanning ${url} on slop-detect.com`
+              : `Opening ${typedAs.get(url) || url} in a browser`
+          );
+          const r = await (
+            flags.remote ? scanRemote(url, scanOpts) : scanUrl(url, scanOpts)
+          ).finally(done);
           if (flags.aeo) {
             try {
               r.aeo = flags.remote
@@ -1511,14 +1140,12 @@ const machineOutput =
       results.push(host);
       if (!machineOutput) {
         if (last.thrown) {
-          console.error(`\n${C.red}${C.bold}✗ ${url}${C.reset}`);
-          console.error(`  ${C.red}${host.error}${C.reset}\n`);
+          console.error(`\n  ${paint(look, 'bold', cleanTerm(typedAs.get(url) || url))}\n`);
+          failed(`  No score. ${cleanTerm(host.error)}\n`);
         } else {
-          renderPretty(host);
-          if (host.system) renderSystem(host.system);
-          if (host.aeo && !host.aeo.error) renderAeo(host.aeo);
-          else if (host.aeo && host.aeo.error)
-            console.log(`  ${C.yellow}⚠ AEO check failed: ${host.aeo.error}${C.reset}\n`);
+          console.log(
+            renderScan(host, { ...look, typed: typedAs.get(url), next: urls.length === 1 })
+          );
         }
       }
     }
@@ -1650,43 +1277,16 @@ const machineOutput =
     }
     const finalExit = compareExit === 2 || exitCode === 2 ? 2 : Math.max(exitCode, compareExit);
 
-    // Summary if multiple URLs
-    if (urls.length > 1 && !machineOutput) {
-      console.log(`${C.bold}━━━ Summary ━━━${C.reset}`);
-      for (const r of results) {
-        if (r.blocked) {
-          console.log(
-            `  ${C.yellow}⚠ blocked${C.reset}  ${C.grey}${r.code.padEnd(20)}${C.reset}  ${r.url}`
-          );
-        } else if (r.error) {
-          console.log(`  ${C.red}error${C.reset}  ${r.url}`);
-        } else {
-          const sumScore = r.axes && r.axes.copy ? r.unifiedScore : r.score;
-          const sumTier = r.axes && r.axes.copy ? r.unifiedTier : r.tier;
-          const sts = tierStyle(sumTier);
-          console.log(
-            `  ${emoji(sumTier)} ${sts}${sumTier.padEnd(6)}${C.reset}  ` +
-              `score ${C.bold}${String(sumScore).padStart(3)}${C.reset}/100  ` +
-              `${String(r.patternsFlagged).padStart(2)}/${r.patternsTotal} patterns  ` +
-              `${C.grey}${r.url}${C.reset}`
-          );
-        }
-      }
-      console.log();
-    }
+    if (urls.length > 1 && !machineOutput) console.log(renderSummary(results, look, typedAs));
 
     // Tell the user why we're failing (only when gating + actually failing, and
     // not in machine-output mode where stdout must stay a clean document).
     if (exitCode === 2) {
-      console.error(`${C.red}${C.bold}✗ Scan could not run. This is not a Clean score.${C.reset}`);
-    } else if (flags.failOn && exitCode === 1 && !machineOutput) {
-      console.error(
-        `${C.red}${C.bold}✗ --fail-on ${flags.failOn.toLowerCase()}: one or more pages failed the gate.${C.reset}`
-      );
-    } else if (flags.failUnderScore != null && exitCode === 1 && !machineOutput) {
-      console.error(
-        `${C.red}${C.bold}✗ --fail-under ${flags.failUnderLabel}: one or more pages failed the gate.${C.reset}`
-      );
+      failed('  Scan could not run. This is not a Clean score.');
+    } else if (exitCode === 1 && !machineOutput) {
+      for (const why of whyFailed(results, { ...flags, configFile: cfgCandidate })) {
+        failed(`  Failed. ${why}`);
+      }
     }
     // Wait for static servers to close cleanly, then flush stdout/stderr before exiting.
     for (const srv of staticServers) {

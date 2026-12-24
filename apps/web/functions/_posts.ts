@@ -4,16 +4,33 @@
 //
 // Bodies are deliberately written clean (commas/colons, no buzzwords) so the
 // blog passes the copy axis it represents.
+//
+// `figure` names the drawing at the top of the post (_figures.tsx). A post stays as it was
+// written; when the product moves on, `note` says what has changed since.
 
+import { AEO_CHECKS, DEFINITIONS_VERSION } from '@slop-detect/core';
+import type { Drawing } from './_figures.js';
 import { escapeHtml } from './_shared.js';
 
-export const POSTS = [
+export type Post = {
+  slug: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  figure: Drawing;
+  note?: string;
+  summary: string;
+  body: string;
+};
+
+const DOCS = 'https://slop-detect.com/docs';
+
+export const POSTS: Post[] = [
   {
     slug: 'four-axis-calibration-2026-09',
     title: 'Calibrating the four-axis instrument: design, copy, system, and AEO',
     date: '2026-10-17',
-    image: '/media/docs-four-axes-architecture.png',
-    imageAlt: 'Four-axis telemetry architecture schematic for definitions 2026.09',
+    figure: 'checks',
+    note: `This post describes rules version 2026.09. Version ${DEFINITIONS_VERSION} has more rules and also checks usability. The 3D view is gone: a result now marks what it found on a picture of the page. The [docs](${DOCS}) have today's rules and numbers.`,
     summary:
       'How definitions 2026.09 unifies 27 CSS and DOM rules, 9 prose checks, DESIGN.md token compliance, and 8 AEO crawler checks into one deterministic audit.',
     body: `A single visual score catches template reflexes, but modern web software fails in four distinct ways. A landing page can wear a generated layout, speak in repetitive machine prose, drift off its team's declared design tokens, or ship an empty client-rendered shell that AI answer engines cannot read.
@@ -43,8 +60,8 @@ Because every check is a deterministic function of computed styles and HTTP head
     slug: 'aeo-for-engineering-teams',
     title: 'AEO for engineering teams: making pages readable to AI answer engines',
     date: '2026-09-20',
-    image: '/media/docs-aeo-crawler-pipeline.png',
-    imageAlt: 'AEO eight-check verification pipeline schematic',
+    figure: 'readers',
+    note: `There were eight checks when this was written. Version ${DEFINITIONS_VERSION} has ${AEO_CHECKS.length}, and some points have changed. The [current list](${DOCS}#aeo) is in the docs.`,
     summary:
       'Why clean visual design is still invisible to ChatGPT, Claude, and Perplexity when crawlers hit blocked robots rules or missing markdown twins.',
     body: `A landing page can score 0 out of 100 on the design-slop fingerprint and still be completely invisible when a buyer asks an AI assistant to compare tools in your category. Answer Engine Optimization (AEO) measures whether automated research agents can fetch, parse, and cite your canonical content over HTTP.
@@ -70,8 +87,7 @@ Every documentation and blog route on \`slop-detect.com\` exposes a direct markd
     slug: 'how-the-slop-score-works',
     title: 'How the slop score works',
     date: '2026-06-13',
-    image: '/media/hero-optical-instrument.png',
-    imageAlt: 'Isometric optical DOM spectrometer diagram',
+    figure: 'points',
     summary:
       'A weighted, deterministic fingerprint: same page in, same score out. No model, no randomness.',
     body: `Every scan runs the same set of named checks against a page's live
@@ -106,8 +122,7 @@ result reads, nothing about the team behind it. Reproduce any score yourself wit
     slug: 'why-detectors-decay',
     title: 'Why slop detectors decay, and what we do about it',
     date: '2026-06-13',
-    image: '/media/docs-design-md-drift.png',
-    imageAlt: 'DESIGN.md token compliance versus live rendered DOM drift diagram',
+    figure: 'drift',
     summary:
       'A fixed visual fingerprint degrades as generators suppress the default look. The durable signal is per-site, not global.',
     body: `A signature-style detector that enumerates today's visual tells
@@ -140,8 +155,27 @@ shipping to it. One is the hook, the other is the thing worth monitoring.`,
   },
 ];
 
-export function getPost(slug) {
+export function getPost(slug: string): Post | null {
   return POSTS.find((p) => p.slug === slug) || null;
+}
+
+// A title or summary for the page, with "four-axis" and "per-site" kept on one line.
+export const unbroken = (s: string): string =>
+  escapeHtml(s).replace(/[\w.]+(?:-[\w.]+)+/g, '<span class="nowrap">$&</span>');
+
+export const newestFirst = (): Post[] =>
+  POSTS.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+// "17 October 2026, 2 min read", at about 200 words a minute.
+export function byline(post: Post): string {
+  const words = post.body.trim().split(/\s+/).length;
+  const day = new Date(`${post.date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return `${day}, ${Math.max(1, Math.round(words / 200))} min read`;
 }
 
 // Minimal, safe markdown to HTML for the seed posts. Escapes first, then applies

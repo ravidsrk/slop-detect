@@ -14,6 +14,7 @@ import { monitorSweep } from '../functions/_sweep.ts';
 import { buildDriftAlert, mailFooter } from '../functions/_alerts.ts';
 import { onRequestPost as watchPost } from '../functions/api/watch.ts';
 import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
+import { signSession } from '../functions/_session.ts';
 
 function makeKv(seed = {}) {
   const store = new Map(
@@ -424,8 +425,10 @@ test('/report renders scores, system compliance, drift, and history — without 
   expect(html).toMatch(/History/);
   expect(html, 'print stylesheet present (the PDF substitute)').toMatch(/@media print/);
   expect(html.includes('secret@x.io'), 'email never appears in the report').toBeFalsy();
-  // Anti-slop self-check.
-  expect(html).not.toMatch(/Inter,|Geist|Space Grotesk/);
+  expect(html).toContain('12<small>/100</small>');
+  // Anti-slop self-check. The findings name the fonts; the page must not use them.
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  expect(css).not.toMatch(/Inter,|Geist|Space Grotesk/);
 });
 
 test('/report withholds grade, history, and system scores without an email-verified listing', async () => {
@@ -465,10 +468,11 @@ test('/report withholds grade, history, and system scores without an email-verif
   });
   const html = await res.text();
   expect(html).toMatch(/public grade withheld \(opt-in required\)/i);
-  expect(html).toMatch(/3\/27 patterns triggered/);
-  expect(html).toMatch(/Default font stack/);
+  expect(html).toMatch(/flagged 3 of 27 patterns/);
+  expect(html).toMatch(/Default font/);
   expect(html).not.toMatch(/B\+/);
-  expect(html).not.toMatch(/12\/100/);
+  expect(html).not.toMatch(/12\/100|12<small>/);
+  expect(html, 'no points either').not.toMatch(/\b8 points\b/);
   expect(html).not.toMatch(/A-/);
   expect(html).not.toMatch(/Drifting/);
   expect(html).not.toMatch(/40\/100/);
@@ -484,4 +488,114 @@ test('/report shows an honest empty state for an unknown domain', async () => {
   });
   const html = await res.text();
   expect(html).toMatch(/No scan data/i);
+});
+
+// Watching a site does not make its score public. Its owner still gets the whole report,
+// signed in, and that copy must never be cached or shown to anyone else (#384).
+test('/report opens fully for the signed-in owner of an unlisted site, and only for them', async () => {
+  const SECRET = 'report-secret-0123456789';
+  const kv = makeKv({
+    'd:example.com': 'r9',
+    'r:r9': JSON.stringify({
+      id: 'r9',
+      domain: 'example.com',
+      score: 12,
+      grade: 'B+',
+      tier: 'Mild',
+      patternsFlagged: 1,
+      patternsTotal: 45,
+      triggered: [{ id: 'slop_fonts', label: 'Default font stack', weight: 8 }],
+    }),
+    'w:example.com': JSON.stringify({
+      domain: 'example.com',
+      email: 'owner@x.io',
+      verified: true,
+      listed: false,
+    }),
+  });
+  const open = async (email) =>
+    reportGet({
+      params: { domain: 'example.com' },
+      request: new Request('https://slop-detect.com/report/example.com', {
+        headers: email ? { Cookie: `__Host-sd_session=${await signSession(email, SECRET)}` } : {},
+      }),
+      env: { RESULTS: kv, SESSION_SECRET: SECRET },
+    });
+
+  const owner = await open('owner@x.io');
+  const own = await owner.text();
+  expect(own).toContain('12<small>/100</small>');
+  expect(own).toContain('Only you see this report');
+  expect(own).not.toContain('owner@x.io');
+  expect(owner.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(owner.headers.get('Vary')).toBe('Cookie');
+
+  for (const who of [null, 'someone@else.io']) {
+    const res = await open(who);
+    const html = await res.text();
+    expect(html).toMatch(/public grade withheld/i);
+    expect(html).not.toContain('12<small>');
+    expect(html).not.toContain('Only you see this report');
+    expect(res.headers.get('Vary')).toBe('Cookie');
+  }
+});
+
+test('/report lists only the days something changed', async () => {
+  const point = (d, score, tier) => ({ id: d, score, tier, createdAt: `2026-06-${d}T00:00:00Z` });
+  const kv = makeKv({
+    'd:example.com': 'r9',
+    'r:r9': JSON.stringify({
+      id: 'r9',
+      domain: 'example.com',
+      score: 12,
+      tier: 'Mild',
+      triggered: [],
+    }),
+    'w:example.com': JSON.stringify({ domain: 'example.com', listed: true, verified: true }),
+    'h:example.com': JSON.stringify([
+      point('01', 8, 'Clean'),
+      point('02', 8, 'Clean'),
+      point('03', 8, 'Clean'),
+      point('04', 12, 'Mild'),
+      point('05', 12, 'Mild'),
+    ]),
+  });
+  const res = await reportGet({
+    params: { domain: 'example.com' },
+    request: { url: 'https://slop-detect.com/report/example.com' },
+    env: { RESULTS: kv },
+  });
+  const rows = [...(await res.text()).matchAll(/<tr><td>([^<]+)<\/td>/g)].map((m) => m[1]);
+  expect(rows).toEqual(['4 June 2026', '1 June 2026']);
+});
+
+// Monitoring starts with the emails. Until then a confirmed site is on a waitlist.
+test('/report says it checks every day only when the daily checks run', async () => {
+  const MAIL = { RESEND_API_KEY: 'k', ALERT_FROM: 'a@slop-detect.com' };
+  const open = async (watch, mail) => {
+    const kv = makeKv({
+      'd:example.com': 'r9',
+      'r:r9': JSON.stringify({
+        id: 'r9',
+        domain: 'example.com',
+        score: 12,
+        tier: 'Mild',
+        triggered: [],
+        createdAt: '2026-06-04T00:00:00Z',
+      }),
+      'w:example.com': JSON.stringify({ domain: 'example.com', ...watch }),
+    });
+    const res = await reportGet({
+      params: { domain: 'example.com' },
+      request: { url: 'https://slop-detect.com/report/example.com' },
+      env: { RESULTS: kv, ...mail },
+    });
+    const html = await res.text();
+    expect(html).toContain('on 4 June 2026');
+    return html.includes('check it again every day');
+  };
+  const confirmed = { listed: true, verified: true };
+  expect(await open(confirmed, MAIL)).toBe(true);
+  expect(await open(confirmed, {})).toBe(false);
+  expect(await open({ listed: true, verified: false }, MAIL)).toBe(false);
 });

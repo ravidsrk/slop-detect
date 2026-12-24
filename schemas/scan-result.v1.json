@@ -119,9 +119,14 @@
       "required": ["id", "status", "triggered"],
       "properties": {
         "id": { "type": "string" },
+        "name": { "description": "The plain name of the rule, for people.", "type": "string" },
         "label": { "type": "string" },
         "status": { "enum": ["fail", "review", "unknown", "pass"] },
         "triggered": { "type": "boolean" },
+        "found": {
+          "description": "One sentence with what was measured on this page, for people.",
+          "type": "string"
+        },
         "weight": { "type": "number" },
         "waived": { "type": "boolean" },
         "tier": { "type": "string" },

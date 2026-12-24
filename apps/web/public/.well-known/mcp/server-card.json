@@ -68,7 +68,7 @@
   "resources": [
     {
       "uri": "ui://slop-detect/scorecard.html",
-      "name": "Slop Detector Editorial-Instrument Score Card (MCP App)",
+      "name": "Score card",
       "mimeType": "text/html;profile=mcp-app"
     },
     {

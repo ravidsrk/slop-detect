@@ -4,10 +4,9 @@
 // Cloudflare Pages Function:
 // - Deterministic `tools/list` ordering (`DETERMINISTIC_TOOL_ORDER`) with `ttlMs: 300000`
 //   and `cacheScope: "public"` so agent prompt caches stay warm across turns.
-// - Interactive MCP Apps score card resource (`ui://slop-detect/scorecard.html`,
-//   `mimeType: "text/html;profile=mcp-app"`) with editorial-instrument styling,
-//   K-06 harm-avoiding language ("matches N default-template patterns"), and the
-//   FIX-04 "uncalibrated beta" badge linked to CALIBRATION.md.
+// - The score card AI chats show under a result (`ui://slop-detect/scorecard.html`), shared
+//   with the npm server: packages/core/src/mcp-card.ts. It keeps the K-06 wording
+//   ("matches N default-template patterns") and the FIX-04 "uncalibrated beta" link.
 // - SSRF protection via `validateScanUrl` across all URL-accepting tools.
 // - `Mcp-Method` and `Mcp-Name` response headers for Cloudflare analytics.
 
@@ -18,11 +17,12 @@ import {
   SYSTEM_CHECKS,
   AEO_CHECKS,
   DEFINITIONS_VERSION,
+  DESIGN_MD_TEMPLATE,
   MCP_ICONS,
   MCP_PROMPTS,
+  MCP_SCORECARD_META,
   MCP_SERVER_INSTRUCTIONS,
   MCP_TOOLS,
-  buildFixPrompt,
   buildMcpDesignSystem,
   buildMcpFixPrompt,
   compactAeoReport,
@@ -41,6 +41,7 @@ import {
   mcpUnknownToolMessage,
   observedTokensOf,
   renderMcpPrompt,
+  renderMcpScorecard,
   systemStructured,
   validateMcpToolArguments,
 } from '@slop-detect/core';
@@ -122,406 +123,6 @@ const CORS_HEADERS = GET_CORS_HEADERS;
 const MCP_MAX_BODY_BYTES = 256 * 1024;
 const MCP_MAX_DESIGN_MD_CHARS = 100_000;
 
-const DESIGN_MD_TEMPLATE = `---
-name: "Site Design System"
-specVersion: "alpha"
-colors:
-  surface: "#F6F4EE"
-  ink: "#181815"
-  primary: "#1F5E3B"
-typography:
-  h1:
-    fontFamily: "IBM Plex Mono"
-  body:
-    fontFamily: "IBM Plex Mono"
-rounded:
-  sm: 2px
-  md: 4px
-components:
-  button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.surface}"
----
-
-# Site Design System (\`DESIGN.md\`)
-
-Declare your normative design tokens in the YAML front matter above so \`slop-detect\`
-waives intentional brand choices and audits live DOM token compliance.
-`;
-
-// ── R-07 (#323): Editorial-instrument MCP Apps Score Card HTML ───────────────
-function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-export function renderScorecardHtml(initialData?: Record<string, any>): string {
-  const data = initialData && typeof initialData === 'object' ? initialData : {};
-  const url = typeof data.url === 'string' ? data.url : 'https://example.com';
-  const score = typeof data.score === 'number' ? data.score : 0;
-  const tier = typeof data.tier === 'string' ? data.tier : 'Clean';
-  const triggered = Array.isArray(data.patterns)
-    ? data.patterns.filter((p: any) => p && p.triggered && !p.waived)
-    : [];
-  const patternCount = triggered.length;
-  const designScore = data.axes?.design?.score ?? score;
-  const copyScore = data.axes?.copy?.score ?? null;
-  const craftScore = data.axes?.craft?.score ?? null;
-  const fixPromptText =
-    typeof data.fixPrompt === 'string' && data.fixPrompt.trim()
-      ? data.fixPrompt
-      : triggered.length > 0
-        ? buildFixPrompt({ url, score, tier, patterns: data.patterns })
-        : 'No default-template patterns triggered.';
-
-  const formatDetail = (p: any): string => {
-    const d = p?.detail ?? p?.evidence;
-    if (typeof d === 'string') return d;
-    if (d && typeof d === 'object') {
-      const sel =
-        Array.isArray(p?.locations) && p.locations[0]?.selector ? p.locations[0].selector : '';
-      return sel ? `${sel} — ${JSON.stringify(d).slice(0, 120)}` : JSON.stringify(d).slice(0, 140);
-    }
-    return '';
-  };
-
-  const rowsHtml =
-    triggered.length > 0
-      ? triggered
-          .map(
-            (p: any) => `<tr>
-          <td><code>${escapeHtml(p.id)}</code></td>
-          <td>${escapeHtml(p.label || p.id)}</td>
-          <td class="num">${escapeHtml(p.weight ?? 0)}</td>
-          <td>${escapeHtml(formatDetail(p))}</td>
-        </tr>`
-          )
-          .join('\n')
-      : `<tr><td colspan="4" class="empty">0 triggered patterns — matches 0 default-template patterns.</td></tr>`;
-
-  const serializedInitial = JSON.stringify({
-    url,
-    score,
-    tier,
-    patternCount,
-    axes: { design: designScore, copy: copyScore, craft: craftScore },
-    triggered: triggered.map((p: any) => ({
-      id: p.id,
-      label: p.label || p.id,
-      weight: p.weight ?? 0,
-      detail: formatDetail(p),
-    })),
-    fixPrompt: fixPromptText,
-  }).replace(/</g, '\\u003c');
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Slop Detector — MCP Score Card</title>
-  <style>
-    :root {
-      --bg: #F6F4EE;
-      --surface: #EFECE4;
-      --ink: #181815;
-      --muted: #5C5A54;
-      --rule: #181815;
-      --clean: #1F5E3B;
-      --mild: #8A5A00;
-      --heavy: #9E2A2B;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 16px;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-    .instrument {
-      border: 1.5px solid var(--rule);
-      background: var(--bg);
-      max-width: 760px;
-      margin: 0 auto;
-    }
-    .header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 14px;
-      border-bottom: 1.5px solid var(--rule);
-      background: var(--surface);
-    }
-    .title {
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-    .beta-badge {
-      display: inline-block;
-      padding: 2px 6px;
-      border: 1px solid var(--rule);
-      font-size: 11px;
-      color: var(--ink);
-      text-decoration: none;
-      background: var(--bg);
-    }
-    .beta-badge:hover {
-      background: var(--ink);
-      color: var(--bg);
-    }
-    .summary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      border-bottom: 1.5px solid var(--rule);
-    }
-    .cell {
-      padding: 12px 14px;
-      border-right: 1px solid var(--rule);
-    }
-    .cell:last-child { border-right: none; }
-    .label {
-      font-size: 11px;
-      text-transform: uppercase;
-      color: var(--muted);
-      display: block;
-    }
-    .value {
-      font-size: 20px;
-      font-weight: 700;
-      margin-top: 2px;
-    }
-    .tier-badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border: 1px solid var(--rule);
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    .verdict-bar {
-      padding: 10px 14px;
-      border-bottom: 1.5px solid var(--rule);
-      font-weight: 600;
-    }
-    .axes-bar {
-      display: flex;
-      gap: 16px;
-      padding: 8px 14px;
-      border-bottom: 1.5px solid var(--rule);
-      background: var(--surface);
-      font-size: 12px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-    th, td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--rule);
-      text-align: left;
-      vertical-align: top;
-    }
-    th {
-      background: var(--surface);
-      text-transform: uppercase;
-      font-size: 11px;
-    }
-    td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    td.empty { color: var(--muted); font-style: italic; }
-    .actions {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 14px;
-      background: var(--surface);
-    }
-    button.copy-btn {
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 6px 12px;
-      border: 1.5px solid var(--rule);
-      background: var(--bg);
-      color: var(--ink);
-      cursor: pointer;
-      text-transform: uppercase;
-    }
-    button.copy-btn:hover {
-      background: var(--ink);
-      color: var(--bg);
-    }
-  </style>
-</head>
-<body>
-  <article class="instrument" aria-label="Slop Detector Score Card">
-    <header class="header">
-      <span class="title">SLOP-DETECT // EDITORIAL INSTRUMENT</span>
-      <a
-        class="beta-badge"
-        href="https://github.com/ravidsrk/slop-detect/blob/main/CALIBRATION.md"
-        target="_blank"
-        rel="noopener noreferrer"
-      >uncalibrated beta</a>
-    </header>
-    <section class="summary">
-      <div class="cell">
-        <span class="label">Target URL</span>
-        <div class="value" id="sc-url" style="font-size:13px;word-break:break-all;">${escapeHtml(url)}</div>
-      </div>
-      <div class="cell">
-        <span class="label">Composite Score</span>
-        <div class="value" id="sc-score">${escapeHtml(score)} / 100</div>
-      </div>
-      <div class="cell">
-        <span class="label">Tier</span>
-        <div class="value"><span class="tier-badge" id="sc-tier">${escapeHtml(tier)}</span></div>
-      </div>
-    </section>
-    <div class="verdict-bar" id="sc-verdict">
-      Page matches <span id="sc-pattern-count">${escapeHtml(patternCount)}</span> default-template patterns.
-    </div>
-    <div class="axes-bar" id="sc-axes">
-      <span>DESIGN: <strong id="sc-axis-design">${escapeHtml(designScore)}</strong></span>
-      <span>COPY: <strong id="sc-axis-copy">${escapeHtml(copyScore ?? '—')}</strong></span>
-      <span>CRAFT: <strong id="sc-axis-craft">${escapeHtml(craftScore ?? '—')}</strong></span>
-    </div>
-    <table aria-label="Triggered default-template patterns">
-      <thead>
-        <tr>
-          <th>Pattern ID</th>
-          <th>Label</th>
-          <th>Weight</th>
-          <th>Evidence</th>
-        </tr>
-      </thead>
-      <tbody id="sc-rows">
-        ${rowsHtml}
-      </tbody>
-    </table>
-    <footer class="actions">
-      <span id="sc-status">Ready — DEFINITIONS_VERSION ${escapeHtml(DEFINITIONS_VERSION)}</span>
-      <button type="button" class="copy-btn" id="sc-copy-fix">Copy Fix Prompt</button>
-    </footer>
-  </article>
-  <script>
-    (function () {
-      var state = ${serializedInitial};
-      var btn = document.getElementById('sc-copy-fix');
-      var statusEl = document.getElementById('sc-status');
-      function stringifyDetail(val) {
-        if (val == null) return '';
-        if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
-          return String(val);
-        }
-        try { return JSON.stringify(val).slice(0, 140); } catch (e) { return ''; }
-      }
-      function hydrate(next) {
-        if (!next || typeof next !== 'object') return;
-        state = Object.assign({}, state, next);
-        if (next.url) document.getElementById('sc-url').textContent = String(next.url);
-        var scoreVal = typeof next.score === 'number'
-          ? next.score
-          : next.system && typeof next.system.score === 'number'
-            ? next.system.score
-            : null;
-        if (scoreVal !== null) {
-          document.getElementById('sc-score').textContent = scoreVal + ' / 100';
-        }
-        var tierVal = next.tier || (next.system && next.system.tier) || '';
-        if (tierVal) document.getElementById('sc-tier').textContent = String(tierVal);
-        var isAeo = Array.isArray(next.checks) && !Array.isArray(next.patterns) && !Array.isArray(next.triggered);
-        var isSystem = Boolean(next.system && !Array.isArray(next.patterns) && !Array.isArray(next.triggered));
-        var verdictEl = document.getElementById('sc-verdict');
-        var rows = null;
-        if (isAeo) {
-          var failed = next.checks.filter(function (c) { return c && c.passed === false; });
-          verdictEl.textContent = failed.length + ' failed AEO eligibility check(s) (higher score is better).';
-          rows = failed.map(function (c) {
-            return { id: c.id, label: c.label || c.id, weight: c.weight || 0, detail: c.message || c.status || '' };
-          });
-        } else if (isSystem) {
-          var drift = Array.isArray(next.system.drift) ? next.system.drift : [];
-          verdictEl.textContent = drift.length + ' DESIGN.md drift signal(s) (higher score is better).';
-          rows = drift.map(function (d) {
-            return { id: d.id || 'drift', label: d.label || d.id || 'Drift', weight: d.weight || 0, detail: d.message || stringifyDetail(d) };
-          });
-        } else {
-          var trig = Array.isArray(next.patterns)
-            ? next.patterns.filter(function (p) { return p && p.triggered && !p.waived; })
-            : Array.isArray(next.triggered) ? next.triggered : null;
-          if (trig) {
-            document.getElementById('sc-pattern-count').textContent = String(trig.length);
-            rows = trig.map(function (p) {
-              return { id: p.id, label: p.label || p.id, weight: p.weight || 0, detail: stringifyDetail(p.detail !== undefined ? p.detail : p.evidence) };
-            });
-          }
-        }
-        if (rows) {
-          var tbody = document.getElementById('sc-rows');
-          tbody.innerHTML = '';
-          if (rows.length === 0) {
-            var tr = document.createElement('tr');
-            var td = document.createElement('td');
-            td.colSpan = 4;
-            td.className = 'empty';
-            td.textContent = isAeo
-              ? 'All AEO checks passed.'
-              : isSystem
-                ? '0 DESIGN.md drift signals detected.'
-                : '0 triggered patterns — matches 0 default-template patterns.';
-            tr.appendChild(td);
-            tbody.appendChild(tr);
-          } else {
-            rows.forEach(function (p) {
-              var tr = document.createElement('tr');
-              ['id', 'label', 'weight', 'detail'].forEach(function (k) {
-                var td = document.createElement('td');
-                if (k === 'weight') td.className = 'num';
-                td.textContent = stringifyDetail(p[k]);
-                tr.appendChild(td);
-              });
-              tbody.appendChild(tr);
-            });
-          }
-        }
-      }
-      if (btn) {
-        btn.addEventListener('click', function () {
-          var promptText = state.fixPrompt || '';
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(promptText).then(function () {
-              statusEl.textContent = 'Fix prompt copied to clipboard.';
-            });
-          }
-        });
-      }
-      window.addEventListener('message', function (ev) {
-        // Only accept tool-result notifications from the embedding MCP host frame (#389).
-        if (window.parent === window || ev.source !== window.parent) return;
-        var msg = ev && ev.data;
-        if (!msg || typeof msg !== 'object' || msg.jsonrpc === undefined && !msg.method && !msg.structuredContent) return;
-        if (msg.method === 'ui/notifications/tool-result' && msg.params) {
-          hydrate(msg.params.structuredContent || msg.params);
-        } else if (msg.structuredContent) {
-          hydrate(msg.structuredContent);
-        }
-      });
-    })();
-  </script>
-</body>
-</html>`;
-}
-
 // ── Tools (R-04 #320, #361) ──────────────────────────────────────────────────
 // The tool contract comes from @slop-detect/core, shared with the npm server,
 // so the two can't drift apart. This endpoint adds cache hints and the MCP Apps
@@ -550,10 +151,10 @@ export function getDeterministicTools() {
 const RESOURCES_LIST = [
   {
     uri: MCP_SCORECARD_URI,
-    name: 'Slop Detector Score Card UI',
+    name: 'Score card',
     mimeType: MCP_SCORECARD_MIME,
     description:
-      'Interactive MCP Apps score card view (editorial instrument aesthetic) with tier badge, axis breakdown, triggered pattern table, and copy-fix-prompt action.',
+      'The result as a card in the chat: the score on its scale, what was found with the fix for each, and a button that asks for the fixes.',
   },
   {
     uri: 'slop://spec/patterns',
@@ -1027,7 +628,8 @@ async function dispatchRpc(
               {
                 uri: MCP_SCORECARD_URI,
                 mimeType: MCP_SCORECARD_MIME,
-                text: renderScorecardHtml(params.state || params.arguments),
+                text: renderMcpScorecard(params.state || params.arguments),
+                _meta: MCP_SCORECARD_META,
               },
             ],
           },

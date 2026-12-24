@@ -4,6 +4,14 @@
 
 import { test, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
+import {
+  AEO_CHECKS,
+  COPY_PATTERNS,
+  CRAFT_CHECKS,
+  PATTERNS,
+  PRESETS,
+  SYSTEM_CHECKS,
+} from '@slop-detect/core';
 import { onRequestGet as directoryGet } from '../functions/directory.tsx';
 import { onRequestGet as leaderboardGet } from '../functions/leaderboard.tsx';
 import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
@@ -81,14 +89,16 @@ test('exactly one domainOf helper (no shadowed duplicate)', () => {
   expect((html.match(/function domainOf/g) || []).length).toBe(1);
 });
 
-test('fix modal traps focus, moves it in, and returns it (T-20)', () => {
-  // Presence pin for the browser-free unit job — the behavior itself is
-  // proven executably by cli/test/modal-trap.test.js (RUN_GOLDEN) plus the
-  // Playwright keyboard probe recorded in T-20-trap.txt.
-  expect(html).toMatch(/role="dialog" aria-modal="true"/);
-  expect(html).toMatch(/e\.key !== 'Tab' \|\| !modalBg\.classList\.contains\('show'\)/);
-  expect(html).toMatch(/modalOpener = document\.getElementById\('fixPromptBtn'\)/);
-  expect(html).toMatch(/modalOpener = null;/);
+test('a result with no address of its own is shown in the page, and focus goes to it (T-20)', () => {
+  // Presence pin for the browser-free unit job. The behavior itself is proven in a real
+  // browser by cli/test/home-flow.test.js (RUN_GOLDEN). It replaced a fix-prompt dialog:
+  // the prompt is part of the result now, so there is no focus trap to get wrong.
+  expect(html).toMatch(/<div id="result"/);
+  expect(html).not.toMatch(/role="dialog"/);
+  expect(html, 'keyboard and screen-reader users land on the result').toMatch(
+    /h1\.focus\(\{ preventScroll: true \}\)/
+  );
+  expect(html, 'the way back to the form').toMatch(/\$\('newScan'\)/);
 });
 
 test('the retired /landing stub stays cut: tombstone redirect, no shipped files (T-16)', () => {
@@ -135,22 +145,45 @@ test('the Google Fonts request loads only the brand faces (no Inter/Geist)', () 
   expect(/Inter|Geist|Space\+Grotesk/.test(fontsUrl), 'no slop faces requested').toBeFalsy();
 });
 
-// ── design fidelity: the rebuilt landing wears the shared light system ───────
-test('the rebuilt landing renders the nine sections + serif centered hero', () => {
-  // the centered serif hero without italic accent tell (dogfoods cleanly without self-waiver)
+// ── the page itself: scan first, then what you get, the score and the other checks ──────
+test('the home page leads with the scan box and a marked-up example', () => {
+  expect((html.match(/<h1\b/g) || []).length, 'one h1').toBe(1);
   expect(html, 'serif hero headline').toMatch(/class="display-hero"/);
-  expect(html, 'clean hero copy without italic accent tell').toMatch(
-    /Does your landing page wear a default template\?/
-  );
+  expect(html).toMatch(/Does your landing page look like everyone else’s\?/);
   expect(html, 'no impeccable-disable self-waiver').not.toMatch(/impeccable-disable/);
-  // the editorial sections below the hero
-  expect(html, 'agentic workflow workbench').toMatch(/id="agentWorkbench"/);
-  expect(html, 'stats strip').toMatch(/class="stats"/);
-  expect(html, 'leaderboard preview backlinks to score pages').toMatch(/id="lbBoard"/);
-  expect(html, 'five-axis ledger').toMatch(/class="axes/);
-  expect(html, 'teams / continuity dark band').toMatch(/class="band"/);
-  expect(html, 'research cards').toMatch(/class="research-grid"/);
-  expect(html, 'the manifesto blockquote').toMatch(/Empty is better than fake/);
+  expect(html, 'errors are announced under the field').toMatch(/id="status" role="alert"/);
+  expect(html, 'the field points at them').toMatch(/id="url"[^>]*aria-describedby="status"/);
+  // The example carries its content as text; only the drawing over it is hidden.
+  const example = html.slice(html.indexOf('id="example"'), html.indexOf('id="result"'));
+  expect(example).toMatch(/alt="An example landing page with \d+ habits marked: [^"]+"/);
+  expect(example).toMatch(/class="ex-marks is-wide" aria-hidden="true"/);
+  expect(example, 'and says that it is made up').toMatch(/We made this page up/);
+});
+
+test('every habit that costs points is listed with its price, read from the engine', () => {
+  const rows = [
+    ...html.matchAll(/<tr>\s*<th scope="row">([^<]+)<\/th>\s*<td>(\d+)<\/td>\s*<\/tr>/g),
+  ];
+  const scored = PATTERNS.filter((p) => p.weight > 0);
+  expect(rows.length).toBe(scored.length);
+  expect(rows.reduce((sum, r) => sum + Number(r[2]), 0)).toBe(
+    scored.reduce((sum, p) => sum + p.weight, 0)
+  );
+  expect(html).toContain(`${PATTERNS.length - scored.length} more rules are on trial`);
+  expect(html, 'the scale is honest about itself').toMatch(/uncalibrated beta/);
+});
+
+test('the four checks beside the score show their size and which way is better', () => {
+  const table = html.slice(html.indexOf('<table class="checks">'));
+  const cells = [...table.matchAll(/<td>(\d+)<\/td>\s*<td>(Lower|Higher) is better<\/td>/g)].map(
+    (m) => [Number(m[1]), m[2]]
+  );
+  expect(cells).toEqual([
+    [COPY_PATTERNS.length, 'Lower'],
+    [CRAFT_CHECKS.length, 'Higher'],
+    [SYSTEM_CHECKS.length, 'Higher'],
+    [AEO_CHECKS.length, 'Higher'],
+  ]);
 });
 
 test('the rebuilt landing dogfoods its own detector (no slop tells)', () => {
@@ -164,18 +197,22 @@ test('the rebuilt landing dogfoods its own detector (no slop tells)', () => {
     /Inter|Geist|Space Grotesk|Hanken|Martian/.test(fontDecls),
     'no slop face set as a font-family'
   ).toBeFalsy();
-  // no gradient text or gradient surfaces, no background-clip text
+  // no gradient text or gradient surfaces, no background-clip text. Only styles count: the
+  // page explains these very habits, so its text names them.
+  const css = [
+    ...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g),
+    ...html.matchAll(/\sstyle="([^"]*)"/g),
+  ]
+    .map((m) => m[1])
+    .join('\n');
+  expect(css.length).toBeGreaterThan(1000);
   expect(
-    /background-clip:\s*text|-webkit-background-clip/.test(html),
+    /background-clip:\s*text|-webkit-background-clip/.test(css),
     'no gradient text'
   ).toBeFalsy();
-  expect(/linear-gradient|radial-gradient/.test(html), 'flat surfaces only').toBeFalsy();
-  // no VibeCode purple on a CTA: #7A4D9A exists only as a data-avatar swatch (the
-  // CHIPS palette in the leaderboard-preview JS), never on a button or accent.
-  expect(
-    /#7A4D9A/.test(html.replace(/const CHIPS = \[[^\]]*\];/g, '')),
-    'purple only in the chip palette'
-  ).toBeFalsy();
+  expect(/linear-gradient|radial-gradient/.test(css), 'flat surfaces only').toBeFalsy();
+  // no VibeCode purple anywhere: #7A4D9A is a data-avatar swatch on other pages only.
+  expect(/#7A4D9A/.test(html), 'no purple').toBeFalsy();
 });
 
 // ── brand unification: sub-pages share the landing identity ─────────────────
@@ -288,30 +325,13 @@ test('a completed scan navigates to the full /r/<id> result page', () => {
   ).toBeTruthy();
 });
 
-// ── 3D Exploded DOM Stage + Multi-Axis Console + Pattern X-Ray Explorer ──────
-test('landing renders the 3D Exploded DOM Stage, Multi-Axis Scan Console, Pattern X-Ray, and 5-Axis Grid', () => {
-  expect(html, 'multi-axis copy toggle').toMatch(/id="optCopy"/);
-  expect(html, 'multi-axis craft toggle').toMatch(/id="optCraft"/);
-  expect(html, 'multi-axis DESIGN.md toggle').toMatch(/id="optSystem"/);
-  expect(html, 'multi-axis AEO toggle').toMatch(/id="optAeo"/);
-  expect(html, 'private inline scan toggle').toMatch(/id="optPrivate"/);
-  expect(html, 'preset selector').toMatch(/id="optPreset"/);
-  expect(html, 'editorial preset option').toMatch(/value="editorial"/);
-  expect(html, 'devtool preset option').toMatch(/value="devtool"/);
-  expect(html, 'agentic workflow workbench').toMatch(/id="agentWorkbench"/);
-  expect(html, '3D exploded DOM stage container').toMatch(/id="stage3d"/);
-  expect(html, '3D exploded DOM canvas').toMatch(/id="domStageCanvas"/);
-  expect(html, 'de-slop calibration slider').toMatch(/id="stageMorphRange"/);
-  expect(html, 'de-slop animation button').toMatch(/id="stageDeslopBtn"/);
-  expect(html, 'interactive pattern X-Ray section').toMatch(/id="xraySection"/);
-  expect(html, 'interactive pattern X-Ray canvas').toMatch(/id="patternXrayCanvas"/);
-  expect(html, 'score direction label on design/copy').toMatch(/Slop score · lower is better/);
-  expect(html, 'score direction label on system/AEO').toMatch(/higher is better/);
-  expect(html, 'loads CSP-safe /instrument-3d.js').toMatch(/src="\/instrument-3d\.js"/);
-
-  const instrumentSrc = readFileSync(
-    new URL('../public/instrument-3d.js', import.meta.url),
-    'utf8'
-  );
-  expect(() => new Function(instrumentSrc), 'instrument-3d.js must parse cleanly').not.toThrow();
+// ── scan options ──────────────────────────────────────────────────────────────
+test('the scan options cover every check, private mode and the rule sets', () => {
+  expect(html, 'writing').toMatch(/id="optCopy"/);
+  expect(html, 'usability basics').toMatch(/id="optCraft"/);
+  expect(html, 'DESIGN.md').toMatch(/id="optSystem"/);
+  expect(html, 'AI readability').toMatch(/id="optAeo"/);
+  expect(html, 'private scan').toMatch(/id="optPrivate"/);
+  const sets = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+  expect(sets).toEqual(['full', ...Object.keys(PRESETS).filter((id) => id !== 'full')]);
 });

@@ -43,6 +43,8 @@
     "oracle:generate": "bun run --filter @slop-detect/core build && node scripts/generate-oracle.mjs",
     "probe:build": "bun run --filter @slop-detect/core build && node scripts/build-browser-probe.mjs",
     "skills:sync": "node scripts/sync-skills.mjs",
+    "specimen:build": "turbo run build --filter=@slop-detect/core --filter=slop-detect && node apps/web/specimen/build.mjs",
+    "pages:build": "bun apps/web/scripts/build-pages.ts",
     "rust:test": "cargo test --workspace",
     "rust:build": "cargo build --release -p slop-cli",
     "rust:golden": "cargo build --release -p slop-cli && node scripts/test-rust-cdp-golden.mjs",

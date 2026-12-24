@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loafbook</title>
+    <!--
+      The "before" page in the home-page example. It is a made-up product wearing the
+      default template on purpose. build.mjs scans it with the real engine, so the marks
+      and the score on the home page come from this file and are never typed by hand.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Inter, sans-serif;
+        color: #0f172a;
+        background: #fff;
+        -webkit-font-smoothing: antialiased;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 56px;
+        background: #fff;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 19px;
+      }
+      .brand i {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: #6366f1;
+      }
+      nav {
+        display: flex;
+        gap: 34px;
+        font-size: 15px;
+        color: #475569;
+        font-weight: 500;
+      }
+      .hero {
+        text-align: center;
+        padding: 72px 40px 74px;
+        background: linear-gradient(135deg, #eef2ff 0%, #f5e8ff 52%, #ffe4f1 100%);
+      }
+      .pill {
+        display: inline-block;
+        padding: 8px 18px;
+        border-radius: 999px;
+        border: 1px solid #c7d2fe;
+        background: #fff;
+        color: #4338ca;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      h1 {
+        margin: 26px auto 0;
+        max-width: 900px;
+        font-size: 68px;
+        line-height: 1.08;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      h1 .grad {
+        background-image: linear-gradient(90deg, #6366f1, #a855f7, #ec4899);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .sub {
+        margin: 24px auto 0;
+        max-width: 640px;
+        font-size: 20px;
+        line-height: 1.55;
+        color: #475569;
+      }
+      .cta {
+        display: flex;
+        justify-content: center;
+        gap: 16px;
+        margin-top: 34px;
+      }
+      .cta a {
+        padding: 16px 28px;
+        border-radius: 12px;
+        font-size: 17px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .cta .go {
+        background: #7c3aed;
+        color: #fff;
+        box-shadow: 0 16px 44px rgba(124, 58, 237, 0.5);
+      }
+      .cta .more {
+        background: #fff;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+      }
+      .features {
+        padding: 66px 56px 70px;
+        background: linear-gradient(180deg, #ffffff 0%, #f1efff 100%);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+      }
+      .card {
+        padding: 28px;
+        border-radius: 18px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+      }
+      .card div {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background: #ede9fe;
+      }
+      .card h2 {
+        margin-top: 20px;
+        font-size: 21px;
+        letter-spacing: -0.01em;
+      }
+      .card p {
+        margin-top: 8px;
+        font-size: 16px;
+        line-height: 1.55;
+        color: #475569;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        padding: 44px 56px 56px;
+        text-align: center;
+        background: #fff;
+      }
+      .stats b {
+        display: block;
+        font-size: 46px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .stats span {
+        font-size: 16px;
+        color: #475569;
+      }
+      @media (max-width: 700px) {
+        header {
+          padding: 16px 20px;
+        }
+        nav {
+          display: none;
+        }
+        .hero {
+          padding: 44px 20px 48px;
+        }
+        h1 {
+          font-size: 42px;
+        }
+        .sub {
+          font-size: 17px;
+          margin-top: 38px;
+        }
+        .cta .more {
+          display: none;
+        }
+        .features {
+          padding: 32px 20px 40px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+        .card {
+          padding: 20px;
+        }
+        .stats {
+          padding: 32px 12px;
+        }
+        .stats b {
+          font-size: 30px;
+        }
+        .stats span {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><i></i>Loafbook</div>
+      <nav><span>Features</span><span>Pricing</span><span>Customers</span><span>Docs</span></nav>
+    </header>
+    <main>
+      <section class="hero">
+        <span class="pill">✨ Now in beta</span>
+        <h1>Supercharge your <span class="grad">wholesale workflow</span></h1>
+        <p class="sub">
+          The all-in-one platform that helps modern bakeries streamline operations and unlock
+          seamless growth.
+        </p>
+        <div class="cta">
+          <a class="go" href="#features">Get started for free</a>
+          <a class="more" href="#stats">Watch demo</a>
+        </div>
+      </section>
+      <section class="features" id="features">
+        <div class="grid">
+          <article class="card">
+            <div>
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#7c3aed"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+              </svg>
+            </div>
+            <h2>Lightning fast</h2>
+            <p>Move faster than ever with tools built for speed.</p>
+          </article>
+          <article class="card">
+            <div>
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#7c3aed"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.600-1 8-4 8-9V6z" />
+              </svg>
+            </div>
+            <h2>Secure by default</h2>
+            <p>Enterprise-grade security for your peace of mind.</p>
+          </article>
+          <article class="card">
+            <div>
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#7c3aed"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />
+              </svg>
+            </div>
+            <h2>Powerful insights</h2>
+            <p>Make smarter decisions with real-time analytics.</p>
+          </article>
+        </div>
+      </section>
+      <section class="stats" id="stats">
+        <div><b>10k+</b><span>Happy users</span></div>
+        <div><b>99.9%</b><span>Uptime</span></div>
+        <div><b>50M+</b><span>Orders processed</span></div>
+      </section>
+    </main>
+  </body>
+</html>

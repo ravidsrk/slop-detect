@@ -59,7 +59,7 @@ It implements both the **2026-07-28 stateless MCP specification** (`server/disco
    ```text
    Audit https://example.com with Slop Detector across design, copy, and AEO.
    ```
-   Claude renders the interactive `ui://slop-detect/score-card.html` MCP App card inline alongside the structured findings.
+   Claude shows the result as a score card in the chat (`ui://slop-detect/scorecard.html`), next to its answer.
 
 ---
 

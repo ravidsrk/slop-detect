@@ -30,6 +30,7 @@ import {
   DEFINITIONS_VERSION,
   SCANNER_USER_AGENT,
   stampScanResult,
+  whereFound,
 } from '@slop-detect/core';
 import {
   newId,
@@ -45,6 +46,8 @@ import {
   bumpOpsStats,
   bumpFlowStats,
 } from '../_shared.js';
+import { OVERVIEW_HEIGHT, cropViews, mapPage, takePagePicture } from '../_pagemap.js';
+import { unsavedResult } from '../_result.js';
 import { report } from '../_report.js';
 import { requestIdFor } from '../_request-id.js';
 
@@ -55,6 +58,9 @@ export function scanFlowEvent(patch) {
   if (patch && patch.blocked) return 'blocked';
   return patch && patch.status === 200 ? 'completed' : 'failed';
 }
+
+// The longest that anyone waits for one page. Most take 5 to 15 seconds.
+const SCAN_LIMIT_MS = 60_000;
 
 // Normalize requested axes. Default: design only (backward-compatible).
 const VALID_AXES = ['design', 'copy', 'craft'];
@@ -90,6 +96,44 @@ function secondsUntilUtcMidnight(): number {
   const now = new Date();
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return Math.max(60, Math.ceil((next - now.getTime()) / 1000));
+}
+
+// A failed scan in words a visitor can act on. `error` keeps the browser's own text for
+// API clients and the logs; the site shows `message` and `hint`.
+export function explainFailure(raw: string): { code: string; message: string; hint: string } {
+  if (/ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|ENOTFOUND/i.test(raw)) {
+    return {
+      code: 'address_not_found',
+      message: "We couldn't find a site at that address.",
+      hint: 'Check the spelling, or paste the address from your browser.',
+    };
+  }
+  if (/ERR_CERT|ERR_SSL|certificate/i.test(raw)) {
+    return {
+      code: 'bad_certificate',
+      message: "That site's security certificate isn't valid, so the browser wouldn't open it.",
+      hint: 'Fix the certificate, or scan the page from your own machine with npx slop-detect.',
+    };
+  }
+  if (/ERR_CONNECTION|ERR_ADDRESS_UNREACHABLE|ERR_EMPTY_RESPONSE|ECONN/i.test(raw)) {
+    return {
+      code: 'site_unreachable',
+      message: "That site didn't answer.",
+      hint: 'It may be down, or blocking automated visits. Open it in your browser, then try again.',
+    };
+  }
+  if (/timeout|timed out/i.test(raw)) {
+    return {
+      code: 'page_timeout',
+      message: 'The page took too long to load.',
+      hint: 'Try again in a minute, or scan it from your own machine with npx slop-detect.',
+    };
+  }
+  return {
+    code: 'scan_failed',
+    message: 'Something went wrong while we were scanning that page.',
+    hint: 'Nothing was saved. Try again in a minute.',
+  };
 }
 
 async function evaluateInIsolatedWorld(page: any, script: string): Promise<any> {
@@ -258,8 +302,16 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let navMs;
   let patternsErrored = 0;
   const scanStart = Date.now();
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  let tooSlow = false;
   try {
     ({ browser } = await acquireBrowser(env.BROWSER, { warmReuse }));
+    // A page can keep the browser busy for good, and then nothing below ever ends.
+    // Closing the browser ends it all.
+    limit = setTimeout(() => {
+      tooSlow = true;
+      void releaseBrowser(browser);
+    }, SCAN_LIMIT_MS);
     // Isolated BrowserContext per scan prevents cross-tenant cookie/storage/SW bleed (#372).
     if (typeof browser.createBrowserContext === 'function') {
       browserCtx = await browser.createBrowserContext();
@@ -428,6 +480,28 @@ export async function onRequestPost({ request, env, waitUntil }) {
       } catch (_) {}
     }
 
+    // The page map for the result page: an outline to store with a shared result and, for
+    // the person scanning on the site ({ picture: true }), a picture that is only returned.
+    // Runs after every measurement above, so it can't move a score.
+    const wantsPicture = body.picture === true;
+    const outline =
+      wantsPicture || (env.RESULTS && body.share !== false)
+        ? await mapPage((script) => evaluateInIsolatedWorld(page, script), data.signals, {
+            wake: wantsPicture,
+          })
+        : null;
+    const picture =
+      wantsPicture && outline
+        ? await takePagePicture(
+            page,
+            outline,
+            [0, 0, outline.width, Math.min(outline.height, OVERVIEW_HEIGHT)],
+            Object.values(data.signals || {})
+              .filter((signal: any) => signal?.triggered)
+              .map((signal: any) => cropViews(whereFound(signal), outline).map((view) => view.v))
+          )
+        : null;
+
     // Score on the Worker side (patterns metadata lives here, not on the page).
     const assembled = assemblePatternResults(data.signals);
     const { patterns } = assembled;
@@ -512,18 +586,30 @@ export async function onRequestPost({ request, env, waitUntil }) {
     // (it measures alignment with the site's OWN system; higher is better).
     if (wantsSystem) {
       const mdUrl = validatedDesignMdUrl || new URL('/DESIGN.md', finalNavUrl).toString();
-      let mdText = null;
+      let mdText: string | null = null;
+      let unreachable = false;
       if (isAllowedUrl(mdUrl)) {
         const res = await fetchAllowedUrl(
           mdUrl,
           { headers: { Accept: 'text/markdown,text/plain,*/*' } },
           { timeoutMs: 8000 }
         );
-        if (res?.ok) mdText = await readCapped(res, 200_000);
+        if (res?.ok) {
+          const text = await readCapped(res, 200_000);
+          // Many apps answer every address with their own page. That is not a DESIGN.md.
+          if (!/^\s*<(?:!doctype|html)\b/i.test(text)) mdText = text;
+        } else {
+          unreachable = !res || (res.status !== 404 && res.status !== 410);
+        }
       }
       const parsedMd = mdText ? parseDesignMd(mdText) : null;
       result.system = scoreSystemCompliance(parsedMd, data.systemContext);
       result.system.source = mdText ? mdUrl : null;
+      // There may be a file: the site refused, answered with an error, or took too long.
+      if (unreachable) {
+        result.system.unreachable = true;
+        result.system.message = `${mdUrl} did not load, so there was nothing to compare with.`;
+      }
       if (parsedMd) Object.assign(result, applyDeclaredDesignWaivers(result, parsedMd));
       // The observed tokens, as the CLI returns them: MCP extract_design_system
       // turns them into a starter DESIGN.md / tokens.json (#361). Not persisted:
@@ -587,7 +673,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (env.RESULTS && body.share !== false) {
       try {
         const id = newId();
-        const slim = slimResult(result, id);
+        const slim = slimResult(result, id, { outline });
         await saveResult(env.RESULTS, slim, { updateDomainPointer: isCanonicalDomainScan });
         result.id = id;
         result.resultUrl = `${new URL(request.url).origin}/r/${id}`;
@@ -625,7 +711,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
 
     stampScanResult(result);
-    if (cacheKey) {
+    // A result that couldn't be saved has no page of its own. The next scan tries again.
+    if (cacheKey && result.id) {
       try {
         await env.RESULTS.put(cacheKey, JSON.stringify(result), { expirationTtl: 600 });
       } catch {
@@ -633,7 +720,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
       }
     }
     deferOps({ status: 200, tier: result.tier, navMs });
-    return json(result);
+    if (!wantsPicture) return json(result);
+    // Nothing was stored (a private scan, or storage is down), so there is no result page
+    // to open. The site shows this one in place instead.
+    const unsaved = result.id ? null : unsavedResult(slimResult(result, newId(), { outline }));
+    return json({ ...result, outline, picture, ...(unsaved ? { unsaved } : {}) });
   } catch (err) {
     // Surface scan failures instead of swallowing them (strip query/fragment PII, #389).
     report(
@@ -649,8 +740,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
       },
       waitUntil
     );
-    const message =
-      err && err.message ? err.message : err == null ? 'Scan failed (browser error)' : String(err);
+    const message = tooSlow
+      ? `Scan timed out after ${SCAN_LIMIT_MS / 1000} seconds`
+      : err && err.message
+        ? err.message
+        : err == null
+          ? 'Scan failed (browser error)'
+          : String(err);
     // Distinguish daily browser quota exhaustion, transient concurrency limits,
     // and CDP session disconnects instead of lumping all errors into scanner_busy (#381).
     if (/daily|quota|minutes.*(limit|exceeded)|limit.*exceeded/i.test(message)) {
@@ -690,8 +786,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
       );
     }
     deferOps({ status: 502 });
-    return json({ error: message, requestId }, 502);
+    return json({ error: message, ...explainFailure(message), requestId }, 502);
   } finally {
+    clearTimeout(limit);
     try {
       await page?.close?.();
     } catch {

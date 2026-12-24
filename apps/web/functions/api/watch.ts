@@ -44,6 +44,19 @@ function json(data, status = 200) {
   });
 }
 
+// The same refusal twice: `error` for programs, `message` for the forms on the site.
+const SAY = {
+  offline: 'Watching is unavailable right now. Try again in a few minutes.',
+  domain: 'That does not look like a domain. Try something like yourdomain.com.',
+  email: 'That does not look like an email address.',
+  taken:
+    'This domain is already being watched. To change it, sign in to the dashboard with the address it was added with.',
+  webhook: 'The webhook has to be a public address that starts with https://.',
+};
+function refuse(error: string, status: number, message: string) {
+  return json({ error, message }, status);
+}
+
 // GET /api/watch?domain=example.com — monitoring status + score history.
 // Withholds score/grade/tier/history unless the owner has email-verified opt-in
 // or holds an authenticated session for this watch (#384).
@@ -66,7 +79,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
-  if (!env.RESULTS) return json({ error: 'monitoring storage unavailable' }, 503);
+  if (!env.RESULTS) return refuse('monitoring storage unavailable', 503, SAY.offline);
 
   let body;
   try {
@@ -76,10 +89,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
 
   const domain = normalizeDomain(body?.domain);
-  if (!domain) return json({ error: 'a valid `domain` is required (e.g. "example.com")' }, 400);
+  if (!domain) {
+    return refuse('a valid `domain` is required (e.g. "example.com")', 400, SAY.domain);
+  }
 
   if (!isValidEmail(body?.email)) {
-    return json({ error: 'a valid `email` is required to monitor a domain' }, 400);
+    return refuse('a valid `email` is required to monitor a domain', 400, SAY.email);
   }
   const email = String(body.email).trim().toLowerCase();
 
@@ -102,16 +117,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (!existing) return json({ domain, monitoring: false, unsubscribed: false });
     if (existing.verified && env.SESSION_SECRET) {
       if (!hasOwnerSession(existing)) {
-        return json(
-          {
-            error:
-              'Sign in to /dashboard (or use the unsubscribe link in an alert email) to stop a verified monitor.',
-          },
-          403
+        return refuse(
+          'Sign in to /dashboard (or use the unsubscribe link in an alert email) to stop a verified monitor.',
+          403,
+          SAY.taken
         );
       }
     } else if (existing.email !== email) {
-      return json({ error: 'email does not match the subscriber for this domain' }, 403);
+      return refuse('email does not match the subscriber for this domain', 403, SAY.taken);
     }
     const removed = await performUnsubscribe(env.RESULTS, domain, existing.email);
     if (removed) deferFlowBump(env, 'watch', 'unsubscribed', 1, waitUntil);
@@ -128,21 +141,17 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (existing && existing.verified) {
     if (env.SESSION_SECRET) {
       if (!hasOwnerSession(existing)) {
-        return json(
-          {
-            error:
-              'This domain has a verified monitor. Sign in at /dashboard to modify its settings.',
-          },
-          403
+        return refuse(
+          'This domain has a verified monitor. Sign in at /dashboard to modify its settings.',
+          403,
+          SAY.taken
         );
       }
     } else if (existing.email !== email) {
-      return json(
-        {
-          error:
-            'this domain is already claimed by a different email; contact that owner to make changes',
-        },
-        403
+      return refuse(
+        'this domain is already claimed by a different email; contact that owner to make changes',
+        403,
+        SAY.taken
       );
     }
   } else if (existing && existing.email !== email) {
@@ -179,11 +188,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
   } else if (typeof body.webhookUrl === 'string') {
     const trimmedHook = body.webhookUrl.trim();
     if (!/^https:\/\//i.test(trimmedHook)) {
-      return json({ error: 'webhookUrl must use https://' }, 400);
+      return refuse('webhookUrl must use https://', 400, SAY.webhook);
     }
     const hv = validateScanUrl(trimmedHook);
     if (hv.error) {
-      return json({ error: `webhookUrl: ${hv.error}` }, hv.status || 400);
+      return refuse(`webhookUrl: ${hv.error}`, hv.status || 400, SAY.webhook);
     }
     webhookUrl = hv.url;
   }
