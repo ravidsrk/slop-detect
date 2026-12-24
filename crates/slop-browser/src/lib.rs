@@ -519,6 +519,11 @@ fn spawn_chrome(chrome_path: &Path, timeout_secs: u64) -> Result<(ChromeGuard, u
         .stderr
         .take()
         .ok_or_else(|| BrowserError::Protocol("failed to capture Chromium stderr".to_string()))?;
+    // Ends the browser and removes its profile, also when we give up on it below.
+    let guard = ChromeGuard {
+        child,
+        user_data_dir,
+    };
 
     let (tx, rx) = mpsc::channel::<Result<u16, String>>();
     thread::spawn(move || {
@@ -556,19 +561,12 @@ fn spawn_chrome(chrome_path: &Path, timeout_secs: u64) -> Result<(ChromeGuard, u
         )));
     });
 
-    let port = match rx.recv_timeout(Duration::from_secs(timeout_secs.min(12))) {
-        Ok(Ok(p)) => p,
-        Ok(Err(msg)) => return Err(BrowserError::Protocol(msg)),
-        Err(_) => return Err(BrowserError::DevToolsTimeout(timeout_secs.min(12))),
-    };
-
-    Ok((
-        ChromeGuard {
-            child,
-            user_data_dir,
-        },
-        port,
-    ))
+    // The first start on a busy or slow machine can take longer than the whole scan.
+    match rx.recv_timeout(Duration::from_secs(timeout_secs)) {
+        Ok(Ok(port)) => Ok((guard, port)),
+        Ok(Err(msg)) => Err(BrowserError::Protocol(msg)),
+        Err(_) => Err(BrowserError::DevToolsTimeout(timeout_secs)),
+    }
 }
 
 fn find_page_ws_url(port: u16) -> Result<String, BrowserError> {
@@ -857,4 +855,33 @@ pub fn scan_url_cdp(url: &str, opts: &BrowserScanOptions) -> Result<NativeScanRe
         observed_system,
         unified,
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_browser_that_does_not_start_in_time_is_not_left_running() {
+        let dir = env::temp_dir().join(format!("slop-slow-chrome-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (chrome, pid_file) = (dir.join("chrome"), dir.join("pid"));
+        let script = format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n", pid_file.display());
+        fs::write(&chrome, script).unwrap();
+        fs::set_permissions(&chrome, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let started = spawn_chrome(&chrome, 1);
+        let pid = fs::read_to_string(&pid_file).unwrap();
+        let running = Command::new("kill")
+            .args(["-0", pid.trim()])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(matches!(started, Err(BrowserError::DevToolsTimeout(1))));
+        assert!(!running, "the browser is still running");
+    }
 }
