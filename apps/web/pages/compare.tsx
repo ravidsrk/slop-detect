@@ -57,7 +57,7 @@ function CompareForm() {
       </form>
       <p class="cmp-sum" id="cmpDeltaSummary" role="status" />
       <p class="cmp-fine">
-        Free, no sign-up, about 15 seconds. We save both results like any other scan, so the
+        Free, no sign-up, about half a minute. We save both results like any other scan, so the
         comparison gets a link you can share.
       </p>
       <p class="examples">
@@ -78,7 +78,7 @@ function WaitingText() {
       <p class="display-page" id="waitName" tabindex={-1} />
       <p class="wait-line" id="waitLine" role="status" />
       <p class="cmp-fine">
-        <span id="waitSec">0 seconds</span> so far. Most comparisons take about 15.
+        <span id="waitSec">0 seconds</span> so far. Most comparisons take about 30.
       </p>
       <p class="cmp-stop">
         <button class="btn btn-outline" type="button" id="waitStop">

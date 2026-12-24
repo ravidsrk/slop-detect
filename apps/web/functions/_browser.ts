@@ -30,13 +30,45 @@ export function isWarmReuseEnabled(env?: { BROWSER_WARM_REUSE?: string }): boole
 export { isScanDisabled };
 
 /**
+ * What Cloudflare means when it won't start a browser: too many or too soon after the last
+ * one ('busy'), or no time left until midnight UTC ('day'). Null: something else is wrong.
+ */
+export function browserRefusal(err: unknown): 'busy' | 'day' | null {
+  const text = String((err as Error | undefined)?.message ?? err ?? '');
+  if (/today|daily|time limit/i.test(text)) return 'day';
+  if (/429|too many|concurrent|quota|limit.*exceeded|browser.*(limit|capacity|busy)/i.test(text)) {
+    return 'busy';
+  }
+  return null;
+}
+
+// How long until Cloudflare starts another browser for us, in milliseconds. The free plan
+// allows one every 20 seconds. When all of them are in use there is no telling: look again
+// in two seconds.
+async function untilNextBrowser(binding: Parameters<typeof puppeteer.launch>[0]) {
+  try {
+    const { timeUntilNextAllowedBrowserAcquisition: ms } = await puppeteer.limits(binding);
+    return Number.isFinite(ms) ? Math.max(2000, ms + 200) : Infinity;
+  } catch {
+    return Infinity;
+  }
+}
+
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/**
  * Acquire a Browser Rendering session. When `warmReuse` is enabled, prefers
  * connecting to an idle warm session before launching; otherwise launches a
  * fresh session meant to be closed immediately after the scan (#381).
+ *
+ * `waitMs` is how long the caller is ready to wait for its turn when all browsers are busy.
  */
 export async function acquireBrowser(
   binding: Parameters<typeof puppeteer.launch>[0],
-  options: { keep_alive?: number; warmReuse?: boolean } & Pick<RetryOptions, 'sleep' | 'jitter'> & {
+  options: { keep_alive?: number; warmReuse?: boolean; waitMs?: number } & Pick<
+    RetryOptions,
+    'sleep' | 'jitter'
+  > & {
       attempts?: number;
     } = {}
 ): Promise<AcquiredBrowser> {
@@ -56,13 +88,25 @@ export async function acquireBrowser(
     }
   }
 
-  const browser = await withRetry(() => puppeteer.launch(binding, { keep_alive: keepAlive }), {
-    attempts: options.attempts ?? 2,
-    baseMs: 500,
-    sleep: options.sleep,
-    jitter: options.jitter,
-  });
-  return { browser, reused: false, warmReuse };
+  let left = options.waitMs ?? 0;
+  for (;;) {
+    try {
+      const browser = await withRetry(() => puppeteer.launch(binding, { keep_alive: keepAlive }), {
+        attempts: options.attempts ?? 2,
+        baseMs: 500,
+        retryIf: (err) => !browserRefusal(err), // asking again at once changes nothing
+        sleep: options.sleep,
+        jitter: options.jitter,
+      });
+      return { browser, reused: false, warmReuse };
+    } catch (err) {
+      const mayWait = left > 0 && browserRefusal(err) === 'busy';
+      const wait = mayWait ? await untilNextBrowser(binding) : Infinity;
+      if (wait > left) throw err;
+      left -= wait;
+      await (options.sleep ?? pause)(wait);
+    }
+  }
 }
 
 /**

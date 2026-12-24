@@ -662,7 +662,7 @@
         }
       },
       "Busy": {
-        "description": "All browsers are in use, or the day's browser time is used up. See `retryAfter`.",
+        "description": "No browser came free in time, or the day's browser time is used up. A scan waits up to 22 seconds for its turn first, or 45 with `picture`. See `retryAfter`.",
         "content": {
           "application/json": {
             "schema": {

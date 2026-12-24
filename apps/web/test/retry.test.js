@@ -9,7 +9,7 @@ import { withRetry, backoffMs, sleepUntilAbort } from '../functions/_retry.ts';
 import { sendEmail } from '../functions/_email.ts';
 import { fetchAllowedUrl } from '../functions/_ssrf.ts';
 
-const launchScript = vi.hoisted(() => ({ steps: [], calls: 0 }));
+const launchScript = vi.hoisted(() => ({ steps: [], calls: 0, turns: [] }));
 
 vi.mock('@cloudflare/puppeteer', () => ({
   default: {
@@ -22,6 +22,11 @@ vi.mock('@cloudflare/puppeteer', () => ({
       const step = launchScript.steps.shift();
       if (step instanceof Error) throw step;
       return { disconnect: async () => {}, close: async () => {} };
+    },
+    limits: async () => {
+      const ms = launchScript.turns.shift();
+      if (ms === undefined) throw new Error('Unable to fetch account limits');
+      return { allowedBrowserAcquisitions: 0, timeUntilNextAllowedBrowserAcquisition: ms };
     },
   },
 }));
@@ -48,6 +53,7 @@ beforeEach(() => {
   });
   launchScript.steps = [];
   launchScript.calls = 0;
+  launchScript.turns = [];
 });
 
 afterEach(() => {
@@ -405,4 +411,62 @@ test('acquireBrowser surfaces the launch error after exhausting retries', async 
   expect(err.message).toBe('down 2');
   expect(launchScript.calls).toBe(2);
   expect(sleeps).toEqual([500]);
+});
+
+// Cloudflare's own texts (developers.cloudflare.com/browser-run/limits).
+const tooSoon = () =>
+  new Error('Unable to create new browser: code: 429: message: Rate limit exceeded');
+const dayIsOver = () =>
+  new Error(
+    'Unable to create new browser: code: 429: message: Browser time limit exceeded for today'
+  );
+
+test('a scan that comes too soon waits for its turn', async () => {
+  const { sleeps, sleep } = fakeSleeper();
+  launchScript.steps = [tooSoon()];
+  launchScript.turns = [17_400];
+  const { browser } = await acquireBrowser({}, { sleep, waitMs: 22_000 });
+  expect(browser).toBeTruthy();
+  expect(launchScript.calls).toBe(2);
+  expect(sleeps).toEqual([17_600]);
+});
+
+test('when somebody else gets the turn, it waits for the next one', async () => {
+  const { sleeps, sleep } = fakeSleeper();
+  launchScript.steps = [tooSoon(), tooSoon()];
+  launchScript.turns = [20_000, 19_900];
+  await acquireBrowser({}, { sleep, waitMs: 45_000 });
+  expect(sleeps).toEqual([20_200, 20_100]);
+});
+
+test('all browsers in use: it looks again every two seconds until its time is up', async () => {
+  const { sleeps, sleep } = fakeSleeper();
+  launchScript.steps = Array.from({ length: 9 }, tooSoon);
+  launchScript.turns = Array(9).fill(0);
+  await expect(acquireBrowser({}, { sleep, waitMs: 7000 })).rejects.toThrow('Rate limit');
+  expect(sleeps).toEqual([2000, 2000, 2000]);
+});
+
+test('no waiting for a turn that comes too late, nor when nobody asked to wait', async () => {
+  for (const [turn, waitMs] of [
+    [30_000, 22_000],
+    [undefined, 22_000], // Cloudflare can't say when
+    [NaN, 22_000],
+    [100, undefined], // a share card: whoever asks for it won't wait
+  ]) {
+    const { sleeps, sleep } = fakeSleeper();
+    launchScript.calls = 0;
+    launchScript.steps = [tooSoon()];
+    launchScript.turns = [turn];
+    await expect(acquireBrowser({}, { sleep, waitMs })).rejects.toThrow('Rate limit');
+    expect([launchScript.calls, sleeps]).toEqual([1, []]);
+  }
+});
+
+test('no waiting when the time for today is used up', async () => {
+  const { sleeps, sleep } = fakeSleeper();
+  launchScript.steps = [dayIsOver()];
+  launchScript.turns = [100];
+  await expect(acquireBrowser({}, { sleep, waitMs: 45_000 })).rejects.toThrow('for today');
+  expect([launchScript.calls, sleeps]).toEqual([1, []]);
 });

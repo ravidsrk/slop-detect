@@ -37,6 +37,16 @@ const slopScan = (function () {
       return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
     if (d.error === 'turnstile_required')
       return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
+    if (d.code === 'scanner_busy')
+      return ['Too many people are scanning right now.', 'Wait a minute, then try again.'];
+    if (d.code === 'browser_quota_exhausted') {
+      const start = new Date(Date.now() + d.retryAfter * 1000);
+      const time = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return [
+        "We're out of scans for today.",
+        `New ones start at ${time} your time. Or run it on your own machine with npx slop-detect.`,
+      ];
+    }
     if (status === 400)
       return [
         d.error || "That address didn't work.",

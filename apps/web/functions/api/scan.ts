@@ -4,7 +4,13 @@
 // Rendering Chromium. Requires a BROWSER binding on the Pages project. Opt into
 // the copy-slop axis with { axes: ['design','copy'] } (or 'all').
 
-import { acquireBrowser, isScanDisabled, isWarmReuseEnabled, releaseBrowser } from '../_browser.js';
+import {
+  acquireBrowser,
+  browserRefusal,
+  isScanDisabled,
+  isWarmReuseEnabled,
+  releaseBrowser,
+} from '../_browser.js';
 import {
   buildPageScript,
   detectBlocked,
@@ -61,6 +67,11 @@ export function scanFlowEvent(patch) {
 
 // The longest that anyone waits for one page. Most take 5 to 15 seconds.
 const SCAN_LIMIT_MS = 60_000;
+// How long a scan waits for its turn when all browsers are busy. Programs that call the API
+// give up after 45 seconds, and the scan has to fit in there too. A visitor can see that
+// something is happening, so theirs waits longer: long enough for both pages of /compare.
+const TURN_MS = 22_000;
+const VISITOR_TURN_MS = 45_000;
 
 // Normalize requested axes. Default: design only (backward-compatible).
 const VALID_AXES = ['design', 'copy', 'craft'];
@@ -296,6 +307,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   });
 
   const warmReuse = isWarmReuseEnabled(env);
+  const wantsPicture = body.picture === true;
   let browser;
   let browserCtx;
   let page;
@@ -305,7 +317,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let limit: ReturnType<typeof setTimeout> | undefined;
   let tooSlow = false;
   try {
-    ({ browser } = await acquireBrowser(env.BROWSER, { warmReuse }));
+    ({ browser } = await acquireBrowser(env.BROWSER, {
+      warmReuse,
+      waitMs: wantsPicture ? VISITOR_TURN_MS : TURN_MS,
+    }));
     // A page can keep the browser busy for good, and then nothing below ever ends.
     // Closing the browser ends it all.
     limit = setTimeout(() => {
@@ -483,7 +498,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
     // The page map for the result page: an outline to store with a shared result and, for
     // the person scanning on the site ({ picture: true }), a picture that is only returned.
     // Runs after every measurement above, so it can't move a score.
-    const wantsPicture = body.picture === true;
     const outline =
       wantsPicture || (env.RESULTS && body.share !== false)
         ? await mapPage((script) => evaluateInIsolatedWorld(page, script), data.signals, {
@@ -749,7 +763,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
           : String(err);
     // Distinguish daily browser quota exhaustion, transient concurrency limits,
     // and CDP session disconnects instead of lumping all errors into scanner_busy (#381).
-    if (/daily|quota|minutes.*(limit|exceeded)|limit.*exceeded/i.test(message)) {
+    // Once a browser runs, an error is about the page, and its address may say "daily".
+    const refusal = browser ? null : browserRefusal(err);
+    if (refusal === 'day') {
       deferOps({ status: 503 });
       return json(
         {
@@ -762,7 +778,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         503
       );
     }
-    if (/browser.*(limit|capacity|busy)|too many|429|concurrent/i.test(message)) {
+    if (refusal === 'busy') {
       deferOps({ status: 503 });
       return json(
         {

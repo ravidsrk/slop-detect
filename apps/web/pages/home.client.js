@@ -65,7 +65,7 @@
     [0, 'Opening the page in a real browser.'],
     [3, 'Waiting for its fonts and images.'],
     [6, 'Measuring type, color and layout.'],
-    [15, 'Still going. Slow pages can take a minute.'],
+    [20, 'Still going. A slow page, or many scans at once, can take a minute.'],
   ];
   let running = null;
   let clock = null;

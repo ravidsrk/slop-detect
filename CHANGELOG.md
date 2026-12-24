@@ -36,6 +36,7 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 - A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
 - A scan started from a link on another site ended on a 404 page first.
+- Two scans within 20 seconds: the second one failed with "daily quota reached". It now waits for its turn, and a scan that can't start says which limit was hit. The same message came up for an address with "daily" in it that didn't open.
 - The fix prompt told people to fix rules that are still on trial and cost nothing.
 - A rule that the site's DESIGN.md allows was still listed as a finding on the result page and in the fix prompt. It is now named separately, and the points of the other findings add up to the score.
 - An app that answers every address with its own page counted as having a DESIGN.md.
