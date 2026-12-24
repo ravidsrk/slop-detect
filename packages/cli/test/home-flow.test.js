@@ -129,7 +129,7 @@ test(
   { skip: !RUN, timeout: 60_000 },
   async () => {
     answer = {
-      status: 502,
+      status: 422,
       body: {
         error: 'net::ERR_NAME_NOT_RESOLVED',
         message: "We couldn't find a site at that address.",
@@ -159,7 +159,7 @@ test(
   async () => {
     const saved = (id, score) => ({ status: 200, body: { id, score, tier: 'Mild', url: 'x' } });
     const missing = {
-      status: 502,
+      status: 422,
       body: { error: 'net::ERR', message: "We couldn't find a site at that address." },
     };
     answer = ({ url }) =>
@@ -219,7 +219,7 @@ test(
   'when a box has to be ticked first, the page keeps saying so and nothing runs until then',
   { skip: !RUN, timeout: 60_000 },
   async () => {
-    answer = { status: 502, body: { error: 'x', message: 'Enough for this test.' } };
+    answer = { status: 500, body: { error: 'x', message: 'Enough for this test.' } };
     for (const [path, fields] of [
       ['/', ['url']],
       ['/compare', ['cmpA', 'cmpB']],

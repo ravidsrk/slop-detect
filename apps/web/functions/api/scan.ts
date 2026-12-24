@@ -126,11 +126,12 @@ export function explainFailure(raw: string): { code: string; message: string; hi
       hint: 'Fix the certificate, or scan the page from your own machine with npx slop-detect.',
     };
   }
-  if (/ERR_CONNECTION|ERR_ADDRESS_UNREACHABLE|ERR_EMPTY_RESPONSE|ECONN/i.test(raw)) {
+  if (/net::ERR_|ECONN/i.test(raw)) {
     return {
       code: 'site_unreachable',
-      message: "That site didn't answer.",
-      hint: 'It may be down, or blocking automated visits. Open it in your browser, then try again.',
+      // All that Cloudflare's browsers say about a wrong address or a bad certificate, too.
+      message: "We couldn't open that address.",
+      hint: 'Check the spelling, and see if it opens in your browser. If it does, the site may be blocking automated visits.',
     };
   }
   if (/timeout|timed out/i.test(raw)) {
@@ -811,19 +812,24 @@ export async function onRequestPost({ request, env, waitUntil }) {
         503
       );
     }
+    // No 502 or 504 from here on: Cloudflare puts a page of its own in their place on
+    // slop-detect.com, and nobody would get our message.
     if (/session\s+closed|target\s+closed|protocol\s+error/i.test(message)) {
-      deferOps({ status: 502 });
+      deferOps({ status: 500 });
       return json(
         {
           error: 'The browser session disconnected during scanning. Please retry.',
           code: 'browser_session_error',
           requestId,
         },
-        502
+        500
       );
     }
-    deferOps({ status: 502 });
-    return json({ error: message, ...explainFailure(message), requestId }, 502);
+    // Without a browser it was us, whatever the error says.
+    const why = explainFailure(browser ? message : '');
+    const status = why.code === 'scan_failed' ? 500 : 422;
+    deferOps({ status });
+    return json({ error: message, ...why, requestId }, status);
   } finally {
     await closeBrowser();
   }

@@ -108,7 +108,7 @@ export async function onRequestPost({ request, env, waitUntil, scanImpl = scanHa
         scanRes.status === 429 ||
         scanRes.status === 503
           ? scanRes.status
-          : 502;
+          : 500;
       return text(`Scan failed: ${result.error}`, upstreamStatus);
     }
   }

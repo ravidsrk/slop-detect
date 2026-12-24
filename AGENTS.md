@@ -187,6 +187,9 @@ concise addition to this file so the next agent doesn't relearn it.
   with the live site), the bot check, and the email filter, which rewrites `name@v1.2.3` in
   HTML. Before merging, scan two pages at once through the preview's API with `curl`; its own
   pages can't start a scan, because the API refuses their origin.
+- Only slop-detect.com itself, not a preview, replaces every `502` and `504` we send with
+  Cloudflare's own "error code: 502". A page that doesn't open is a `422`, our own failure a
+  `500`; a test keeps the other two out.
 - Native Rust engine (`crates/`, see `docs/ENGINE.md`): run `bun run oracle:generate`
   and `bun run probe:build` whenever `@slop-detect/core` scoring/extractors change,
   then verify with `bun run rust:test`, `bun run rust:build`, and `bun run rust:wasm`.

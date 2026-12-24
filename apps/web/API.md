@@ -127,15 +127,19 @@ has `"unreachable": true`.
 |--------|-------------------------------------------------|----------------------------------------------------|
 | `400`  | `{ "error": "url is required" }` / `Invalid URL`| Bad request body.                                  |
 | `422`  | `{ "error", "code", "hint", "requestId" }`      | The page opened but can't be judged. `code` is `cloudflare_challenge`, `access_blocked` or `empty_page`. |
-| `500`  | `{ "error": "BROWSER binding missing ..." }`    | Server misconfiguration.                           |
-| `502`  | `{ "error", "code", "message", "hint", "requestId" }` | The page couldn't be opened, or took longer than 60 seconds. `code` is `address_not_found`, `bad_certificate`, `site_unreachable`, `page_timeout`, `browser_session_error` or `scan_failed`. |
+| `422`  | `{ "error", "code", "message", "hint", "requestId" }` | The page didn't open, or took longer than 60 seconds. `code` is `address_not_found`, `bad_certificate`, `site_unreachable` or `page_timeout`. |
+| `500`  | `{ "error", "code", "requestId" }`              | Something broke on our side. `code` is `browser_session_error` or `scan_failed`, or is missing when the `BROWSER` binding is. |
 | `503`  | `{ "error", "code", "retryAfter", "requestId" }` | `scanner_busy` (no browser came free in time, try again in a minute) or `browser_quota_exhausted` (the day's browser time is used up). |
 
 When all browsers are busy, a scan waits for its turn before it starts: up to 22 seconds, or
 45 with `picture`.
 
-You can show `message` and `hint` to a person. With a `422` that goes for `error` too. With a
-`502`, `error` is the browser's own message, for a log.
+You can show `message` and `hint` to a person. When there is no `message`, `error` is for
+people too. When there is one, `error` is the browser's own message, for a log.
+
+On slop-detect.com a wrong address, a bad certificate and a refused connection are all
+`site_unreachable`, because Cloudflare's browsers report them alike. There is no `502` or
+`504`: Cloudflare would replace the answer with a page of its own.
 
 Plus the middleware errors: `401 invalid_api_key`, `403 key_disabled`,
 `403 turnstile_required`, `429 rate_limited` (see [Error codes](#error-codes)).
@@ -161,7 +165,7 @@ Also honors `Accept: application/json` to switch to the JSON envelope.
 - Default: `text/plain` — the prompt.
 - JSON mode: `{ url, score, tier, patternsFlagged, prompt }`.
 
-**Errors:** `400` (missing `result`/`url`), `502` (`Scan failed: ...`), plus the
+**Errors:** `400` (missing `result`/`url`), `422` or `500` (`Scan failed: ...`), plus the
 shared middleware errors.
 
 ---
