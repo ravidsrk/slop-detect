@@ -8,7 +8,7 @@
 //
 // Gated behind RUN_GOLDEN=1 like the other Chromium tests (see golden.test.js); the
 // browser-free unit job skips it, and landing.test.js keeps a presence pin.
-/* global document: readonly */
+/* global document, window, requestAnimationFrame: readonly */
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -26,6 +26,7 @@ let server;
 let browser;
 let answer; // what the next POST /api/scan gets: an answer, or a function of the request
 let asked = []; // the requests it got
+let passes = []; // and the proof that came with each, that a person asked
 
 beforeAll(async () => {
   if (!RUN) return;
@@ -36,6 +37,7 @@ beforeAll(async () => {
       let sent = '';
       for await (const chunk of req) sent += chunk;
       asked.push(JSON.parse(sent));
+      passes.push(req.headers['x-turnstile-token']);
       const { status, body } = typeof answer === 'function' ? answer(asked.at(-1)) : answer;
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     } else if (req.url.startsWith('/api/') || req.url === '/leaderboard.json') {
@@ -54,17 +56,22 @@ afterAll(async () => {
   server?.close();
 });
 
-async function open(path = '/') {
+async function open(path = '/', check) {
   asked = [];
+  passes = [];
   const context = await browser.newContext({
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   const page = await context.newPage();
-  // Nothing outside this machine: no captcha, no web fonts.
+  // Nothing outside this machine: no web fonts, and no captcha but our own.
   await page.route(
     (url) => url.hostname !== '127.0.0.1',
-    (route) => route.abort()
+    (route) =>
+      check && route.request().url().includes('/turnstile/')
+        ? route.fulfill({ contentType: 'text/javascript', body: `(${check})()` })
+        : route.abort()
   );
+  if (check) await page.addInitScript("window.__TURNSTILE_SITEKEY = 'only-for-this-test'");
   await page.goto(`http://127.0.0.1:${server.address().port}${path}`, {
     waitUntil: 'domcontentloaded',
   });
@@ -193,5 +200,51 @@ test(
     await page.waitForTimeout(400);
     expect(asked).toEqual([]);
     expect(await page.isVisible('#cmpA')).toBe(true);
+  }
+);
+
+// Cloudflare's check, for a visitor it isn't sure about: it shows a box to tick.
+function wantsClick() {
+  window.turnstile = {
+    render(_, on) {
+      window.tickTheBox = () => on.callback('a-person');
+      on['before-interactive-callback']();
+      return 'box';
+    },
+    reset: () => window.tickTheBox(), // the second page of /compare needs its own
+  };
+}
+
+test(
+  'when a box has to be ticked first, the page keeps saying so and nothing runs until then',
+  { skip: !RUN, timeout: 60_000 },
+  async () => {
+    answer = { status: 502, body: { error: 'x', message: 'Enough for this test.' } };
+    for (const [path, fields] of [
+      ['/', ['url']],
+      ['/compare', ['cmpA', 'cmpB']],
+    ]) {
+      const page = await open(path, wantsClick);
+      for (const [i, id] of fields.entries()) await page.fill(`#${id}`, `page${i}.example`);
+      await page.keyboard.press('Enter');
+      const line = page.locator('#waitLine');
+      await expect.poll(() => line.innerText()).toContain('tick the box');
+      // For longer than a tick of the clock, which must not write over it or count on.
+      const seen = await page.evaluate(async () => {
+        const texts = new Set();
+        for (const end = Date.now() + 2200; Date.now() < end;) {
+          for (const id of ['waitLine', 'waitSec'])
+            texts.add(document.getElementById(id).textContent);
+          await new Promise(requestAnimationFrame);
+        }
+        return [...texts];
+      });
+      expect(seen).toEqual(['Please tick the box below first.', '0 seconds']);
+      expect(asked).toEqual([]);
+
+      await page.evaluate(() => window.tickTheBox());
+      await expect.poll(() => passes).toEqual(fields.map(() => 'a-person'));
+      await expect.poll(() => page.innerText('main')).toContain('Enough for this test.');
+    }
   }
 );

@@ -1078,10 +1078,17 @@ export function CodeBlock({
   copy?: boolean;
 }) {
   const markup = html || (lang ? highlight(code, lang) : '');
+  // Cloudflare takes "slop-detect@v1.2.3" for an email address, and who reads the page
+  // without its scripts gets "[email protected]". These marks keep it out.
+  const at = (markup || code).includes('@');
   const block = (
-    <pre class={wrap ? 'cb cb-wrap' : 'cb'} aria-label={label} tabindex={wrap ? undefined : 0}>
-      <code>{markup ? raw(markup) : code}</code>
-    </pre>
+    <>
+      {at ? raw('<!--email_off-->') : null}
+      <pre class={wrap ? 'cb cb-wrap' : 'cb'} aria-label={label} tabindex={wrap ? undefined : 0}>
+        <code>{markup ? raw(markup) : code}</code>
+      </pre>
+      {at ? raw('<!--/email_off-->') : null}
+    </>
   );
   if (!copy && !lang) return block;
   return (

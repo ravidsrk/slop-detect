@@ -50,3 +50,17 @@ test('the 404 page keeps the site around it and uses only root-relative links', 
   expect(local.length).toBeGreaterThan(10);
   for (const h of local) expect(h).toMatch(/^\//);
 });
+
+test('Cloudflare finds no email address in our code examples', async () => {
+  const { onRequestGet } = await import('../functions/docs.tsx');
+  const request = new Request('https://slop-detect.com/docs');
+  const docs = await (await onRequestGet({ request, env: {}, params: {} })).text();
+  for (const html of [read('../public/index.html'), docs]) {
+    expect(html).toMatch(/<!--email_off-->\s*<pre.*?@v\d.*?<\/pre><!--\/email_off-->/s);
+    const rest = html
+      .replace(/<!--email_off-->.*?<!--\/email_off-->/gs, '')
+      .replace(/<(head|style|script)\b.*?<\/\1>/gs, '')
+      .replace(/<[^>]*>/g, '');
+    expect(rest.match(/[\w.+-]+@[\w-]+\.\w+/g)).toBe(null);
+  }
+});

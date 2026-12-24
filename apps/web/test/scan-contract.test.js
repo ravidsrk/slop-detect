@@ -13,6 +13,7 @@
 //     422 (anti-bot / dead page, with a hint), 500 (missing binding), 502
 //     (scan/navigation failure) (MNR-3)
 
+import { readFileSync } from 'node:fs';
 import { test, expect, vi, beforeEach } from 'vitest';
 import { explainFailure, onRequestPost } from '../functions/api/scan.ts';
 import * as shared from '../functions/_shared.ts';
@@ -734,6 +735,62 @@ test('browser-capacity failures return a friendly retryable 503, not a raw 502',
   const r = await res.json();
   expect(r.code).toBe('scanner_busy');
   expect(r.retryAfter).toBe(60);
+});
+
+test('the browser is closed before the result is saved, because its time is counted', async () => {
+  mock.pageData = healthyPageData();
+  const kv = makeKv();
+  const open = [];
+  const put = kv.put;
+  kv.put = async (...args) => {
+    open.push(mock.pageCloseCount === 0);
+    return put(...args);
+  };
+  const res = await onRequestPost({
+    request: postReq({ url: 'https://acme.example.com', picture: true }),
+    env: { BROWSER: {}, RESULTS: kv },
+  });
+  expect(res.status).toBe(200);
+  expect(open.length).toBeGreaterThan(2);
+  expect(open.filter(Boolean)).toEqual([]);
+  expect(mock.pageCloseCount).toBe(1); // and only once
+});
+
+test('a full scanner and a used-up day are told apart, and neither is blamed on the page', async () => {
+  const scan = async () => {
+    const res = await onRequestPost({
+      request: postReq({ url: 'https://acme.example.com' }),
+      env: { BROWSER: {} },
+    });
+    const { code, retryAfter } = await res.json();
+    return [res.status, code, retryAfter];
+  };
+  const refused = 'Unable to create new browser: code: 429: message: ';
+  mock.launchError = new Error(refused + 'Rate limit exceeded');
+  expect(await scan()).toEqual([503, 'scanner_busy', 60]);
+
+  mock.launchError = new Error(refused + 'Browser time limit exceeded for today');
+  const [status, code, seconds] = await scan();
+  expect([status, code]).toEqual([503, 'browser_quota_exhausted']);
+  expect(seconds).toBeGreaterThan(0);
+  expect(seconds).toBeLessThanOrEqual(24 * 3600);
+
+  // The browser runs, but the address doesn't open. What it is called doesn't matter.
+  mock.launchError = null;
+  mock.gotoError = new Error('net::ERR_NAME_NOT_RESOLVED at https://daily-quota-429.example.com/');
+  expect((await scan()).slice(0, 2)).toEqual([502, 'address_not_found']);
+});
+
+test('the site says how long to wait: a minute, or until tomorrow', () => {
+  const source = readFileSync(new URL('../pages/scan.client.js', import.meta.url), 'utf8');
+  const { explain } = new Function(source + '; return slopScan;')();
+  const error = 'Daily hosted browser rendering quota has been reached.';
+  const busy = explain(503, { code: 'scanner_busy', error, retryAfter: 60 }).join(' ');
+  expect(busy).toBe('Too many people are scanning right now. Wait a minute, then try again.');
+  const over = explain(503, { code: 'browser_quota_exhausted', error, retryAfter: 7200 });
+  expect(over[0]).toBe("We're out of scans for today.");
+  expect(over[1]).toMatch(/^New ones start at \d\d?:\d\d.* your time\. .*npx slop-detect\.$/);
+  expect(over.join(' ')).not.toContain('minute');
 });
 
 test('pushState-spoofed location.href does not affect the SSRF boundary', async () => {

@@ -129,7 +129,10 @@ has `"unreachable": true`.
 | `422`  | `{ "error", "code", "hint", "requestId" }`      | The page opened but can't be judged. `code` is `cloudflare_challenge`, `access_blocked` or `empty_page`. |
 | `500`  | `{ "error": "BROWSER binding missing ..." }`    | Server misconfiguration.                           |
 | `502`  | `{ "error", "code", "message", "hint", "requestId" }` | The page couldn't be opened, or took longer than 60 seconds. `code` is `address_not_found`, `bad_certificate`, `site_unreachable`, `page_timeout`, `browser_session_error` or `scan_failed`. |
-| `503`  | `{ "error", "code", "retryAfter", "requestId" }` | `scanner_busy` (try again in a minute) or `browser_quota_exhausted` (the day's browser time is used up). |
+| `503`  | `{ "error", "code", "retryAfter", "requestId" }` | `scanner_busy` (no browser came free in time, try again in a minute) or `browser_quota_exhausted` (the day's browser time is used up). |
+
+When all browsers are busy, a scan waits for its turn before it starts: up to 22 seconds, or
+45 with `picture`.
 
 You can show `message` and `hint` to a person. With a `422` that goes for `error` too. With a
 `502`, `error` is the browser's own message, for a log.
