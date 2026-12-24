@@ -76,7 +76,7 @@ async function toApiError(res) {
     );
   }
   return new ApiError(
-    `slop-detect.com returned HTTP ${res.status}${detail ? `: ${detail}` : ''}.`,
+    `slop-detect.com returned HTTP ${res.status}${detail ? `: ${detail}` : ''}.${hint}`,
     {
       status: res.status,
       body,

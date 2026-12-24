@@ -39,7 +39,7 @@ beforeAll(async () => {
       for await (const chunk of req) sent += chunk;
       asked.push(JSON.parse(sent));
       passes.push(req.headers['x-turnstile-token']);
-      const { status, body } = typeof answer === 'function' ? answer(asked.at(-1)) : answer;
+      const { status, body } = await (typeof answer === 'function' ? answer(asked.at(-1)) : answer);
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     } else if (records && req.url === '/leaderboard.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(records));
@@ -215,6 +215,13 @@ test(
     for (const card of ['#cardA', '#cardB'])
       expect(await page.innerText(card)).not.toMatch(/couldn't open|Too many people/);
     expect(await page.getAttribute('#cmpA', 'aria-invalid')).toBe(null);
+
+    // Trying again takes that back, also when the new try is stopped.
+    answer = () => new Promise(() => {}); // still scanning
+    await page.keyboard.press('Enter');
+    await page.click('#waitStop');
+    expect(await focused(page)).toBe('cmpA');
+    expect(await page.innerText('#cmpDeltaSummary')).toBe('');
   }
 );
 

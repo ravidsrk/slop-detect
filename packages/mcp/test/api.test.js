@@ -62,6 +62,14 @@ test('422 keeps the reason and hint and says it is not a Clean result', async ()
   });
 });
 
+test('500 says what to try, too', async () => {
+  const body = { error: 'x', message: 'Something went wrong.', hint: 'Try again in a minute.' };
+  global.fetch = async () => jsonRes(body, { ok: false, status: 500 });
+  await expect(scanPage('https://x.com')).rejects.toThrow(
+    'returned HTTP 500: Something went wrong. Try again in a minute.'
+  );
+});
+
 test('502 maps to an upstream-failure ApiError', async () => {
   global.fetch = async () => jsonRes({ error: 'boom' }, { ok: false, status: 502 });
   await expect(fixPrompt('https://x.com')).rejects.toSatisfy((e) => {
