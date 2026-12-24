@@ -34,7 +34,7 @@ npx skills add ravidsrk/slop-detect --skill slop-detect
 
 ## 2. Google Stitch `DESIGN.md` + `check_design_system`
 
-[`@google/design.md`](https://github.com/google-labs-code/design.md) validates static `DESIGN.md` syntax and within-file contrast, while `slop-detect` checks whether the **rendered page in Chromium** actually uses the declared tokens (`coverage.color`, `coverage.font`, `coverage.radius`, `coverage.spacing`, ΔE_OK ≤ 0.03).
+[`@google/design.md`](https://github.com/google-labs-code/design.md) validates static `DESIGN.md` syntax and within-file contrast, while `slop-detect` checks whether the **rendered page in Chromium** actually uses the declared tokens (fonts, colors within ΔE_OK 0.02, corners, spacing and type sizes).
 
 ### CI & Local Verification
 

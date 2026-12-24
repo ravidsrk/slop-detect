@@ -351,12 +351,13 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible, extractGradientStops } = ctx;
+      const { visible, extractGradientStops, addLoc } = ctx;
       let n = 0,
         conic = 0,
         totalArea = 0;
       const sectionSet = new Set();
       const samples = [];
+      const painted = [];
       const vw = Math.max(1, window.innerWidth || 1280);
       const vh = Math.max(1, window.innerHeight || 800);
       const vpArea = vw * vh;
@@ -394,6 +395,7 @@ export const PATTERNS = [
         const area =
           Math.max(0, Math.min(vw, r.width || 0)) * Math.max(0, Math.min(vh, r.height || 0));
         totalArea += area;
+        painted.push({ el, area });
         const sec =
           (typeof el.closest === 'function' &&
             el.closest('section, header, footer, article, main > div, body > div')) ||
@@ -408,6 +410,10 @@ export const PATTERNS = [
       const gradientAreaRatio = Math.min(1, +(totalArea / vpArea).toFixed(3));
       const sections = sectionSet.size;
       const triggered = gradientAreaRatio >= 0.15 && sections >= 2;
+      // Largest painted areas first: those are the ones a reader notices.
+      const locs = [];
+      painted.sort((a, b) => b.area - a.area);
+      if (typeof addLoc === 'function') for (const g of painted) addLoc(locs, g.el);
       return {
         gradientAreaRatio,
         sections,
@@ -415,6 +421,7 @@ export const PATTERNS = [
         bgElements: n,
         conic,
         samples,
+        locations: locs,
         triggered,
       };
     },
@@ -436,9 +443,10 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible, parseColor, deltaEOklab } = ctx;
+      const { visible, parseColor, deltaEOklab, addLoc } = ctx;
       let stripeCards = 0;
       const sides: string[] = [];
+      const locs = [];
       for (const el of visible) {
         const role =
           typeof el.getAttribute === 'function'
@@ -493,12 +501,13 @@ export const PATTERNS = [
 
         if (topStripe || leftStripe) {
           stripeCards++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
           if (sides.length < 5) {
             sides.push(topStripe ? 'top' : 'left');
           }
         }
       }
-      return { stripeCards, sides, triggered: stripeCards >= 2 };
+      return { stripeCards, sides, locations: locs, triggered: stripeCards >= 2 };
     },
   },
 
@@ -607,8 +616,9 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible, parseColor } = ctx;
+      const { visible, parseColor, addLoc } = ctx;
       let glassCount = 0;
+      const locs = [];
       for (const el of visible) {
         const cs = getComputedStyle(el);
         const filter = cs.backdropFilter || (cs as any).webkitBackdropFilter || '';
@@ -616,9 +626,10 @@ export const PATTERNS = [
         const bg = parseColor(cs.backgroundColor);
         if (bg && bg.a > 0 && bg.a < 0.8) {
           glassCount++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
         }
       }
-      return { glassCount, triggered: glassCount >= 2 };
+      return { glassCount, locations: locs, triggered: glassCount >= 2 };
     },
   },
 
@@ -795,7 +806,7 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { h1 } = ctx;
+      const { h1, addLoc } = ctx;
       if (!h1) return { triggered: false };
       const h1Rect = h1.getBoundingClientRect();
       const candidates = Array.from(document.querySelectorAll('a, div, span, button'));
@@ -814,7 +825,9 @@ export const PATTERNS = [
         const h1Center = h1Rect.left + h1Rect.width / 2;
         if (Math.abs(elCenter - h1Center) > h1Rect.width / 2) continue;
         if (pillKeywords.test(txt) || /✨|🚀|⚡/.test(txt)) {
-          return { triggered: true, text: txt.slice(0, 60), radius };
+          const locs = [];
+          if (typeof addLoc === 'function') addLoc(locs, el);
+          return { triggered: true, text: txt.slice(0, 60), radius, locations: locs };
         }
       }
       return { triggered: false };
@@ -1036,7 +1049,7 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible, parseColor } = ctx;
+      const { visible, parseColor, addLoc } = ctx;
       const byParent = new Map();
       let boxedTiles = 0;
       for (const el of visible) {
@@ -1076,6 +1089,7 @@ export const PATTERNS = [
         byParent.get(parent).push({ el, width: r.width });
       }
       let maxGroup = 0;
+      let largest = [];
       for (const siblings of byParent.values()) {
         const byWidth = new Map();
         for (const s of siblings) {
@@ -1083,9 +1097,16 @@ export const PATTERNS = [
           if (!byWidth.has(key)) byWidth.set(key, []);
           byWidth.get(key).push(s.el);
         }
-        for (const arr of byWidth.values()) if (arr.length > maxGroup) maxGroup = arr.length;
+        for (const arr of byWidth.values()) {
+          if (arr.length > maxGroup) {
+            maxGroup = arr.length;
+            largest = arr;
+          }
+        }
       }
-      return { maxGroupSize: maxGroup, boxedTiles, triggered: maxGroup >= 3 };
+      const locs = [];
+      if (typeof addLoc === 'function') for (const card of largest) addLoc(locs, card);
+      return { maxGroupSize: maxGroup, boxedTiles, locations: locs, triggered: maxGroup >= 3 };
     },
   },
 
@@ -1105,17 +1126,21 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       const numberPat =
         /^(?:(?:step|sec(?:tion)?|part|phase)\s*)?(?:0[.:])?0?(\d{1,2})(?:[.):]|\s*[—·•-])?(?:\s|$)/i;
       const parents = new Map();
-      const addToGroup = (key: any, n: number, nid: string) => {
+      const addToGroup = (key: any, n: number, nid: string, el: any) => {
         if (!key) return;
-        if (!parents.has(key)) parents.set(key, { numbers: new Set(), count: 0, nodeIds: [] });
+        if (!parents.has(key))
+          parents.set(key, { numbers: new Set(), count: 0, nodeIds: [], els: [] });
         const group = parents.get(key);
         group.numbers.add(n);
         group.count += 1;
-        if (!group.nodeIds.includes(nid)) group.nodeIds.push(nid);
+        if (!group.nodeIds.includes(nid)) {
+          group.nodeIds.push(nid);
+          group.els.push(el);
+        }
       };
       for (const el of visible) {
         if (typeof el.closest === 'function' && el.closest('table, nav')) continue;
@@ -1129,30 +1154,34 @@ export const PATTERNS = [
         const tag = el.tagName ? el.tagName.toLowerCase() : 'div';
         const nid = el.id ? '#' + el.id : `${tag}:${Math.round(r.top || 0)}:${txt.slice(0, 20)}`;
         if (el.parentElement) {
-          addToGroup(el.parentElement, n, nid);
+          addToGroup(el.parentElement, n, nid, el);
           if (el.parentElement.parentElement) {
-            addToGroup(el.parentElement.parentElement, n, nid);
+            addToGroup(el.parentElement.parentElement, n, nid, el);
           }
         } else {
-          addToGroup('__root__', n, nid);
+          addToGroup('__root__', n, nid, el);
         }
         if (/^(?:step|sec(?:tion)?|part|phase|0[.:])/i.test(txt)) {
-          addToGroup('__prefixed__', n, nid);
+          addToGroup('__prefixed__', n, nid, el);
         }
       }
       let bestRun = 0;
       let bestNodeIds: string[] = [];
-      for (const { numbers: set, count, nodeIds } of parents.values()) {
+      let bestEls = [];
+      for (const { numbers: set, count, nodeIds, els } of parents.values()) {
         if (count > 6) continue;
         if (set.has(1) && set.has(2) && set.has(3)) {
           const run = 3 + (set.has(4) ? 1 : 0) + (set.has(5) ? 1 : 0);
           if (run > bestRun) {
             bestRun = run;
             bestNodeIds = nodeIds;
+            bestEls = els;
           }
         }
       }
-      return { bestRun, nodeIds: bestNodeIds, triggered: bestRun >= 3 };
+      const locs = [];
+      if (typeof addLoc === 'function') for (const step of bestEls) addLoc(locs, step);
+      return { bestRun, nodeIds: bestNodeIds, locations: locs, triggered: bestRun >= 3 };
     },
   },
 
@@ -1172,7 +1201,7 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       const statPat = /^\$?\d+[.,]?\d*\s*[KMB%+]?\+?$/i;
       const candidates = [];
       for (const el of visible) {
@@ -1186,15 +1215,23 @@ export const PATTERNS = [
       candidates.sort((a, b) => a.top - b.top);
       // O(N) two-pointer sliding window (#380)
       let bestCluster = 0;
+      let bestStart = 0;
       let right = 0;
       for (let i = 0; i < candidates.length; i++) {
         while (right < candidates.length && candidates[right].top - candidates[i].top < 80) {
           right++;
         }
         const n = right - i;
-        if (n > bestCluster) bestCluster = n;
+        if (n > bestCluster) {
+          bestCluster = n;
+          bestStart = i;
+        }
       }
-      return { clusterSize: bestCluster, triggered: bestCluster >= 3 };
+      const locs = [];
+      if (typeof addLoc === 'function') {
+        for (const s of candidates.slice(bestStart, bestStart + bestCluster)) addLoc(locs, s.el);
+      }
+      return { clusterSize: bestCluster, locations: locs, triggered: bestCluster >= 3 };
     },
   },
 
@@ -1213,7 +1250,9 @@ export const PATTERNS = [
     likelihoodRatio: null,
     fpRate: null,
     fpRatePre2022: null,
-    extract: () => {
+    extract: (ctx) => {
+      const { addLoc } = ctx;
+      const locs = [];
       const details = document.querySelectorAll('details');
       let count = 0;
       const pageHeight = document.documentElement.scrollHeight;
@@ -1222,6 +1261,7 @@ export const PATTERNS = [
         const absTop = r.top + window.scrollY;
         if (absTop < pageHeight * 0.4) continue;
         count++;
+        if (typeof addLoc === 'function') addLoc(locs, d);
       }
       let textFaq = false;
       const h = document.querySelectorAll('h1,h2,h3');
@@ -1235,6 +1275,7 @@ export const PATTERNS = [
       return {
         detailsCount: count,
         hasFaqHeading: textFaq,
+        locations: locs,
         triggered: count >= 3 || (textFaq && count >= 1),
       };
     },
@@ -1373,9 +1414,10 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       let blobs = 0;
       const samples = [];
+      const locs = [];
       const vw = window.innerWidth,
         vh = window.innerHeight;
       for (const el of visible) {
@@ -1403,9 +1445,10 @@ export const PATTERNS = [
         } else if (positioned && orby && big && /(radial|conic)-gradient/.test(bgImg)) {
           blobs++;
         } else continue;
+        if (typeof addLoc === 'function') addLoc(locs, el);
         if (samples.length < 3) samples.push({ blur: Math.round(blur), radius: cs.borderRadius });
       }
-      return { blobs, samples, triggered: blobs >= 2 };
+      return { blobs, samples, locations: locs, triggered: blobs >= 2 };
     },
   },
 
@@ -1427,16 +1470,20 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       const sparkleEmoji = /[\u2728\u2729\u2734\u2735]|\uD83C\uDF1F|\uD83E\uDE84/;
       const magicWord = /\b(ai|magic|generate|powered by ai|with ai|smart)\b/i;
       let emojiHits = 0,
-        svgHits = 0;
+        svgHits = 0,
+        count = 0;
       const samples = [];
+      const locs = [];
       for (const el of visible) {
         const txt = (el.textContent || '').trim();
         if (txt && txt.length <= 40 && sparkleEmoji.test(txt) && el.children.length <= 1) {
           emojiHits++;
+          count++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
           if (samples.length < 3) samples.push(txt.slice(0, 30));
           continue;
         }
@@ -1452,13 +1499,17 @@ export const PATTERNS = [
         if (/sparkle|sparkles|magic-wand|wand-sparkles/.test(attrs)) {
           const near = (el.closest('button, a, label, [role="button"]') || el).textContent || '';
           svgHits += magicWord.test(near) ? 1 : 0.5;
+          count++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
         }
       }
       const total = emojiHits + svgHits;
       return {
         emojiHits,
         svgHits,
+        count,
         samples,
+        locations: locs,
         triggered: total >= 1 && (emojiHits >= 1 || svgHits >= 1),
       };
     },
@@ -1548,11 +1599,13 @@ export const PATTERNS = [
         apcaContrast,
         channelSpread,
         effectiveBackground,
+        addLoc,
       } = ctx;
       const BODY = /^(p|li|span|dd|blockquote|figcaption|small)$/i;
       let fails = 0,
         checked = 0;
       const samples = [];
+      const locs = [];
       const seen = new Set();
       for (const el of visible) {
         if (seen.has(el)) continue;
@@ -1580,6 +1633,7 @@ export const PATTERNS = [
         const apcaLc = typeof apcaContrast === 'function' ? apcaContrast(fg, bg) : null;
         if (ratio < 4.5) {
           fails++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
           if (samples.length < 3) {
             samples.push({
               text: direct.slice(0, 30),
@@ -1598,6 +1652,7 @@ export const PATTERNS = [
         checked,
         ratioFail: +ratioFail.toFixed(3),
         samples,
+        locations: locs,
         apcaNote:
           'APCA, a candidate method; the WCAG 3 draft leaves the contrast measure undetermined',
         triggered,
@@ -1623,9 +1678,10 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       let count = 0;
       const samples = [];
+      const locs = [];
       for (const el of visible) {
         const txt = (el.textContent || '').trim();
         if (txt.length < 3 || txt.length > 80) continue;
@@ -1637,12 +1693,13 @@ export const PATTERNS = [
         const em = ls / fontSize;
         if (em <= -0.05) {
           count++;
+          if (typeof addLoc === 'function') addLoc(locs, el);
           if (samples.length < 3) {
             samples.push({ text: txt.slice(0, 30), em: +em.toFixed(3), px: +ls.toFixed(1) });
           }
         }
       }
-      return { count, samples, triggered: count >= 1 };
+      return { count, samples, locations: locs, triggered: count >= 1 };
     },
   },
 
@@ -1697,7 +1754,7 @@ export const PATTERNS = [
     fpRate: null,
     fpRatePre2022: null,
     extract: (ctx) => {
-      const { visible } = ctx;
+      const { visible, addLoc } = ctx;
       const SKIP =
         /^(input|select|textarea|img|video|canvas|picture|pre|code|svg|button|a|nav|li)$/i;
       function isCardLike(el: any) {
@@ -1754,16 +1811,18 @@ export const PATTERNS = [
       }
       let nested = 0;
       const samples = [];
+      const locs = [];
       for (const el of cards) {
         if (!hasCardAncestorSet.has(el)) continue;
         if (cardsWithCardChild.has(el)) continue;
         if (inTransformedFrame(el)) continue;
         nested++;
+        if (typeof addLoc === 'function') addLoc(locs, el);
         if (samples.length < 3) {
           samples.push((el.getAttribute('class') || el.tagName.toLowerCase()).slice(0, 40));
         }
       }
-      return { nested, samples, triggered: nested >= 3 };
+      return { nested, samples, locations: locs, triggered: nested >= 3 };
     },
   },
 

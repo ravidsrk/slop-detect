@@ -15,19 +15,13 @@ import {
   LogoLockup,
   ScanInput,
   Button,
-  SampleChip,
-  StatsStrip,
-  LetterAvatar,
   LeaderboardRow,
-  ScoreTierBadge,
   LiveBadge,
   MonitorCard,
   CodeBlock,
-  SectionLedger,
-  Cta,
 } from '../functions/_ui.tsx';
 import { BRAND_CSS, BRAND_FONTS_HEAD } from '../functions/_brand.ts';
-import { tierFill, tierText, badgeColors, avatarColor } from '../functions/_theme.ts';
+import { tierText, badgeColors } from '../functions/_theme.ts';
 
 const r = (node) => node.toString();
 const SHEET = BRAND_CSS + UI_CSS;
@@ -158,41 +152,6 @@ test('Button renders <a> with href and <button> without', () => {
   expect(r(Button({ label: 'x' })).startsWith('<button ')).toBe(true);
 });
 
-// ── sample chip ──────────────────────────────────────────────────────────────
-test('SampleChip shows a tier dot and a domain · grade label', () => {
-  const c = r(
-    SampleChip({ href: '/score/bolt.new', domain: 'bolt.new', grade: 'D+', tier: 'Heavy' })
-  );
-  expect(c).toContain('bolt.new · D+');
-  expect(c).toContain(tierFill('Heavy')); // #C9402E dot
-  expect(c).toMatch(/class="chip"/);
-});
-
-// ── stats strip ──────────────────────────────────────────────────────────────
-test('StatsStrip colors the numerals and separates clauses with a middot', () => {
-  const out = r(
-    StatsStrip({
-      segments: [
-        '12,067 pages scanned',
-        ['median slop score ', { n: 31, color: tierText('Mild') }],
-        [{ n: '18%', color: tierText('Clean') }, ' score Clean'],
-      ],
-    })
-  );
-  expect(out).toContain('12,067 pages scanned');
-  expect(out).toContain(tierText('Mild')); // median in mild-text
-  expect(out).toContain(tierText('Clean')); // clean percent in clean-text
-  expect(out).toContain('stats-mid');
-});
-
-// ── letter-avatar ────────────────────────────────────────────────────────────
-test('LetterAvatar is deterministic from the _theme palette', () => {
-  const a = r(LetterAvatar({ name: 'bolt.new' }));
-  expect(a).toBe(r(LetterAvatar({ name: 'bolt.new' }))); // stable per name
-  expect(a).toContain(avatarColor('bolt.new'));
-  expect(a).toContain('>B<'); // initial, uppercased
-});
-
 // ── leaderboard row ──────────────────────────────────────────────────────────
 test('LeaderboardRow is a 16px 1fr auto grid with the grade in its tier color', () => {
   const row = r(
@@ -211,13 +170,10 @@ test('LeaderboardRow is a 16px 1fr auto grid with the grade in its tier color', 
   expect(UI_CSS).toMatch(/grid-template-columns:16px 1fr auto/);
 });
 
-// ── score-tier badge ─────────────────────────────────────────────────────────
-test('ScoreTierBadge shows the uppercase tier in its text color plus score grade', () => {
-  const b = r(ScoreTierBadge({ tier: 'Mild', score: 18, grade: 'C+' }));
-  expect(b).toContain('MILD');
-  expect(b).toContain(tierText('Mild'));
-  expect(b).toContain(tierFill('Mild'));
-  expect(b).toContain('18 C+');
+test('LeaderboardRow says so when an owner opted in before the first scan', () => {
+  const row = r(LeaderboardRow({ rank: null, domain: 'new.example', href: '/score/new.example' }));
+  expect(row).toContain('score pending');
+  expect(row).not.toContain('lr-grade');
 });
 
 // ── live badge ───────────────────────────────────────────────────────────────
@@ -257,12 +213,13 @@ test('MonitorCard is a dark card with a labelled form and honest fine print', ()
   for (const id of ['watchForm', 'watchDomain', 'watchEmail', 'watchSystem', 'watchList']) {
     expect(html, id).toContain(`id="${id}"`);
   }
-  expect(html).toContain('Keep bolt.new on-system'); // heading targets the domain
+  expect(html).toMatch(/<h2[^>]*>[^<]*bolt\.new/); // heading targets the domain
   expect(html).toMatch(/double opt-in/i);
   expect(html).toMatch(/MIT/);
   expect(html).toContain('href="/privacy.md"');
-  expect(html).toMatch(/<label class="sr-only" for="watchDomain"/);
-  expect(html).toMatch(/<label class="sr-only" for="watchEmail"/);
+  // labels people can see, so the field still says what it is once it is filled in
+  expect(html).toMatch(/<label for="watchDomain">Domain<\/label>/);
+  expect(html).toMatch(/<label for="watchEmail">Email<\/label>/);
   expect(UI_CSS).toMatch(/\.mon\{[^}]*background:var\(--ink-deep\)/);
 });
 
@@ -274,8 +231,14 @@ test('CodeBlock is dark and ships the named syntax accents', () => {
   expect(cb).toContain('class="cb"');
   expect(cb).toContain('t-kw'); // pre-tokenized html passes through
   expect(UI_CSS).toMatch(/\.cb\{[^}]*background:#16170F/);
-  for (const hex of ['#3FBE7A', '#E5B05A', '#7FB5E6', '#C77DBB', '#6E6F63']) {
-    expect(UI_CSS, `accent ${hex}`).toContain(hex);
+  for (const accent of [
+    'cmt{color:var(--d-text-4)',
+    'cmd{color:var(--clean-dark)',
+    '#E5B05A',
+    '#7FB5E6',
+    '#C77DBB',
+  ]) {
+    expect(UI_CSS, `accent ${accent}`).toContain(accent);
   }
 });
 
@@ -283,34 +246,6 @@ test('CodeBlock escapes a plain code snippet', () => {
   expect(r(CodeBlock({ code: 'npx slop-detect <domain>' }))).toContain(
     'npx slop-detect &lt;domain&gt;'
   );
-});
-
-// ── section ledger ───────────────────────────────────────────────────────────
-test('SectionLedger uses the 1.5px ink rule with a plain mono label (no pill)', () => {
-  const s = r(SectionLedger({ tag: '§ 01', label: 'the mark' }));
-  expect(s).toContain('section-ledger');
-  expect(s).toContain('the mark');
-  expect(s).toContain('§ 01');
-  expect(BRAND_CSS).toMatch(/\.section-ledger\{border-top:1\.5px solid #181815/);
-  expect(s).not.toContain('border-radius'); // not a rounded eyebrow pill
-});
-
-// ── cta ──────────────────────────────────────────────────────────────────────
-test('Cta renders a serif heading, a primary+outline row, and the manifesto', () => {
-  const c = r(
-    Cta({
-      heading: 'Scan your site',
-      body: 'It takes a few seconds.',
-      primary: { href: '/', label: 'Scan' },
-      secondary: { href: '/docs', label: 'Read the method' },
-      manifesto: 'Empty is better than fake.',
-    })
-  );
-  expect(c).toContain('Scan your site');
-  expect(c).toContain('btn-primary');
-  expect(c).toContain('btn-outline');
-  expect(c).toContain('Empty is better than fake.');
-  expect(c).toContain('cta-manifesto');
 });
 
 // ── cross-cutting dogfood: no component leaks a slop tell ───────────────────────
@@ -321,16 +256,10 @@ test('no rendered component hardcodes a slop font or gradient text', () => {
     LogoLockup({}),
     ScanInput({}),
     Button({ label: 'x' }),
-    SampleChip({ domain: 'a.com', grade: 'A' }),
-    StatsStrip({ segments: ['x'] }),
-    LetterAvatar({ name: 'a' }),
     LeaderboardRow({ rank: 1, domain: 'a.com', score: 1, grade: 'A' }),
-    ScoreTierBadge({ tier: 'Clean', score: 1, grade: 'A' }),
     LiveBadge({ tier: 'Clean', grade: 'A', score: 1 }),
     MonitorCard({ domain: 'a.com' }),
     CodeBlock({ code: 'x' }),
-    SectionLedger({ label: 'x' }),
-    Cta({ heading: 'x' }),
   ]
     .map(r)
     .join('\n');

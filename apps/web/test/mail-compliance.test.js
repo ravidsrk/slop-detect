@@ -161,8 +161,9 @@ test('GET renders confirm but never performs (prefetcher-safe)', async () => {
   });
   expect(res.status).toBe(200);
   const html = await res.text();
-  expect(html).toContain(DOMAIN);
+  expect(html).toContain(`Stop alerts for ${DOMAIN}?`);
   expect(html).toContain('<form');
+  expect(html, 'the address is not repeated on the page').not.toContain(EMAIL);
   // Still monitored — GET changed nothing.
   expect(kv.store.has(`w:${DOMAIN}`)).toBe(true);
 });

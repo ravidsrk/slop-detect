@@ -1,9 +1,13 @@
 // Tests for the per-domain score hub (GET /score/:domain). Renders the handler
 // against an in-memory KV mock and asserts on the produced HTML, no browser.
 
-import { test, expect } from 'vitest';
-import { saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
+import { test, expect, vi } from 'vitest';
+import { slimResult, saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
+import { onRequestGet as resultGet } from '../functions/r/[id].tsx';
+import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
 import { onRequestGet } from '../functions/score/[domain].tsx';
+import { assembleFixPrompt, buildResultView } from '../functions/_result.tsx';
+import specimen from '../specimen/specimen.json' with { type: 'json' };
 
 function makeKv(seed = {}) {
   const store = new Map(Object.entries(seed));
@@ -66,6 +70,22 @@ function styleOf(html) {
 test('invalid domain returns 400', async () => {
   const { status } = await render(makeKv(), 'not a domain');
   expect(status).toBe(400);
+});
+
+test('an address that is not a domain gets a page with a scan box, on /score and /report', async () => {
+  const typed = 'not%20a<script>';
+  const report = await reportGet({
+    params: { domain: typed },
+    request: { url: 'https://slop-detect.com/report/x' },
+    env: {},
+  });
+  expect(report.status).toBe(400);
+  for (const html of [(await render(makeKv(), typed)).html, await report.text()]) {
+    expect(html).toContain('That isn&#39;t a web address');
+    expect(html).toContain('not a&lt;script&gt;');
+    expect(html).toContain('role="search"');
+    expect(html).toContain('noindex');
+  }
 });
 
 test('unknown domain renders the empty state with a scan CTA', async () => {
@@ -171,32 +191,119 @@ test('the page links to the printable report and a re-scan; /r/:id is gated on v
   expect(verifiedRes.html).toMatch(/href="https:\/\/slop-detect\.com\/r\/sc0re001"/);
 });
 
-test('the densest sections render: 120px numeral, category bars, breakdown, axes', async () => {
+test('the page reads in order: score, findings, fix prompt, comparison, other checks', async () => {
   const kv = makeKv();
   const s = slim();
   await saveResult(kv, s);
   await recordScan(kv, s);
   const { html } = await render(kv, 'ex.com');
-  // the big serif numeral (120px token) and the score/100 readout
+  // the big numeral (120px token)
   expect(styleOf(html)).toMatch(/--fs-score:\s*120px/);
   expect(html).toMatch(/class="bs-num"/);
-  // five-up category bars, the expandable breakdown (keyboard-operable), the strip
   expect(html).toMatch(/class="cbar-fill"/);
-  expect(html).toMatch(/data-toggle/);
-  expect(html).toMatch(/aria-expanded/);
-  expect(html).toMatch(/lower is better/); // four-axis polarity note
-  expect(html).toMatch(/competitive analytics/);
-  expect(html).toMatch(/Copy the full fix prompt/);
+  expect(html).toMatch(/lower is better/i);
+  const order = [
+    'class="bs-num"',
+    'What the scan found',
+    'id="f-slop_fonts"',
+    'id="fixes"',
+    'Other checks on this page',
+    'id="claimForm"',
+    'id="monitor"',
+  ].map((mark) => [mark, html.indexOf(mark)]);
+  for (const [mark, at] of order) expect(at, mark).toBeGreaterThan(-1);
+  expect(order.map(([, at]) => at)).toEqual([...order.map(([, at]) => at)].sort((x, y) => x - y));
 });
 
-test('the first dirty breakdown category is open by default', async () => {
+test('every finding shows its reason and its fix without a click', async () => {
   const kv = makeKv();
-  const s = slim(); // slop_fonts triggered → the Type category is dirty
+  const s = slim(); // slop_fonts triggered
   await saveResult(kv, s);
   await recordScan(kv, s);
   const { html } = await render(kv, 'ex.com');
-  expect(html).toMatch(/data-open="1"/); // at least one category opens
-  expect(html).toMatch(/aria-expanded="true"/);
+  const item = html.match(/<li class="f" id="f-slop_fonts"[^>]*>[\s\S]*?<\/li>/);
+  expect(item, 'the finding is in the list').toBeTruthy();
+  expect(item[0]).toMatch(/Fix:/);
+  // The rule id is there for people who look it up, and leads to its entry in the docs.
+  expect(item[0]).toMatch(/<a href="\/docs#rule-slop_fonts"><code>slop_fonts<\/code><\/a>/);
+  expect(item[0]).not.toMatch(/<li[^>]*\shidden/);
+  expect(item[0]).not.toMatch(/aria-expanded/);
+});
+
+test('a rule the catalogue no longer has is named, but not linked to nowhere', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [{ id: 'gone_rule', label: 'A rule from long ago', short: 'Long ago', weight: 3 }],
+  });
+  await saveResult(kv, s);
+  await recordScan(kv, s);
+  const { html } = await render(kv, 'ex.com');
+  expect(html).toContain('<code>gone_rule</code>');
+  expect(html).not.toContain('#rule-gone_rule');
+});
+
+test('a withheld page gives away nothing that was measured, and the scan itself shows it', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [
+      {
+        id: 'nested_cards',
+        label: 'Nested cards',
+        short: 'Nested',
+        weight: 4,
+        points: 4,
+        found: '7 cards sit inside another card.',
+        where: [{ s: 'div.their-card', r: [111, 222, 333, 144] }],
+      },
+    ],
+    page: { width: 1280, height: 2000, base: 9, blocks: [[97, 203, 611, 59, 'h', 1]] },
+    path: [26],
+  });
+  await saveResult(kv, s);
+  await recordScan(kv, s);
+  const env = { RESULTS: kv };
+  const pageOf = async (get, path, params) => {
+    const res = await get({ params, env, request: { url: `https://slop-detect.com${path}` } });
+    return res.text();
+  };
+  const measured = ['7 cards sit', 'their-card', '4 points', '<svg viewBox="0 0 1280'];
+  const shared = await pageOf(resultGet, '/r/sc0re001', { id: 'sc0re001' });
+  for (const fact of measured) expect(shared, fact).toContain(fact);
+  for (const [get, path] of [
+    [onRequestGet, '/score/ex.com'],
+    [reportGet, '/report/ex.com'],
+  ]) {
+    const html = await pageOf(get, path, { domain: 'ex.com' });
+    for (const fact of measured) expect(html, `${path}: ${fact}`).not.toContain(fact);
+  }
+});
+
+test('what was hidden during the scan is named, by the name it has in the code', async () => {
+  const kv = makeKv();
+  const s = slim({
+    triggered: [
+      {
+        id: 'gradient_text',
+        label: 'Gradient text',
+        short: 'Gradient',
+        weight: 6,
+        points: 6,
+        where: [{ s: 'span.w-\\[10px\\].\\32 xl\\:flex' }],
+      },
+    ],
+    page: { width: 1280, height: 2000, base: 9, blocks: [[97, 203, 611, 59, 'h', 1]] },
+  });
+  await saveResult(kv, s);
+  const res = await resultGet({
+    params: { id: s.id },
+    env: { RESULTS: kv },
+    request: { url: `https://slop-detect.com/r/${s.id}` },
+  });
+  const html = await res.text();
+  expect(html).toContain('This was hidden when we scanned the page');
+  expect(html).toContain('<li>span.w-[10px].2xl:flex</li>');
+  expect(html).toContain('Where: `span.w-[10px].2xl:flex`');
+  expect(html).not.toContain('This is about the whole page');
 });
 
 test('loading placeholder renders a scanning skeleton (?preview=loading)', async () => {
@@ -257,7 +364,7 @@ function withFetch(impl, fn) {
   });
 }
 
-test('peer analytics omits radar when withheld and renders rank-average overlay + neighbors when verified (#384)', async () => {
+test('comparison keeps the numbers private when withheld and shows the average + neighbors when verified (#384)', async () => {
   const kv = makeKv();
   const s = slim({ domain: 'ex.com' });
   await saveResult(kv, s);
@@ -274,14 +381,15 @@ test('peer analytics omits radar when withheld and renders rank-average overlay 
     },
     async () => {
       const withheld = await render(kv, 'ex.com');
-      expect(withheld.html).not.toMatch(/--- rank avg/);
-      expect(withheld.html).not.toMatch(/cleanliness radar/);
+      expect(withheld.html).not.toMatch(/class="cv-avg"/);
+      expect(withheld.html).not.toMatch(/class="cv-fill"/);
+      expect(withheld.html).not.toMatch(/class="hist-bars"/);
       expect(withheld.html).toMatch(/SaaS &amp; dev tools neighbors/);
 
       await putWatch(kv, { domain: 'ex.com', listed: true, verified: true, email: 'owner@ex.com' });
       const { html } = await render(kv, 'ex.com');
-      expect(html).toMatch(/--- rank avg/);
-      expect(html).toMatch(/stroke-dasharray="3 3"/);
+      expect(html).toMatch(/class="cv-avg"/);
+      expect(html).toMatch(/average of 6 sites/);
       expect(html).toMatch(/SaaS &amp; dev tools neighbors/);
       expect(html).toMatch(/href="https:\/\/slop-detect\.com\/score\/stripe\.com"/);
       expect(html).toMatch(/nb-you/);
@@ -351,7 +459,7 @@ test('neighbors tile always includes the you row at true rank when domain ranks 
   );
 });
 
-test('peer analytics omits overlay and neighbors when data is insufficient', async () => {
+test('comparison omits the average and the neighbors when data is insufficient', async () => {
   const kv = makeKv();
   const s = slim({ domain: 'orphan.com' });
   await saveResult(kv, s);
@@ -365,7 +473,7 @@ test('peer analytics omits overlay and neighbors when data is insufficient', asy
     },
     async () => {
       const { html } = await render(kv, 'orphan.com');
-      expect(html).not.toMatch(/--- rank avg/);
+      expect(html).not.toMatch(/class="cv-avg"/);
       expect(html).not.toMatch(/class="nb-row/);
     }
   );
@@ -443,7 +551,73 @@ test('copy-axis triggered tells appear in FixesPanel and assembleFixPrompt', asy
   expect(html).toContain('AI buzzword density');
 });
 
-test('/r/:id renders SystemAeoCards so Live AEO check and DESIGN.md drift work on shared permalinks', async () => {
+// A page with one habit that costs points, found three times, and one rule on trial.
+const TWO_RULES = slim({
+  url: 'https://ex.com/pricing',
+  finalUrl: 'https://ex.com/pricing',
+  score: 14,
+  tier: 'Mild',
+  patternsFlagged: 2,
+  patternsTotal: 45,
+  triggered: [
+    {
+      id: 'icon_card_grid',
+      label: 'Identical feature cards with icon on top',
+      weight: 4,
+      points: 4,
+      found: '3 matching cards, each with an icon.',
+      where: [{ s: 'article.card' }, { s: 'article.card' }, { s: 'article.card' }],
+    },
+    { id: 'hero_accent_word', label: 'Accent word inside H1', weight: 0, where: [{ s: 'h1' }] },
+  ],
+});
+
+test('the fix prompt says what to change, where, and where to check the result', () => {
+  const s = {
+    ...TWO_RULES,
+    system: { score: 70, tier: 'Drifting', drift: [{ id: 'colors', message: '#7c3aed is new' }] },
+  };
+  const prompt = assembleFixPrompt(s, buildResultView(s));
+  expect(prompt).toContain('https://ex.com/pricing');
+  expect(prompt).toMatch(/### 1\. Identical feature cards with icon on top \(\+4\)/);
+  expect(prompt).toContain('3 matching cards, each with an icon.');
+  expect(prompt, 'the same place is named once').toContain('Where: `article.card` (3 times)');
+  expect(prompt).toMatch(/## Design-system drift \(70\/100, Drifting\)[\s\S]*#7c3aed is new/);
+
+  // A rule on trial is no order: it stays out of the list, and says that it costs nothing.
+  const [orders, noticed] = prompt.split('## Also noticed');
+  expect(orders).not.toContain('Accent word inside H1');
+  expect(noticed).toMatch(/cost no points[\s\S]*- Accent word inside H1\. [A-Z]/);
+  // Scanning the live page right after an edit would show the old score.
+  expect(prompt).toMatch(/scan the page again where your changes run.*localhost/);
+
+  // The same page after its owner kept the numbers private.
+  const hidden = { ...s, withheld: true };
+  const withheld = assembleFixPrompt(hidden, buildResultView(hidden));
+  expect(withheld).toContain('Identical feature cards with icon on top');
+  for (const secret of ['14/100', '(+4)', '3 matching', 'article.card', '70/100', 'Drifting']) {
+    expect(withheld, secret).not.toContain(secret);
+  }
+});
+
+test('a page that only trips rules on trial is done: no prompt, and a next step instead', async () => {
+  const [, onTrial] = TWO_RULES.triggered;
+  const s = { ...TWO_RULES, score: 0, tier: 'Clean', grade: 'A+', triggered: [onTrial] };
+  const kv = makeKv();
+  await saveResult(kv, s);
+  const res = await resultGet({
+    params: { id: s.id },
+    env: { RESULTS: kv },
+    request: { url: `https://slop-detect.com/r/${s.id}` },
+  });
+  const html = await res.text();
+  expect(html).toContain('Also noticed, but not counted:');
+  expect(html).not.toContain('id="copyFix"');
+  expect(html).not.toContain('Fix it with your coding tool');
+  expect(assembleFixPrompt(s, buildResultView(s))).toMatch(/2 of 45 patterns, none of which cost/);
+});
+
+test('/r/:id has the live AI-readability check and the DESIGN.md comparison on shared permalinks', async () => {
   const { onRequestGet: rGet } = await import('../functions/r/[id].tsx');
   const kv = makeKv();
   const s = slim({ id: 'perm0001' });
@@ -456,7 +630,54 @@ test('/r/:id renders SystemAeoCards so Live AEO check and DESIGN.md drift work o
   const html = await res.text();
   expect(html).toMatch(/id="runAeoBtn"/);
   expect(html).toMatch(/data-aeo-id="html\.reachable"/);
-  expect(html).toMatch(/system · DESIGN\.md drift/);
+  expect(html).toMatch(/Your own design rules/);
+  expect(html).toMatch(/data-scan-with="refresh system"/); // compares with the site's DESIGN.md
+});
+
+test('the result says why a page was not compared with a DESIGN.md', async () => {
+  const kv = makeKv();
+  const row = async (noDesignMd) => {
+    await saveResult(kv, slim({ id: 'perm0002', noDesignMd }));
+    const res = await resultGet({
+      params: { id: 'perm0002' },
+      request: { url: 'https://slop-detect.com/r/perm0002' },
+      env: { RESULTS: kv },
+    });
+    const html = await res.text();
+    return html.slice(html.indexOf('Your own design rules'), html.indexOf('AI readability'));
+  };
+  const missing = await row('missing');
+  expect(missing).toMatch(/None found[\s\S]*didn&#39;t find one/);
+  expect(missing).toContain('id="starter"');
+  const empty = await row('empty');
+  expect(empty).toMatch(/Not compared[\s\S]*The site has a DESIGN\.md, but we couldn&#39;t read/);
+  expect(empty).toContain('id="starter"');
+  // The site may have a good file, so we don't offer a draft of a new one.
+  const unreachable = await row('unreachable');
+  expect(unreachable).toMatch(/Not compared[\s\S]*didn&#39;t load[\s\S]*Scan again/);
+  expect(unreachable).not.toMatch(/id="starter"|None found/);
+});
+
+test('a rule that the site’s DESIGN.md allows is named on the result, not counted or fixed', async () => {
+  const { applyDeclaredDesignWaivers, parseDesignMd } = await import('@slop-detect/core');
+  const inter = '---\ntypography:\n  body:\n    fontFamily: Inter\n---\n';
+  const scan = { ...specimen.scan, url: 'https://ex.com/', finalUrl: 'https://ex.com/' };
+  const allowed = slimResult(applyDeclaredDesignWaivers(scan, parseDesignMd(inter)), 'perm0003');
+  expect(allowed.triggered.map((t) => t.id)).not.toContain('slop_fonts');
+  expect(allowed.path.at(-1)).toBe(0);
+  expect(assembleFixPrompt(allowed, buildResultView(allowed))).not.toContain('Default font');
+
+  const kv = makeKv();
+  await saveResult(kv, allowed);
+  const res = await resultGet({
+    params: { id: 'perm0003' },
+    request: { url: 'https://slop-detect.com/r/perm0003' },
+    env: { RESULTS: kv },
+  });
+  const html = await res.text();
+  expect(html).toContain('<b>Allowed by the site&#39;s DESIGN.md:</b> default font.');
+  expect(html).toContain(`Without that, the score would be ${specimen.scan.score}.`);
+  expect(html, 'the points add up without a correction').not.toContain('Overlaps, counted once');
 });
 
 test('GET /api/patterns exposes design, copy, aeo, system, craft, and presets', async () => {
@@ -476,14 +697,40 @@ test('GET /api/patterns exposes design, copy, aeo, system, craft, and presets', 
   expect(Array.isArray(data.presets)).toBe(true);
 });
 
-test('GET /bot publishes the scanner user agent', async () => {
+test('GET /bot publishes both scanner user agents and claims nothing the code does not do', async () => {
   const { onRequestGet } = await import('../functions/bot.tsx');
-  const { AEO_SCANNER_USER_AGENT } = await import('@slop-detect/core');
+  const { AEO_SCANNER_USER_AGENT, SCANNER_USER_AGENT } = await import('@slop-detect/core');
   const res = await onRequestGet();
   expect(res.status).toBe(200);
   const html = await res.text();
   expect(html).toContain(AEO_SCANNER_USER_AGENT);
+  expect(html).toContain(SCANNER_USER_AGENT);
   expect(html).toContain('does not pretend to be Googlebot');
+  // No scan reads robots.txt before it visits, so the page must not say a rule there helps.
+  expect(html).toMatch(/robots\.txt<\/code> does not stop it/);
+});
+
+test('the AI readability check sends the user agent /bot publishes', async () => {
+  const { AEO_SCANNER_USER_AGENT } = await import('@slop-detect/core');
+  const { onRequestPost } = await import('../functions/api/aeo.ts');
+  const sent = new Set();
+  vi.stubGlobal('fetch', async (_url, init) => {
+    sent.add(new Headers(init?.headers).get('user-agent').replace(/ SearchProbe\/1\.0$/, ''));
+    return new Response('<html><body><h1>Hi</h1></body></html>', {
+      headers: { 'content-type': 'text/html' },
+    });
+  });
+  try {
+    await onRequestPost({
+      request: new Request('https://slop-detect.com/api/aeo', {
+        method: 'POST',
+        body: JSON.stringify({ url: 'https://ex.com/' }),
+      }),
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect([...sent]).toEqual([AEO_SCANNER_USER_AGENT]);
 });
 
 test('apps/web/public/DESIGN.md parses and scores 100/100 Aligned against slop-detect tokens', async () => {

@@ -84,7 +84,8 @@ function craftOf(result: any): any {
 function systemLine(sys: any): string | null {
   if (!sys) return null;
   if (!sys.declared) {
-    return `DESIGN.md: no system declared (${clipText(sys.message || 'no parseable DESIGN.md tokens', 160)}).`;
+    const what = sys.unreachable ? 'not compared' : 'no system declared';
+    return `DESIGN.md: ${what} (${clipText(sys.message || 'no parseable DESIGN.md tokens', 160)}).`;
   }
   const drift = Array.isArray(sys.drift) ? sys.drift : [];
   const driftText = drift.length
@@ -205,7 +206,9 @@ const SCAN_SCALARS = [
   'hint',
 ];
 
-function compactPattern(p: any) {
+// `points` is what a finding added to the score. It can be less than its weight: some
+// rules count only together with others.
+function compactPattern(p: any, points?: Map<string, number>) {
   const out: Record<string, any> = {
     id: p.id,
     label: p.label || p.short || p.id,
@@ -213,6 +216,7 @@ function compactPattern(p: any) {
     triggered: !!p.triggered,
   };
   if (typeof p.weight === 'number') out.weight = p.weight;
+  if (points?.has(p.id)) out.points = points.get(p.id);
   if (p.waived) out.waived = true;
   if (Array.isArray(p.locations) && p.locations.length > 0) {
     const selectors = p.locations
@@ -229,6 +233,7 @@ function compactPattern(p: any) {
 function compactSystem(sys: any) {
   if (!sys || typeof sys !== 'object') return undefined;
   const out: Record<string, any> = { declared: !!sys.declared };
+  if (sys.unreachable) out.unreachable = true;
   for (const key of ['score', 'tier', 'checksEvaluated', 'checksSkipped']) {
     if (sys[key] !== undefined) out[key] = sys[key];
   }
@@ -278,7 +283,13 @@ export function compactScanResult(result: any, opts: { scanId?: string } = {}) {
         limit && typeof result[key] === 'string' ? clipText(result[key], limit) : result[key];
     }
   }
-  out.patterns = (result?.patterns || []).filter((p: any) => p && p.triggered).map(compactPattern);
+  const points = new Map<string, number>();
+  for (const e of Array.isArray(result?.evidence) ? result.evidence : []) {
+    if (e && typeof e.scoreDelta === 'number') points.set(e.id, e.scoreDelta);
+  }
+  out.patterns = (result?.patterns || [])
+    .filter((p: any) => p && p.triggered)
+    .map((p: any) => compactPattern(p, points));
   if (result?.axes && typeof result.axes === 'object') {
     const axes: Record<string, any> = {};
     for (const [name, axis] of Object.entries<any>(result.axes)) {
@@ -292,7 +303,9 @@ export function compactScanResult(result: any, opts: { scanId?: string } = {}) {
         if (axis[key] !== undefined) entry[key] = axis[key];
       }
       if (Array.isArray(axis.patterns)) {
-        entry.patterns = axis.patterns.filter((p: any) => p && p.triggered).map(compactPattern);
+        entry.patterns = axis.patterns
+          .filter((p: any) => p && p.triggered)
+          .map((p: any) => compactPattern(p));
       }
       axes[name] = entry;
     }
@@ -383,6 +396,13 @@ export function formatSystemSummary(result: any): string {
   const sys = result && result.system;
   if (!sys) {
     return 'No DESIGN.md result in this scan. Pass design_md_url ("auto" or a URL) so the scan checks the declared system.';
+  }
+  if (sys.unreachable) {
+    return [
+      'DESIGN.md: not compared.',
+      clipText(sys.message || 'The file did not load.', 240),
+      'The site refused, answered with an error, or took too long. Scan again later.',
+    ].join('\n');
   }
   if (!sys.declared) {
     return [

@@ -15,7 +15,10 @@ import { spawnSync } from 'node:child_process';
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reportBody, STICKY_MARKER } from './comment.mjs';
 import { buildActionSarif } from './sarif.mjs';
+
+export { reportBody };
 
 const ACTION_CLI_VERSION = '0.9.2';
 const ALLOWED_PRESETS = new Set(['full', 'strict', 'marketing', 'minimal', 'editorial', 'devtool']);
@@ -52,12 +55,6 @@ const escGhData = (v) =>
     .replace(/\r/g, '%0D')
     .replace(/\n/g, '%0A');
 const escGhProp = (v) => escGhData(v).replace(/:/g, '%3A').replace(/,/g, '%2C');
-const escMdCell = (v) =>
-  String(v ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, ' ');
-
 const log = (msg) => process.stdout.write(`${msg}\n`);
 const ghError = (msg) => log(`::error::${escGhData(msg)}`);
 const ghWarning = (msg, title = '') =>
@@ -116,14 +113,12 @@ export function emitPatternWarnings(result) {
   const target = result?.finalUrl || result?.url || '';
   let count = 0;
   for (const p of [...designTriggered, ...copyTriggered]) {
-    ghWarning(
-      `${p.label || p.id} (+${p.weight})${target ? ` on ${target}` : ''}`,
-      `Slop Pattern (${p.id})`
-    );
+    const says = [`${p.name || p.label || p.id}.`, p.found].filter(Boolean).join(' ');
+    ghWarning(`${says}${target ? ` (${target})` : ''}`, `Slop Pattern (${p.id})`);
     count++;
   }
   for (const d of result?.system?.drift || []) {
-    ghWarning(`${d.message}${target ? ` on ${target}` : ''}`, `DESIGN.md Drift (${d.id})`);
+    ghWarning(`${d.message}${target ? ` (${target})` : ''}`, `DESIGN.md Drift (${d.id})`);
     count++;
   }
   return count;
@@ -430,11 +425,11 @@ export function evaluateThreshold(result, failUnder, failOn = '') {
       return {
         passed: false,
         mode: 'drift',
-        reason: `DESIGN.md drift detected (${result.system.tier}, ${result.system.drift?.length || 0} drift item(s)).`,
+        reason: `The page doesn't follow DESIGN.md (${result.system.tier}, ${result.system.drift?.length || 0} to fix).`,
       };
     }
     if (raw === '') {
-      return { passed: true, mode: 'drift', reason: 'No DESIGN.md drift detected.' };
+      return { passed: true, mode: 'drift', reason: 'The page follows DESIGN.md.' };
     }
   }
 
@@ -445,14 +440,14 @@ export function evaluateThreshold(result, failUnder, failOn = '') {
       return {
         passed: false,
         mode: 'tier',
-        reason: `Tier ${tier} breached fail-on="${rawFailOn}".`,
+        reason: `The page is ${tier}, and fail-on is "${rawFailOn}".`,
       };
     }
     if (raw === '') {
       return {
         passed: true,
         mode: 'tier',
-        reason: `Tier ${tier} is within fail-on="${rawFailOn}".`,
+        reason: `The page is ${tier}, and fail-on is "${rawFailOn}".`,
       };
     }
   }
@@ -495,91 +490,6 @@ export function evaluateThreshold(result, failUnder, failOn = '') {
       ? `Score ${effectiveScore} is within the limit of ${limit}.`
       : `Score ${effectiveScore} exceeds the limit of ${limit}.`,
   };
-}
-
-// ---------------------------------------------------------------------------
-// Markdown builders (shared by job summary + PR comment).
-// ---------------------------------------------------------------------------
-const STICKY_MARKER = '<!-- slop-detect-action -->';
-
-function triggeredTable(result) {
-  const designTriggered = (result.patterns || []).filter((p) => p.triggered && !p.waived);
-  const copyTriggered = (result.axes?.copy?.patterns || []).filter((p) => p.triggered && !p.waived);
-  const triggered = [...designTriggered, ...copyTriggered];
-  if (triggered.length === 0) {
-    return '_No slop patterns triggered — clean._';
-  }
-  const rows = triggered
-    .map(
-      (p) => `| ${escMdCell(p.label || p.id)} | ${escMdCell(p.axis || 'design')} | +${p.weight} |`
-    )
-    .join('\n');
-  return ['| Pattern | Axis | Weight |', '| --- | :---: | ---: |', rows].join('\n');
-}
-
-export function reportBody(apiBase, result, gate, { withMarker } = {}) {
-  const base = apiBase.replace(/\/+$/, '');
-  const ogUrl = result.id ? `${base}/og/${result.id}.png` : null;
-  const resultUrl = result.resultUrl || (result.id ? `${base}/r/${result.id}` : base);
-  const gateLine =
-    gate.mode === 'report-only'
-      ? '📊 **Report only** — no threshold set.'
-      : gate.passed
-        ? `✅ **Pass** — ${gate.reason}`
-        : `❌ **Fail** — ${gate.reason}`;
-
-  const extraAxesRows = [];
-  if (result.axes?.copy) {
-    const c = result.axes.copy;
-    extraAxesRows.push(
-      `| **Copy Slop** (lower is better) | ${c.score}/100 (${c.grade || '?'}) | ${c.tier} | ${c.patternsFlagged}/${c.patternsTotal} flagged |`
-    );
-  }
-  if (result.system?.declared) {
-    const s = result.system;
-    extraAxesRows.push(
-      `| **System (\`DESIGN.md\`)** (higher is better) | ${s.score}/100 | ${s.tier} | ${s.drift?.length || 0} drift |`
-    );
-  }
-  if (result.aeo && typeof result.aeo.score === 'number') {
-    const a = result.aeo;
-    extraAxesRows.push(
-      `| **AEO Readiness** (higher is better) | ${a.score}/${a.maxScore || 100} | ${a.tier} | ${a.failed?.length || 0} failed |`
-    );
-  }
-  const craft = result.craft || result.axes?.craft;
-  if (craft && typeof craft.score === 'number') {
-    extraAxesRows.push(
-      `| **Craft floor** (higher is better, does not change the gate) | ${craft.score}/100 | — | ${craft.failed?.length || 0} failed |`
-    );
-  }
-
-  const lines = [
-    withMarker ? STICKY_MARKER : null,
-    `### 🛁 Slop Detect — Grade ${result.unifiedGrade || result.grade}`,
-    '',
-    ogUrl ? `[![slop card](${ogUrl})](${resultUrl})` : null,
-    ogUrl ? '' : null,
-    '| Axis | Score | Tier | Signals |',
-    '| :--- | :---: | :---: | :---: |',
-    `| **Design Slop** (lower is better) | **${result.score}/100** (${result.grade}) | ${result.tier} | ${result.patternsFlagged}/${result.patternsTotal} flagged |`,
-    ...extraAxesRows,
-    '',
-    `> _${result.verdict}_`,
-    '',
-    gateLine,
-    '',
-    '<details><summary>Patterns triggered</summary>',
-    '',
-    triggeredTable(result),
-    '',
-    '</details>',
-    '',
-    result.id ? `🔗 [Full result](${resultUrl})` : null,
-    result.id ? '' : null,
-    `<sub>Scanned by [slop-detect](https://slop-detect.com) · defs ${result.definitionsVersion}</sub>`,
-  ];
-  return lines.filter((l) => l !== null).join('\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -750,19 +660,17 @@ async function main() {
         .filter((p) => p.triggered && !p.waived && p.status !== 'review' && p.weight !== 0)
         .map((p) => p.id)
     );
-    const addedIds = [...(result.patterns || []), ...(result.axes?.copy?.patterns || [])]
-      .filter(
-        (p) =>
-          p.triggered && !p.waived && p.status !== 'review' && p.weight !== 0 && !baseIds.has(p.id)
-      )
-      .map((p) => p.id);
-    if (currScore > baseScore || addedIds.length > 0) {
+    const added = [...(result.patterns || []), ...(result.axes?.copy?.patterns || [])].filter(
+      (p) =>
+        p.triggered && !p.waived && p.status !== 'review' && p.weight !== 0 && !baseIds.has(p.id)
+    );
+    if (currScore > baseScore || added.length > 0) {
       const parts = [];
       if (currScore > baseScore) {
-        parts.push(`Score regressed from ${baseScore}/100 (baseline) to ${currScore}/100.`);
+        parts.push(`The score went from ${baseScore} on the baseline to ${currScore}.`);
       }
-      if (addedIds.length > 0) {
-        parts.push(`New scored patterns: ${addedIds.join(', ')}.`);
+      if (added.length > 0) {
+        parts.push(`New on this page: ${added.map((p) => p.name || p.label || p.id).join(', ')}.`);
       }
       gate = {
         passed: false,
@@ -773,7 +681,8 @@ async function main() {
   }
 
   // Job summary — same markdown as the comment but without the sticky marker.
-  writeSummary(`${reportBody(apiBase, result, gate, { withMarker: false })}\n`);
+  const folder = mode === 'local' ? staticDir : '';
+  writeSummary(`${reportBody(apiBase, result, gate, { withMarker: false, folder })}\n`);
 
   const sarifPath = (process.env.INPUT_SARIF || (uploadSarif ? 'slop-detect.sarif' : '')).trim();
   if (sarifPath) {
@@ -794,7 +703,7 @@ async function main() {
       token,
       repo,
       prNumber,
-      reportBody(apiBase, result, gate, { withMarker: true })
+      reportBody(apiBase, result, gate, { withMarker: true, folder })
     );
   } else if (commentEnabled && prNumber && !token) {
     log('Comment requested but no github-token available — skipping PR comment.');

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { exitCodeForScanResults } from '../src/exit-code.ts';
+import { exitCodeForScanResults, failedGates } from '../src/exit-code.ts';
 
 const blocked = {
   url: 'https://example.com',
@@ -27,6 +27,23 @@ test('a scored page exits 0 until a gate is set, then 1 when it is over the gate
   expect(exitCodeForScanResults([heavy], { failOn: 'Heavy' })).toBe(1);
   expect(exitCodeForScanResults([heavy], { failUnderScore: 15 })).toBe(1);
   expect(exitCodeForScanResults([clean], { failUnderScore: 15 })).toBe(0);
+});
+
+test('every limit a page is over is named, and only those', () => {
+  const page = {
+    url: 'https://example.com',
+    score: 12,
+    tier: 'Mild',
+    system: { tier: 'Aligned', drift: [{ id: 'fonts.declared' }] },
+  };
+  expect(failedGates(page)).toEqual([]);
+  expect(failedGates(page, { failOn: 'Heavy', failUnderScore: 12 })).toEqual([]);
+  expect(failedGates(page, { failOn: 'Mild', failUnderScore: 11 })).toEqual(['tier', 'score']);
+  expect(failedGates(page, { failOn: 'Drift' })).toEqual(['drift']);
+  expect(failedGates({ ...page, configAssertions: { passed: false } })).toEqual(['config']);
+  // With the writing check on, limits look at the two together.
+  const both = { ...page, axes: { copy: {} }, unifiedScore: 30, unifiedTier: 'Heavy' };
+  expect(failedGates(both, { failOn: 'Heavy', failUnderScore: 20 })).toEqual(['tier', 'score']);
 });
 
 test('an unscannable page wins over a gated finding', () => {

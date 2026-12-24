@@ -24,25 +24,35 @@ Run the detector against a URL inside a headless Chromium and return the score
 | Field        | Type    | Required | Notes                                                        |
 |--------------|---------|----------|--------------------------------------------------------------|
 | `url`        | string  | yes      | Target URL. `https://` is prepended if no scheme is present. |
-| `preset`     | string  | no       | `full` (default), `strict`, `marketing`, `minimal`.          |
-| `axes`       | array \| `"all"` | no | Axes to score: `["design"]` (default), `["design","copy"]`, or `"all"`. |
+| `preset`     | string  | no       | `full` (default), `strict`, `marketing`, `minimal`, `editorial`, `devtool`. |
+| `axes`       | array \| `"all"` | no | Axes to score: `["design"]` (default), any of `design`, `copy` and `craft`, or `"all"`. |
 | `designMd`   | boolean \| string | no | **System axis** — check the page against its declared design system ([DESIGN.md spec](https://github.com/google-labs-code/design.md)). `true` looks for `<origin>/DESIGN.md`; a URL fetches that file (SSRF-guarded). Adds a `system` block to the response. |
-| `screenshot` | boolean | no       | If `true`, includes a base64 JPEG of the above-fold render.  |
+| `screenshot` | boolean | no       | If `true`, includes a base64 JPEG of the first screen.       |
+| `picture`    | boolean | no       | If `true`, also returns `outline` (grey boxes for the blocks of the page) and `picture` (JPEG pieces of the page, each with its place). The site draws its marks on them. The picture is only returned, never stored. |
 | `share`      | boolean | no       | Default `true`. Set `false` to skip persistence/permalink.   |
 
 **Response** `200` (abridged):
 
 ```json
 {
-  "url": "https://example.com",
-  "finalUrl": "https://example.com/",
-  "title": "Example",
-  "h1": "Welcome",
-  "score": 42,
-  "tier": "...",
-  "patternsFlagged": 5,
+  "url": "https://loafbook.example",
+  "finalUrl": "https://loafbook.example/",
+  "title": "Loafbook",
+  "score": 41,
+  "tier": "Heavy",
+  "grade": "F",
+  "patternsFlagged": 11,
   "patterns": [
-    { "id": "purple-gradient", "label": "...", "category": "...", "weight": 3, "triggered": true, "evidence": { } }
+    {
+      "id": "purple_accent",
+      "name": "Purple buttons",
+      "found": "1 button is purple.",
+      "category": "colors",
+      "weight": 4,
+      "triggered": true,
+      "locations": [{ "selector": "a.go", "rect": { "x": 445, "y": 470, "width": 213, "height": 54 } }],
+      "evidence": { "filledCtas": 1 }
+    }
   ],
   "screenshot": null,
   "navMs": 5231,
@@ -54,6 +64,15 @@ Run the detector against a URL inside a headless Chromium and return the score
 - `score`: **0–100, lower is better.** Top-level fields are always the **design**
   axis (backward-compatible).
 - `id` / `resultUrl`: present only when the result was persisted (`share !== false` and KV available).
+- `patterns[].name` and `patterns[].found`: the plain name of the rule, and one sentence with
+  what was measured on this page. Both are meant for people. `found` is there when the rule
+  fired and has something to say. `label` is the longer technical name.
+- `patterns[].weight`: the points a rule can add. Two rules that see the same thing don't
+  both count, so `evidence[]` has the points each one really added (`scoreDelta`).
+- `patterns[].locations`: up to five places on the page, each a `selector` and a `rect`
+  in page pixels at 1280 wide.
+- `unsaved`: only with `picture: true`, and only when nothing was stored. It holds the
+  result page as HTML, so a private scan can be shown without an address of its own.
 
 **Multi-axis** — when `axes` includes `copy`, the response also carries:
 
@@ -72,8 +91,9 @@ Run the detector against a URL inside a headless Chromium and return the score
 ```
 
 `unifiedScore` = max axis score + 6 per additional dirty (non-Clean) axis, clamped
-to 100. The copy axis flags a `thin: true` when there's too little prose (<40 words)
-to judge, and stays Clean rather than guessing.
+to 100. The copy axis sets `thin: true` when there is too little English prose to judge
+(under 150 words), and stays Clean rather than guessing. From 150 to 299 words its rules
+count half.
 
 **System axis** — when `designMd` is set, the response carries a separate
 `system` block (it measures alignment with the site's *own* declared system,
@@ -86,8 +106,8 @@ so **higher is better** and it is *not* folded into the slop score):
     "score": 65, "tier": "Drifting",
     "checksEvaluated": 5, "checksSkipped": 0,
     "drift": [
-      { "id": "fonts.declared", "message": "font(s) in use but not in the system: inter" },
-      { "id": "colors.cta", "message": "2/6 CTA color(s) not in the palette" }
+      { "id": "fonts.declared", "message": "Fonts that DESIGN.md doesn’t list: inter" },
+      { "id": "colors.cta", "message": "2 of 6 buttons use a color that isn’t in the palette" }
     ],
     "checks": [],
     "source": "https://example.com/DESIGN.md"
@@ -97,16 +117,22 @@ so **higher is better** and it is *not* folded into the slop score):
 
 Tiers: `Aligned` (≥80) · `Drifting` (≥50) · `Off-system` (<50) · `No system`
 (no parseable DESIGN.md tokens) · `No data` (nothing observable to check).
-Missing data is always *skipped*, never reported as drift.
+Missing data is always *skipped*, never reported as drift. `source` is the file that was
+read, or `null`. When the site refused it, answered with an error or took too long, the block
+has `"unreachable": true`.
 
 **Error responses:**
 
 | Status | Body                                            | Meaning                                            |
 |--------|-------------------------------------------------|----------------------------------------------------|
 | `400`  | `{ "error": "url is required" }` / `Invalid URL`| Bad request body.                                  |
-| `422`  | `{ "error": "...", "code": "cloudflare_challenge" \| "access_blocked" \| "empty_page" }` | Target couldn't be scored (bot wall / dead page).  |
+| `422`  | `{ "error", "code", "hint", "requestId" }`      | The page opened but can't be judged. `code` is `cloudflare_challenge`, `access_blocked` or `empty_page`. |
 | `500`  | `{ "error": "BROWSER binding missing ..." }`    | Server misconfiguration.                           |
-| `502`  | `{ "error": "<message>" }`                      | Browser/navigation failure.                        |
+| `502`  | `{ "error", "code", "message", "hint", "requestId" }` | The page couldn't be opened, or took longer than 60 seconds. `code` is `address_not_found`, `bad_certificate`, `site_unreachable`, `page_timeout`, `browser_session_error` or `scan_failed`. |
+| `503`  | `{ "error", "code", "retryAfter", "requestId" }` | `scanner_busy` (try again in a minute) or `browser_quota_exhausted` (the day's browser time is used up). |
+
+You can show `message` and `hint` to a person. With a `422` that goes for `error` too. With a
+`502`, `error` is the browser's own message, for a log.
 
 Plus the middleware errors: `401 invalid_api_key`, `403 key_disabled`,
 `403 turnstile_required`, `429 rate_limited` (see [Error codes](#error-codes)).
@@ -175,14 +201,18 @@ Start (or stop) monitoring a domain. Goes through the shared middleware, but is
 gated on the **cheap** (non-scan) rate limit and **does not require Turnstile**,
 so a signup form works without a captcha.
 
+Monitoring is on a waitlist for now: the baseline is recorded, `alertsActive` is `false`,
+and the daily sweep and the emails start at launch.
+
 **Subscribe** — body `{ "domain": "example.com", "email": "dev@startup.io" }`:
 
 | Field         | Type    | Required | Notes                                                        |
 |---------------|---------|----------|--------------------------------------------------------------|
 | `domain`      | string  | yes      | Bare domain. A scheme/`www.`/path is stripped; must be a real hostname. |
-| `email`       | string  | yes      | Where regression alerts will go (validation phase: captured, not yet sent). |
-| `list`        | boolean | no       | `true` lists the domain in the public [directory](#public-directory) (dofollow backlink); `false` delists it; omit to keep the current state. |
+| `email`       | string  | yes      | Where alerts go, once the address is confirmed.              |
+| `list`        | boolean | no       | `true` lists the domain in the public [directory](#public-directory), with a link to the site; `false` takes it out; omit to keep the current state. |
 | `system`      | boolean | no       | `true` enables **design-system monitoring**: the daily sweep also checks the domain against its `<origin>/DESIGN.md` and emails on drift (Aligned → Drifting/Off-system, or a ≥15-point compliance drop). Omit to preserve; `false` disables. |
+| `webhookUrl`  | string \| null | no | Also send alerts to this `https://` address. `null` removes it. |
 | `unsubscribe` | boolean | no       | If `true`, stops monitoring **and** delists (requires the matching `email`). |
 
 The response echoes `listed` (+ `directoryUrl` when listed), `systemMonitoring`,
@@ -198,28 +228,44 @@ go to a verified (double-opt-in) address.
 {
   "domain": "example.com",
   "monitoring": true,
+  "listed": false,
+  "withheld": true,
   "plan": "trial",
-  "baseline": { "score": 6, "grade": "A", "tier": "Clean", "id": "r0", "at": "..." },
-  "last": { "score": 6, "grade": "A", "tier": "Clean", "id": "r0", "at": "..." },
+  "createdAt": "2026-12-23T20:33:54.427Z",
+  "baseline": null,
+  "last": null,
   "regressed": false,
+  "systemMonitoring": false,
+  "system": null,
   "history": [],
   "alreadyMonitored": false,
-  "note": "Monitoring active — we recorded the current score as your baseline."
+  "directoryUrl": null,
+  "alertsActive": false,
+  "verified": false,
+  "verificationSent": false,
+  "privacyPolicy": "https://slop-detect.com/privacy.md",
+  "note": "Monitoring active — we recorded the current score as your baseline. Regression-alert emails are not active yet — you are on the waitlist and your baseline is recorded. Unsubscribe anytime by POSTing { unsubscribe: true } with the same email."
 }
 ```
 
-The baseline is seeded from the domain's most recent scan if one exists;
+`withheld` is `true` until the address is confirmed: signing up is no proof that the domain
+is yours, so the scores stay empty (see below). The baseline is seeded from the domain's most recent scan if one exists;
 otherwise it's set on the next scan. **Subscribe is idempotent** — re-posting
 preserves an established baseline and updates the email.
 
-**Errors:** `400` (invalid `domain`/`email`), `403` (`unsubscribe` email doesn't
-match the subscriber), `503` (monitoring storage unavailable).
+**Errors:** `400` (invalid `domain`, `email` or `webhookUrl`), `403` (the domain is
+watched by another address), `503` (monitoring storage unavailable). Each carries a
+`message` you can show to a person.
 
 ### `GET /api/watch?domain=<domain>`
 
-Public monitoring status + score history for a domain. **Never returns the
-subscriber's email.** Returns `{ "domain": "...", "monitoring": false }` if the
-domain isn't watched. Public, no key (GET — not rate-limited by the middleware).
+Monitoring status and score history for a domain. **Never returns the subscriber's
+email.** Returns `{ "domain": "...", "monitoring": false }` if the domain isn't watched.
+Public, no key (GET, not rate-limited by the middleware).
+
+The scores are there for the owner (signed in to the dashboard) and for domains whose
+owner put them in the public directory. For any other domain the answer has
+`"withheld": true`, and `baseline`, `last`, `system` and `history` are empty.
 
 ```json
 {
@@ -237,10 +283,12 @@ react in-line.
 
 ### `GET /api/watch/confirm?token=…`
 
-Double-opt-in confirmation. The link in the verification email carries a
-single-use token; visiting it sets the watch to `verified: true` (the only state
-in which alert emails are sent) and returns a small HTML page. Tokens expire
-after 7 days. `410` if unknown/expired.
+The page behind the link in the confirmation email. It names the site and has one
+button. Opening it changes nothing, so a mail scanner that follows links can't confirm
+for anybody. The button sends `POST` to the same address, which uses up the token, sets
+the watch to `verified: true` (the only state in which alert emails are sent) and, if
+the owner asked for it, puts the site in the directory. Tokens last 7 days. `410` if the
+link is unknown, expired, used or replaced by a newer one.
 
 ### `POST /api/cron/sweep`
 
@@ -263,15 +311,16 @@ Returns a summary `{ considered, scanned, alerted, skippedUnverified, errors }`.
 An **opt-in** catalogue of scanned sites. A domain appears **only** when its
 owner lists it via `POST /api/watch { list: true }` — never from an anonymous
 scan — so we never publish a verdict on a company that didn't ask to be there.
-Listed sites get a real (dofollow) backlink from the directory page; that
-backlink is the incentive that pulls owners into the claim + monitor funnel.
-A listed domain's entry auto-refreshes whenever it's re-scanned.
+A site appears once its owner has confirmed the address. Its row links to the site with
+`rel="ugc nofollow"`, because anybody can submit one, and refreshes with every scan of
+the domain.
 
 ### `GET /directory`
 
-Server-rendered, crawlable HTML page listing every opt-in site (grade · score ·
-tier · dofollow link out · link to its scan). `?sort=slop` ranks sloppiest-first
-(default: cleanest-first). Emits `ItemList` JSON-LD and is in the sitemap. Public.
+Server-rendered, crawlable HTML page listing every opt-in site: its score on the 0 to
+100 scale, tier, grade, a link to the site and one to its score page. `?sort=slop` puts
+the most points first (default: fewest first). Emits `ItemList` JSON-LD and is in the
+sitemap. Public.
 
 ### `POST /api/dashboard/link`
 
@@ -283,21 +332,21 @@ provider **and** `SESSION_SECRET` are configured (safe-off, like alerts).
 
 ### `GET /dashboard`
 
-One view across every domain monitored by the signed-in email: slop grade,
-design-system tier, drift/regression flags, verification state, and a link to
-each domain's client report. Auth = the magic link (`?token=` exchanges the
-single-use token for a 30-day HMAC-signed HttpOnly cookie; `?logout=1` clears
-it). Shows only the owner's own domains and email — never anyone else's.
-`noindex`.
+Every domain watched by the signed-in email: score, tier, design-system reading, what got
+worse, whether the address is confirmed, the settings of each watch, and a link to each
+client report. Sites that need a look come first. Auth is the emailed link: opening
+`?token=` shows a page with one button, and its `POST` exchanges the single-use token
+for a 30-day HMAC-signed HttpOnly cookie. `POST ?logout=1` clears it. Shows only the
+owner's own domains and email, never anyone else's. `noindex`.
 
 ### `GET /report/:domain`
 
-A **print-friendly client report** for a domain (the agency deliverable): latest
-slop grade/score, design-system compliance (when monitored), named drift items,
-triggered patterns, and score history — with an `@media print` stylesheet so
-"print / save PDF" produces a clean hand-off document without server-side PDF
-infrastructure. Public data only (never the subscriber's email); `noindex`;
-honest empty state for unscanned domains.
+A **print-friendly client report** for a domain (the agency deliverable): score, what
+changed, what was found and how to fix it, design-system compliance (when watched) and
+score history, with an `@media print` stylesheet so "print / save PDF" gives a clean
+document. Never shows the subscriber's email; `noindex`. The scores show for a domain
+whose owner put it in the public directory, and for the owner when signed in. Everyone
+else sees that the grade is withheld.
 
 ### `GET /api/sites`
 

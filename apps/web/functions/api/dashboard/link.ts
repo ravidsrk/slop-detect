@@ -91,8 +91,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return json(
       {
         error: 'dashboard_unavailable',
-        message:
-          'Dashboard sign-in requires the email provider and SESSION_SECRET to be configured.',
+        // Needs the email provider and SESSION_SECRET (docs/operations/PRODUCTION.md).
+        message: 'This server cannot send sign-in links yet.',
       },
       503
     );

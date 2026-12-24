@@ -1,6 +1,6 @@
 # Slop Detector — Privacy Policy
 
-_Last updated: 2026-06-28 · Policy version: 2026.06_
+_Last updated: 2026-12-23 · Policy version: 2026.06_
 
 Slop Detector is an open-source project. We collect as little as possible and we
 never sell data. This page is the plain-language record of what is stored, why,
@@ -10,16 +10,24 @@ and how to remove it.
 
 | Data | When | Why | Retention |
 | --- | --- | --- | --- |
-| **Scanned URL + scan result** (score, triggered patterns, title/H1) | Every scan you run on the web/API | To render the result, the shareable permalink, and the per-domain badge | ~90 days for the result payload (KV TTL); the per-domain score-history point lives up to 1 year, refreshed on each new scan |
+| **Scanned URL + scan result** (score, triggered patterns, title/H1, and for each finding one short measured line and up to five places on the page) | Every scan you run on the web/API | To render the result, the shareable permalink, and the per-domain badge | ~90 days for the result payload (KV TTL); the per-domain score-history point lives up to 1 year, refreshed on each new scan |
 | **Your email address** | Only if you start **monitoring** a domain (`POST /api/watch`) or request a dashboard sign-in link (`POST /api/dashboard/link`) | To send regression alerts ("your score dropped") and the sign-in link you asked for. We store it hashed (SHA-256) in the lookup index. | Until you unsubscribe; otherwise up to 1 year |
 | **Dashboard sign-in session** (`sd_session` cookie) | Only after you click an emailed sign-in link | To keep you signed in to the agency dashboard. It is a single HttpOnly, Secure, SameSite=Lax cookie holding a signed token, not an advertising/tracking ID. | 30 days, or until you sign out |
 | **Sign-in / confirmation link tokens** | When you request a dashboard link or start monitoring | Single-use tokens that verify the emailed link | 15 minutes (sign-in) / 7 days (monitoring confirmation) |
 | **Per-IP and per-email rate-limit counters** | Every API request / email send | Abuse, cost, and inbox-spam protection | 60 seconds to 1 hour |
 | **Anonymous aggregate statistics** (score distribution, category averages) | First stored scan per domain per year | Leaderboard and percentiles; each domain contributes once (re-scans within the year add history only) | Indefinite; contains no URLs or emails |
 
-We do **not** store full page content, screenshots (unless you explicitly request
-one in a scan, and even then it is not persisted to the directory), advertising or
-cross-site tracking identifiers, or behavioural profiles. The only cookie we set
+A place is a CSS selector and a position in pixels. The measured line can quote a few
+words from the page, such as three buzzwords it uses. With the result we also keep an
+outline of the page: grey boxes where its blocks are, with no text and no images in
+them.
+
+The picture of the page you see after a scan goes to your browser only. It stays there
+until you close the tab, and we keep no copy. Anyone who opens a shared link sees the
+outline instead.
+
+We do **not** store full page content, screenshots, advertising or cross-site
+tracking identifiers, or behavioural profiles. The only cookie we set
 is the functional `sd_session` sign-in cookie described above, and only after you
 deliberately sign in to the dashboard. We do not use third-party analytics that
 profile you.

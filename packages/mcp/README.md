@@ -5,7 +5,7 @@
 Part of [slop-detect](https://slop-detect.com): the versioned fingerprint that catches Cursor / v0 / Lovable template slop in the wild (live catalogue: [`/api/patterns`](https://slop-detect.com/api/patterns)). This package wraps the live `slop-detect.com` API as a [Model Context Protocol](https://modelcontextprotocol.io) server, so **Claude Code, Cursor, and Windsurf** can audit and de-slop pages without a browser or API key.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Closed-Loop Anti-Slop Engineering Workflow (MCP + CI Gate)" width="100%" />
+  <img src="https://raw.githubusercontent.com/ravidsrk/slop-detect/main/apps/web/public/media/docs-ci-mcp-loop.png" alt="Three places to catch it: in your coding assistant while you build, in a check on the pull request, and in an email after it ships" width="100%" />
 </p>
 
 ## Tools
@@ -21,6 +21,8 @@ The same seven tools, with the same arguments, are served by this npm server and
 | `lint_design_md` | `{ design_md }` | Lints DESIGN.md text locally (broken refs, contrast below 4.5:1, orphaned tokens, specVersion). No page fetch and no score change. |
 | `diff_design_md` | `{ base_design_md, head_design_md }` | Diffs two DESIGN.md documents. A removed or changed token is breaking. No page fetch. |
 | `extract_design_system` | `{ url?, scan_id?, observed?, name?, format? }` | Extracts a starter Google Labs `DESIGN.md` and/or DTCG `2025.10` `tokens.json` from what a live page renders (or from `observed` tokens). `format`: `design_md` (default), `dtcg` or `both`. |
+
+In chat apps that support MCP Apps, `scan_page`, `check_aeo` and `check_design_system` also show their result as a card: the score on its 0–100 scale, each finding with its reason and its fix, and a button that asks the chat to make the fixes.
 
 Misspelled or unknown arguments come back as an error naming the field. Older argument names (`content`, `base`/`head`, `designMd`, `copy: true`, `mode: "avoid"`) are still accepted.
 

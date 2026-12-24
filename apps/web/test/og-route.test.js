@@ -5,15 +5,23 @@ import { test, expect, vi, beforeEach } from 'vitest';
 const mock = vi.hoisted(() => ({
   idleSessionId: null,
   calls: { sessions: 0, connect: 0, launch: 0 },
+  steps: [],
   screenshotBytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
 }));
 
 function makePage() {
   return {
     setViewport: async () => {},
-    setContent: async () => {},
-    evaluate: async () => {},
-    screenshot: async () => mock.screenshotBytes,
+    setContent: async () => {
+      mock.steps.push('content');
+    },
+    evaluate: async (script) => {
+      if (/document\.fonts\.ready/.test(String(script))) mock.steps.push('fonts');
+    },
+    screenshot: async () => {
+      mock.steps.push('screenshot');
+      return mock.screenshotBytes;
+    },
   };
 }
 
@@ -93,6 +101,7 @@ function ogCtx(id, env, url = 'https://slop-detect.com/og/abc123def456.png', ip 
 beforeEach(() => {
   mock.idleSessionId = null;
   mock.calls = { sessions: 0, connect: 0, launch: 0 };
+  mock.steps = [];
 });
 
 test('SCAN_DISABLED serves the static fallback without launching a browser', async () => {
@@ -131,6 +140,12 @@ test('cache miss with a valid id launches at most once', async () => {
   expect(res.headers.get('Content-Type')).toBe('image/png');
   expect(mock.calls.launch).toBe(1);
   expect(mock.calls.connect).toBe(0);
+});
+
+test('the picture is taken after the typefaces are ready', async () => {
+  const kv = makeKv({ 'r:abc123def456': JSON.stringify(slim) });
+  await onRequestGet(ogCtx('abc123def456', { RESULTS: kv, BROWSER: {} }));
+  expect(mock.steps).toEqual(['content', 'fonts', 'screenshot']);
 });
 
 test('cache hit never launches a browser', async () => {

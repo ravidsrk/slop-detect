@@ -14,7 +14,7 @@
 //     (scan/navigation failure) (MNR-3)
 
 import { test, expect, vi, beforeEach } from 'vitest';
-import { onRequestPost } from '../functions/api/scan.ts';
+import { explainFailure, onRequestPost } from '../functions/api/scan.ts';
 import * as shared from '../functions/_shared.ts';
 
 // Shared, mutable mock state. vi.hoisted runs before the vi.mock factory and the
@@ -26,7 +26,9 @@ const mock = vi.hoisted(() => ({
   launchError: null, // if set, puppeteer.launch throws (binding/runtime failure)
   gotoError: null, // if set, page.goto throws (navigation failure)
   gotoNullish: false, // if set, page.goto rejects with undefined (binding-level failure)
+  outline: null, // what the page map script returns; every other script gets pageData
   evalError: null, // if set, page.evaluate throws (page crashed)
+  frozen: null, // if set, page.evaluate never answers; closing the browser rejects it
   screenshotError: null, // if set, page.screenshot throws (handled, non-fatal)
   idleSessionId: null, // when set, acquireBrowser should connect instead of launch
   pageCloseCount: 0, // page.close() calls — tabs must not leak into reused sessions
@@ -45,8 +47,12 @@ function makeMockBrowser() {
         return { url: () => mock.gotoResponseUrl };
       },
       waitForNetworkIdle: async () => {},
-      evaluate: async () => {
+      evaluate: async (script) => {
         if (mock.evalError) throw mock.evalError;
+        if (mock.frozen) return new Promise((_, reject) => (mock.frozen.end = reject));
+        if (mock.outline && String(script).startsWith('(async function (spots')) {
+          return mock.outline;
+        }
         return mock.pageData;
       },
       screenshot: async () => {
@@ -58,7 +64,9 @@ function makeMockBrowser() {
       },
     }),
     disconnect: async () => {},
-    close: async () => {},
+    close: async () => {
+      mock.frozen?.end?.(new Error('Protocol error (Runtime.callFunctionOn): Target closed'));
+    },
   };
 }
 
@@ -161,7 +169,9 @@ beforeEach(() => {
   mock.launchError = null;
   mock.gotoError = null;
   mock.gotoNullish = false;
+  mock.outline = null;
   mock.evalError = null;
+  mock.frozen = null;
   mock.screenshotError = null;
   mock.idleSessionId = null;
   mock.pageCloseCount = 0;
@@ -351,6 +361,87 @@ test('screenshot:true returns a base64 jpeg data URL', async () => {
 });
 
 // ── Error contract (MNR-3 + the documented 400/422/500/502 states) ───────────
+
+// ── The picture for the person who scanned ──────────────────────────────────
+
+const PAGE_MAP = {
+  width: 1280,
+  height: 4200,
+  base: 9,
+  blocks: [[100, 100, 600, 60, 'h', 1]],
+};
+
+test('picture: true returns the outline and the picture, and stores only the outline', async () => {
+  mock.outline = PAGE_MAP;
+  const kv = makeKv();
+  const res = await onRequestPost({
+    request: postReq({ url: 'https://acme.example.com', picture: true }),
+    env: { BROWSER: {}, RESULTS: kv },
+  });
+  const r = await res.json();
+  expect(r.outline.blocks).toHaveLength(1);
+  expect(r.picture.length).toBeGreaterThan(0);
+  for (const part of r.picture) expect(part.src).toMatch(/^data:image\/jpeg;base64,/);
+  expect(r.unsaved, 'it was saved, so there is a page to open').toBeUndefined();
+
+  const stored = [...kv.store.values()].map(String);
+  expect(JSON.parse(kv.store.get(`r:${r.id}`)).page.blocks).toHaveLength(1);
+  expect(stored.filter((v) => /data:image|"picture"|"unsaved"/.test(v))).toEqual([]);
+
+  // The next person gets the saved result, and nothing of the picture.
+  const again = await onRequestPost({
+    request: postReq({ url: 'https://acme.example.com', picture: true }),
+    env: { BROWSER: {}, RESULTS: kv },
+  });
+  const cached = await again.json();
+  expect([cached.cached, cached.id]).toEqual([true, r.id]);
+  expect(cached.picture).toBeUndefined();
+});
+
+test('a private scan comes back finished, because it has no page of its own', async () => {
+  mock.outline = PAGE_MAP;
+  const kv = makeKv();
+  const ask = async (body) => {
+    const request = postReq({ url: 'https://acme.example.com', share: false, ...body });
+    return (await onRequestPost({ request, env: { BROWSER: {}, RESULTS: kv } })).json();
+  };
+  const r = await ask({ picture: true });
+  expect(r.id).toBeUndefined();
+  expect(r.unsaved.html).toContain('acme.example.com');
+  expect(r.unsaved.html).toContain(`>${r.score}<small>/100</small>`);
+  expect(() => new Function(r.unsaved.script)).not.toThrow();
+  expect(r.picture.length).toBeGreaterThan(0);
+  expect(
+    [...kv.store.keys()].filter((k) => /^(r|d|h|scancache):/.test(k)),
+    'nothing is kept'
+  ).toEqual([]);
+
+  const plain = await ask({});
+  for (const extra of ['outline', 'picture', 'unsaved'])
+    expect(plain[extra], extra).toBeUndefined();
+});
+
+test('a result that could not be saved is shown in place, and never handed to the next person', async () => {
+  mock.outline = PAGE_MAP;
+  const kv = makeKv();
+  const { put } = kv;
+  const ask = async () => {
+    const request = postReq({ url: 'https://acme.example.com', picture: true });
+    return (await onRequestPost({ request, env: { BROWSER: {}, RESULTS: kv } })).json();
+  };
+  kv.put = async (k, v) => {
+    if (k.startsWith('r:')) throw new Error('KV is down');
+    return put(k, v);
+  };
+  const first = await ask();
+  expect([first.id, typeof first.unsaved.html]).toEqual([undefined, 'string']);
+
+  // The same page again, once storage works: a scan of its own, with a page to open.
+  kv.put = put;
+  const second = await ask();
+  expect(second.cached).toBeUndefined();
+  expect(kv.store.has(`r:${second.id}`)).toBe(true);
+});
 
 test('500 when the BROWSER binding is missing', async () => {
   const res = await onRequestPost({
@@ -715,6 +806,55 @@ test('502 when navigation throws', async () => {
   expect(r.error).toMatch(/Navigation timeout/);
 });
 
+test('a failure is explained in words, not with what the browser said', async () => {
+  const cases = {
+    address_not_found: 'net::ERR_NAME_NOT_RESOLVED at https://acme.example.com/',
+    bad_certificate: 'net::ERR_CERT_DATE_INVALID at https://acme.example.com/',
+    site_unreachable: 'net::ERR_CONNECTION_REFUSED at https://acme.example.com/',
+    page_timeout: 'Navigation timeout of 30000 ms exceeded',
+    scan_failed: 'Execution context was destroyed',
+  };
+  for (const [code, raw] of Object.entries(cases)) {
+    const { message, hint, ...rest } = explainFailure(raw);
+    expect(rest).toEqual({ code });
+    for (const line of [message, hint]) {
+      expect(line, code).toMatch(/^[A-Z].*[.]$/);
+      expect(line, code).not.toMatch(/net::|ERR_|https?:|context|\bms\b/i);
+    }
+  }
+
+  mock.gotoError = new Error(cases.address_not_found);
+  const res = await onRequestPost({
+    request: postReq({ url: 'https://acme.example.com' }),
+    env: { BROWSER: {} },
+  });
+  const r = await res.json();
+  expect(res.status).toBe(502);
+  expect(r).toMatchObject({ error: cases.address_not_found, code: 'address_not_found' });
+  expect(r.message).toContain("couldn't find a site");
+});
+
+test('a page that freezes the browser: an answer after a minute, not never', async () => {
+  vi.useFakeTimers();
+  try {
+    mock.frozen = {};
+    let res;
+    const env = { BROWSER: {} };
+    const scan = onRequestPost({ request: postReq({ url: 'https://acme.example.com' }), env });
+    void scan.then((r) => (res = r));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(res, 'slow pages get their minute').toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(res?.status).toBe(502);
+    expect(await res.json()).toMatchObject({
+      code: 'page_timeout',
+      message: 'The page took too long to load.',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('502 when puppeteer.launch fails', async () => {
   mock.launchError = new Error('Browser binding unavailable');
   const res = await onRequestPost({
@@ -752,6 +892,31 @@ test('502 keeps the detail of a string rejection (no .message, non-null)', async
   expect(res.status).toBe(502);
   const r = await res.json();
   expect(r.error).toBe('plain string failure from the binding');
+});
+
+test('a DESIGN.md that is missing, unreadable or did not load are three different answers', async () => {
+  const at = 'https://acme.example.com/DESIGN.md';
+  const reply = (body, status = 200) => new Response(body, { status });
+  for (const [what, answer, source, stored] of [
+    ['no such file', reply('Not found', 404), null, 'missing'],
+    ['an app that answers with its own page', reply('\n<!DOCTYPE html><p>Hi'), null, 'missing'],
+    ['a file without rules', reply('# Our design\n\nWe like green.'), at, 'empty'],
+    ['a firewall', reply('Forbidden', 403), null, 'unreachable'],
+    ['a timeout', null, null, 'unreachable'],
+  ]) {
+    const spy = vi.spyOn(shared, 'fetchAllowedUrl').mockResolvedValue(answer);
+    const kv = makeKv();
+    const res = await onRequestPost({
+      request: postReq({ url: 'https://acme.example.com', designMd: true }),
+      env: { BROWSER: {}, RESULTS: kv },
+    });
+    const r = await res.json();
+    spy.mockRestore();
+    expect(r.system.source, what).toBe(source);
+    expect(r.system.unreachable, what).toBe(stored === 'unreachable' ? true : undefined);
+    if (r.system.unreachable) expect(r.system.message, what).toContain(`${at} did not load`);
+    expect(JSON.parse(kv.store.get(`r:${r.id}`)).noDesignMd, what).toBe(stored);
+  }
 });
 
 test('DESIGN.md fetch stream-caps oversized bodies without buffering past 200KB', async () => {

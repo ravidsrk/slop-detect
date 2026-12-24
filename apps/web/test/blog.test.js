@@ -45,6 +45,18 @@ test('/blog/<slug>.md serves the raw markdown twin', async () => {
   expect(md).toMatch(/^# How the slop score works/);
 });
 
+test('every post opens with a drawing, and an old one says what has changed since', async () => {
+  const pageOf = async (slug) =>
+    (await postGet({ params: { slug }, request: req(`/blog/${slug}`) })).text();
+  for (const post of POSTS) {
+    const [html, md] = await Promise.all([pageOf(post.slug), pageOf(`${post.slug}.md`)]);
+    expect(html, post.slug).toMatch(/<figure class="fg">[\s\S]*?<\/figure>/);
+    expect(html.includes('Since this was written'), post.slug).toBe(Boolean(post.note));
+    expect(md.includes(`**Update:** ${post.note}`), post.slug).toBe(Boolean(post.note));
+  }
+  expect(POSTS.some((post) => post.note)).toBe(true);
+});
+
 test('unknown slug returns 404', async () => {
   const res = await postGet({ params: { slug: 'nope' }, request: req('/blog/nope') });
   expect(res.status).toBe(404);
@@ -115,4 +127,15 @@ test('the blog dogfoods its own detector (no slop fonts, no gradient text, no pu
     // the lone purple lives only in the data-avatar palette (_theme); never on the blog
     expect(html, `${label}: no purple accent`).not.toMatch(/#7A4D9A/i);
   }
+});
+
+test('an unknown post gets a page with the posts that exist, a .md gets plain text', async () => {
+  const res = await postGet({ params: { slug: 'nope' }, request: req('/blog/nope') });
+  expect(res.headers.get('Content-Type')).toMatch(/text\/html/);
+  const html = await res.text();
+  expect(html).toContain('noindex');
+  for (const p of POSTS) expect(html).toContain(`/blog/${p.slug}"`);
+  const md = await postGet({ params: { slug: 'nope.md' }, request: req('/blog/nope.md') });
+  expect(md.status).toBe(404);
+  expect(md.headers.get('Content-Type')).toMatch(/text\/plain/);
 });

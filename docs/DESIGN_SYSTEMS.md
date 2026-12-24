@@ -3,7 +3,7 @@
 The **System Axis** answers a question that absolute template detectors cannot: **"Does this live page honor its own declared design system?"**
 
 <p align="center">
-  <img src="../apps/web/public/media/docs-design-md-drift.png" alt="DESIGN.md System Compliance vs. Live DOM Drift" width="100%" />
+  <img src="../apps/web/public/media/docs-design-md-drift.png" alt="What a DESIGN.md declares next to what the page shows: another typeface, and a purple button with rounder corners" width="100%" />
 </p>
 
 By checking rendered DOM styles against a site's declared [`DESIGN.md`](https://github.com/google-labs-code/design.md) or W3C Design Tokens Community Group ([DTCG `2025.10`](https://www.w3.org/TR/2025/CRD-design-tokens-format-module-20251028/)) `tokens.json`, Slop Detector catches off-palette CTA colors, undeclared fonts, rogue corner radii, and off-grid spacing—while automatically waiving intentional brand choices so bespoke design systems are never penalized as "slop."
@@ -40,14 +40,14 @@ The System axis evaluates **9 checks** ([`spec/system.md`](../spec/system.md)) a
 | Check ID | Weight | What It Verifies in the Live DOM |
 | --- | --- | --- |
 | `fonts.declared` | 25 | Every rendered heading, body, and mono `font-family` appears in `DESIGN.md`. |
-| `colors.cta` | 20 | Primary button/CTA fills match declared palette tokens within perceptual OKLab $\Delta E_{\text{OK}} \le 0.03$. |
-| `colors.surface` | 15 | Page and card background surfaces match declared surface tokens ($\Delta E_{\text{OK}} \le 0.03$). |
-| `colors.text` | 15 | Primary and muted text colors match declared ink tokens ($\Delta E_{\text{OK}} \le 0.03$). |
-| `radii.scale` | 15 | Card, button, and input `border-radius` values sit within $\pm 2\text{px}$ of the declared radius scale. |
-| `shadows.scale` | 10 | Box-shadow elevations match declared shadow tokens (or remain `none` when shadows are forbidden). |
-| `coverage.color` | 0 *(info)* | Share of all rendered DOM colors covered by declared tokens. |
-| `coverage.font` | 0 *(info)* | Share of rendered text nodes covered by declared font families. |
-| `coverage.spacing` | 0 *(info)* | Share of rendered padding/gap values aligned to the declared spacing grid. |
+| `colors.cta` | 20 | Every button fill matches a declared color in perceptual OKLab ($\Delta E_{\text{OK}} \le 0.02$; up to $0.05$ passes as a near miss). |
+| `colors.surface` | 10 | The page background matches a declared color, by the same measure. |
+| `colors.headings` | 10 | At least half of the heading colors match a declared color, by the same measure. |
+| `radii.scale` | 10 | Corner radii, on all four corners, sit within $\pm 2\text{px}$ of the declared scale. |
+| `spacing.scale` | 10 | Rendered spacing sits within $\pm 1\text{px}$ of the declared spacing scale. |
+| `typography.scale` | 10 | Rendered font sizes sit within $\pm 0.5\text{px}$ of the declared type scale. |
+| `typography.styles` | 5 | Family, size and weight together match a declared text style. |
+| `contrast.componentPairs` | 0 *(info)* | Declared text and background pairs of a component reach 4.5:1 (WCAG AA). |
 
 > [!TIP]
 > **Perceptual CSS Color 4 Matching:** Both `DESIGN.md` and the browser extractor normalize `rgb()`, `hsl()`, `oklch()`, `oklab()`, `color(display-p3 ...)`, and `color-mix()` into **OKLab** so `oklch(0.62 0.19 145)` and its hex equivalent `#22c55e` match with zero false drift.

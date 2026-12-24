@@ -3,7 +3,8 @@
 // golden.test.js pins whole-page behavior on 2 fixtures; this file pins that
 // EVERY design-pattern extractor fires on a page built to exhibit it — one
 // positive-detection case per pattern ID. Cases scan their fixture once (cached
-// per file) and assert the pattern triggers with non-empty evidence.
+// per file) and assert the pattern triggers with non-empty evidence. A rule that costs
+// points also has to say what it found, and where, because the result page marks it there.
 //
 // Same gating as golden.test.js: needs Playwright + Chromium, so it runs under
 // RUN_GOLDEN=1 (locally + the CI "Smoke test CLI" job, which is required on
@@ -13,7 +14,7 @@
 
 import { test, expect } from 'vitest';
 import { scanUrl } from '../src/index.ts';
-import { PATTERNS } from '@slop-detect/core';
+import { PATTERNS, whereFound } from '@slop-detect/core';
 
 const RUN = process.env.RUN_GOLDEN === '1';
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url).href;
@@ -76,6 +77,9 @@ const CASES = [
   ['unthemed_browser_surfaces', 'pat-unthemed_browser_surfaces.html'],
 ];
 
+// These three are about the page as a whole, so there is no one place to mark.
+const WHOLE_PAGE = ['perma_dark_mode', 'cream_default_bg', 'flat_type_hierarchy'];
+
 for (const [id, fx] of CASES) {
   const retired = PATTERNS.find((p) => p.id === id)?.status === 'retired';
   test(
@@ -96,6 +100,12 @@ for (const [id, fx] of CASES) {
         (k) => k !== 'triggered' && k !== 'error'
       );
       expect(evKeys.length).toBeGreaterThan(0);
+
+      if (hit.weight === 0) return;
+      expect(hit.found, 'what was measured, as a sentence').toMatch(/^\S.{8,160}\.$/);
+      const places = whereFound(hit).filter((place) => place.r);
+      if (WHOLE_PAGE.includes(id)) expect(places).toEqual([]);
+      else expect(places.length, 'places to mark').toBeGreaterThan(0);
     }
   );
 }

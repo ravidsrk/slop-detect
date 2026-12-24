@@ -1,0 +1,1432 @@
+{
+  "generatedBy": "apps/web/specimen/build.mjs",
+  "definitionsVersion": "2026.11",
+  "before": {
+    "score": 41,
+    "tier": "Heavy",
+    "grade": "F",
+    "habits": 9
+  },
+  "after": {
+    "score": 0,
+    "tier": "Clean",
+    "grade": "A+"
+  },
+  "views": {
+    "desktop": {
+      "width": 1280,
+      "height": 1118,
+      "marks": [
+        {
+          "habits": [
+            {
+              "id": "slop_fonts",
+              "label": "Default font",
+              "points": 8
+            }
+          ],
+          "tag": "below-end",
+          "left": 69.91,
+          "top": 2.19,
+          "width": 25.72,
+          "height": 1.7
+        },
+        {
+          "habits": [
+            {
+              "id": "hero_eyebrow_pill",
+              "label": "Beta pill",
+              "points": 5
+            },
+            {
+              "id": "ai_sparkle_badges",
+              "label": "Sparkle",
+              "points": 3
+            }
+          ],
+          "tag": "after",
+          "left": 44.29,
+          "top": 12.52,
+          "width": 11.43,
+          "height": 3.31
+        },
+        {
+          "habits": [
+            {
+              "id": "gradient_text",
+              "label": "Gradient text",
+              "points": 6
+            }
+          ],
+          "tag": "after",
+          "left": 25.07,
+          "top": 24.28,
+          "width": 49.87,
+          "height": 7.33
+        },
+        {
+          "habits": [
+            {
+              "id": "gradient_backgrounds",
+              "label": "Gradient background",
+              "points": 4
+            }
+          ],
+          "tag": "inside-start",
+          "left": 0,
+          "top": 6.08,
+          "width": 100,
+          "height": 47.39
+        },
+        {
+          "habits": [
+            {
+              "id": "purple_accent",
+              "label": "Purple button",
+              "points": 4
+            },
+            {
+              "id": "colored_glows",
+              "label": "Glow",
+              "points": 4
+            }
+          ],
+          "tag": "before",
+          "left": 34.78,
+          "top": 42.03,
+          "width": 16.62,
+          "height": 4.83
+        },
+        {
+          "habits": [
+            {
+              "id": "icon_card_grid",
+              "label": "Icon cards",
+              "points": 4
+            }
+          ],
+          "tag": "above-start",
+          "left": 4.38,
+          "top": 59.38,
+          "width": 91.25,
+          "height": 18.66
+        },
+        {
+          "habits": [
+            {
+              "id": "stat_banner",
+              "label": "Stat row",
+              "points": 3
+            }
+          ],
+          "tag": "above-start",
+          "left": 4.38,
+          "top": 88.24,
+          "width": 91.25,
+          "height": 5.01
+        }
+      ]
+    },
+    "phone": {
+      "width": 390,
+      "height": 640,
+      "marks": [
+        {
+          "habits": [
+            {
+              "id": "slop_fonts",
+              "label": "Default font",
+              "points": 8
+            }
+          ],
+          "tag": "after",
+          "left": 5.13,
+          "top": 2.5,
+          "width": 32.18,
+          "height": 4.38
+        },
+        {
+          "habits": [
+            {
+              "id": "hero_eyebrow_pill",
+              "label": "Beta pill",
+              "points": 5
+            },
+            {
+              "id": "ai_sparkle_badges",
+              "label": "Sparkle",
+              "points": 3
+            }
+          ],
+          "tag": "after",
+          "left": 31.25,
+          "top": 16.25,
+          "width": 37.5,
+          "height": 5.78
+        },
+        {
+          "habits": [
+            {
+              "id": "gradient_text",
+              "label": "Gradient text",
+              "points": 6
+            }
+          ],
+          "tag": "below-start",
+          "left": 26.19,
+          "top": 32.71,
+          "width": 62.15,
+          "height": 15.06
+        },
+        {
+          "habits": [
+            {
+              "id": "gradient_backgrounds",
+              "label": "Gradient background",
+              "points": 4
+            }
+          ],
+          "tag": "inside-start",
+          "left": 0,
+          "top": 9.38,
+          "width": 100,
+          "height": 77.2
+        },
+        {
+          "habits": [
+            {
+              "id": "purple_accent",
+              "label": "Purple button",
+              "points": 4
+            },
+            {
+              "id": "colored_glows",
+              "label": "Glow",
+              "points": 4
+            }
+          ],
+          "tag": "below-start",
+          "left": 22.72,
+          "top": 70.95,
+          "width": 54.56,
+          "height": 8.13
+        },
+        {
+          "habits": [
+            {
+              "id": "icon_card_grid",
+              "label": "Icon cards",
+              "points": 4
+            }
+          ],
+          "tag": "above-start",
+          "left": 5.13,
+          "top": 91.58,
+          "width": 89.74,
+          "height": 8.42
+        }
+      ]
+    }
+  },
+  "outlines": {
+    "before": {
+      "width": 1280,
+      "height": 1118,
+      "base": 9,
+      "blocks": [
+        [
+          56,
+          20,
+          125,
+          28,
+          "t",
+          1
+        ],
+        [
+          895,
+          25,
+          62,
+          19,
+          "t",
+          3
+        ],
+        [
+          991,
+          25,
+          50,
+          19,
+          "t",
+          3
+        ],
+        [
+          1075,
+          25,
+          78,
+          19,
+          "t",
+          3
+        ],
+        [
+          1187,
+          25,
+          37,
+          19,
+          "t",
+          3
+        ],
+        [
+          586,
+          149,
+          108,
+          19,
+          "t",
+          2
+        ],
+        [
+          355,
+          198,
+          571,
+          82,
+          "h",
+          1
+        ],
+        [
+          321,
+          271,
+          638,
+          82,
+          "h",
+          1
+        ],
+        [
+          348,
+          377,
+          585,
+          55,
+          "t",
+          3,
+          2
+        ],
+        [
+          473,
+          486,
+          157,
+          20,
+          "t",
+          9
+        ],
+        [
+          703,
+          487,
+          103,
+          20,
+          "t",
+          1
+        ],
+        [
+          85,
+          761,
+          138,
+          25,
+          "h",
+          1
+        ],
+        [
+          85,
+          796,
+          305,
+          45,
+          "t",
+          3,
+          2
+        ],
+        [
+          482,
+          761,
+          177,
+          25,
+          "h",
+          1
+        ],
+        [
+          482,
+          796,
+          309,
+          45,
+          "t",
+          3,
+          2
+        ],
+        [
+          880,
+          761,
+          175,
+          25,
+          "h",
+          1
+        ],
+        [
+          880,
+          796,
+          289,
+          45,
+          "t",
+          3,
+          2
+        ],
+        [
+          198,
+          986,
+          104,
+          56,
+          "h",
+          1
+        ],
+        [
+          203,
+          1042,
+          95,
+          20,
+          "t",
+          3
+        ],
+        [
+          566,
+          986,
+          148,
+          56,
+          "h",
+          1
+        ],
+        [
+          613,
+          1042,
+          54,
+          20,
+          "t",
+          3
+        ],
+        [
+          963,
+          986,
+          132,
+          56,
+          "h",
+          1
+        ],
+        [
+          961,
+          1042,
+          136,
+          20,
+          "t",
+          3
+        ]
+      ]
+    },
+    "after": {
+      "width": 1280,
+      "height": 1118,
+      "base": 7,
+      "blocks": [
+        [
+          56,
+          26,
+          102,
+          36,
+          "h",
+          1
+        ],
+        [
+          829,
+          38,
+          101,
+          22,
+          "t",
+          1
+        ],
+        [
+          970,
+          38,
+          50,
+          22,
+          "t",
+          1
+        ],
+        [
+          1059,
+          38,
+          165,
+          22,
+          "t",
+          1
+        ],
+        [
+          56,
+          109,
+          164,
+          110,
+          "h",
+          1
+        ],
+        [
+          56,
+          197,
+          367,
+          110,
+          "h",
+          1
+        ],
+        [
+          56,
+          286,
+          440,
+          110,
+          "h",
+          1
+        ],
+        [
+          56,
+          374,
+          201,
+          110,
+          "h",
+          1
+        ],
+        [
+          56,
+          501,
+          468,
+          26,
+          "h",
+          1
+        ],
+        [
+          56,
+          533,
+          477,
+          26,
+          "h",
+          1
+        ],
+        [
+          56,
+          565,
+          190,
+          26,
+          "h",
+          1
+        ],
+        [
+          84,
+          645,
+          190,
+          24,
+          "t",
+          7
+        ],
+        [
+          688,
+          148,
+          297,
+          46,
+          "h",
+          1
+        ],
+        [
+          688,
+          198,
+          353,
+          22,
+          "t",
+          1
+        ],
+        [
+          688,
+          259,
+          34,
+          20,
+          "t",
+          1
+        ],
+        [
+          970,
+          259,
+          46,
+          20,
+          "t",
+          1
+        ],
+        [
+          1087,
+          259,
+          48,
+          20,
+          "t",
+          1
+        ],
+        [
+          1203,
+          259,
+          37,
+          20,
+          "t",
+          1
+        ],
+        [
+          688,
+          310,
+          165,
+          24,
+          "t",
+          1
+        ],
+        [
+          995,
+          310,
+          21,
+          24,
+          "t",
+          1
+        ],
+        [
+          1089,
+          310,
+          46,
+          24,
+          "t",
+          1
+        ],
+        [
+          1210,
+          302,
+          30,
+          36,
+          "h",
+          1
+        ],
+        [
+          688,
+          367,
+          97,
+          24,
+          "t",
+          1
+        ],
+        [
+          1089,
+          367,
+          46,
+          24,
+          "t",
+          1
+        ],
+        [
+          1210,
+          359,
+          30,
+          36,
+          "h",
+          1
+        ],
+        [
+          688,
+          424,
+          80,
+          24,
+          "t",
+          1
+        ],
+        [
+          1089,
+          424,
+          46,
+          24,
+          "t",
+          1
+        ],
+        [
+          1195,
+          416,
+          45,
+          36,
+          "h",
+          1
+        ],
+        [
+          688,
+          481,
+          171,
+          24,
+          "t",
+          1
+        ],
+        [
+          1089,
+          481,
+          46,
+          24,
+          "t",
+          1
+        ],
+        [
+          1195,
+          473,
+          45,
+          36,
+          "h",
+          1
+        ],
+        [
+          688,
+          538,
+          116,
+          24,
+          "t",
+          1
+        ],
+        [
+          1089,
+          538,
+          46,
+          24,
+          "t",
+          1
+        ],
+        [
+          1210,
+          530,
+          30,
+          36,
+          "h",
+          1
+        ],
+        [
+          702,
+          595,
+          94,
+          24,
+          "t",
+          9
+        ],
+        [
+          995,
+          595,
+          21,
+          24,
+          "t",
+          9
+        ],
+        [
+          1079,
+          595,
+          56,
+          24,
+          "t",
+          9
+        ],
+        [
+          1195,
+          587,
+          45,
+          36,
+          "h",
+          9
+        ],
+        [
+          56,
+          819,
+          993,
+          55,
+          "h",
+          9
+        ],
+        [
+          56,
+          870,
+          878,
+          55,
+          "h",
+          9
+        ]
+      ]
+    }
+  },
+  "scan": {
+    "url": "https://loafbook.example/",
+    "finalUrl": "https://loafbook.example/",
+    "title": "Loafbook",
+    "h1": "Supercharge your wholesale workflow",
+    "score": 41,
+    "tier": "Heavy",
+    "grade": "F",
+    "verdict": "Dense concentration of default-template patterns.",
+    "patternsFlagged": 11,
+    "patternsTotal": 45,
+    "definitionsVersion": "2026.11",
+    "patterns": [
+      {
+        "id": "slop_fonts",
+        "label": "AI-default font stack (Inter / Geist / Space Grotesk / Instrument Serif)",
+        "short": "Slop fonts",
+        "weight": 8,
+        "triggered": true,
+        "evidence": {
+          "slopCount": 37,
+          "primaryCount": 37,
+          "secondaryCount": 0,
+          "total": 37,
+          "ratio": 1,
+          "heroIsSlop": true,
+          "heroFam": "Inter, sans-serif",
+          "resolvedHeroFam": "inter",
+          "slopFamilies": [
+            "inter"
+          ],
+          "secondaryOnly": false,
+          "interOrGeistOnly": true,
+          "interLifecycleStatus": "decaying",
+          "accentSerifItalicCount": 0,
+          "locations": [
+            {
+              "selector": "h1",
+              "rect": {
+                "x": 190,
+                "y": 203,
+                "width": 900,
+                "height": 147
+              }
+            },
+            {
+              "selector": "header",
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "width": 1280,
+                "height": 68
+              }
+            },
+            {
+              "selector": "div.brand",
+              "rect": {
+                "x": 56,
+                "y": 20,
+                "width": 125,
+                "height": 28
+              }
+            },
+            {
+              "selector": "nav",
+              "rect": {
+                "x": 895,
+                "y": 25,
+                "width": 329,
+                "height": 19
+              }
+            },
+            {
+              "selector": "span",
+              "rect": {
+                "x": 895,
+                "y": 25,
+                "width": 62,
+                "height": 19
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "h1",
+            "rect": {
+              "x": 190,
+              "y": 203,
+              "width": 900,
+              "height": 147
+            }
+          },
+          {
+            "selector": "header",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 68
+            }
+          },
+          {
+            "selector": "div.brand",
+            "rect": {
+              "x": 56,
+              "y": 20,
+              "width": 125,
+              "height": 28
+            }
+          },
+          {
+            "selector": "nav",
+            "rect": {
+              "x": 895,
+              "y": 25,
+              "width": 329,
+              "height": 19
+            }
+          },
+          {
+            "selector": "span",
+            "rect": {
+              "x": 895,
+              "y": 25,
+              "width": 62,
+              "height": 19
+            }
+          }
+        ]
+      },
+      {
+        "id": "purple_accent",
+        "label": "VibeCode Purple — filled indigo/violet CTAs",
+        "short": "Vibe purple",
+        "weight": 4,
+        "triggered": true,
+        "evidence": {
+          "purpleEls": 3,
+          "filledCtas": 1,
+          "samples": [
+            {
+              "tag": "A",
+              "bg": "rgb(124, 58, 237)"
+            }
+          ],
+          "locations": [
+            {
+              "selector": "a.go",
+              "rect": {
+                "x": 445,
+                "y": 470,
+                "width": 213,
+                "height": 54
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "a.go",
+            "rect": {
+              "x": 445,
+              "y": 470,
+              "width": 213,
+              "height": 54
+            }
+          }
+        ]
+      },
+      {
+        "id": "gradient_text",
+        "label": "Hero gradient text (background-clip:text)",
+        "short": "Gradient text",
+        "weight": 6,
+        "triggered": true,
+        "evidence": {
+          "count": 1,
+          "heroHasGradient": false,
+          "locations": [
+            {
+              "selector": "span.grad",
+              "rect": {
+                "x": 321,
+                "y": 271,
+                "width": 638,
+                "height": 82
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "span.grad",
+            "rect": {
+              "x": 321,
+              "y": 271,
+              "width": 638,
+              "height": 82
+            }
+          }
+        ]
+      },
+      {
+        "id": "gradient_backgrounds",
+        "label": "Gradient-heavy backgrounds (≥15% viewport across ≥2 sections)",
+        "short": "Gradient bgs",
+        "weight": 4,
+        "triggered": true,
+        "evidence": {
+          "gradientAreaRatio": 1,
+          "sections": 2,
+          "elements": 3,
+          "bgElements": 3,
+          "conic": 0,
+          "samples": [
+            {
+              "tag": "SECTION",
+              "areaRatio": 0.662
+            },
+            {
+              "tag": "SPAN",
+              "areaRatio": 0.051
+            },
+            {
+              "tag": "SECTION",
+              "areaRatio": 0.431
+            }
+          ],
+          "locations": [
+            {
+              "selector": "section.hero",
+              "rect": {
+                "x": 0,
+                "y": 68,
+                "width": 1280,
+                "height": 530
+              }
+            },
+            {
+              "selector": "section#features",
+              "rect": {
+                "x": 0,
+                "y": 598,
+                "width": 1280,
+                "height": 345
+              }
+            },
+            {
+              "selector": "span.grad",
+              "rect": {
+                "x": 321,
+                "y": 271,
+                "width": 638,
+                "height": 82
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "section.hero",
+            "rect": {
+              "x": 0,
+              "y": 68,
+              "width": 1280,
+              "height": 530
+            }
+          },
+          {
+            "selector": "section#features",
+            "rect": {
+              "x": 0,
+              "y": 598,
+              "width": 1280,
+              "height": 345
+            }
+          },
+          {
+            "selector": "span.grad",
+            "rect": {
+              "x": 321,
+              "y": 271,
+              "width": 638,
+              "height": 82
+            }
+          }
+        ]
+      },
+      {
+        "id": "colored_glows",
+        "label": "Big colored box-shadow glows (purple/blue/pink)",
+        "short": "Colored glows",
+        "weight": 4,
+        "triggered": true,
+        "evidence": {
+          "glowCount": 1,
+          "locations": [
+            {
+              "selector": "a.go",
+              "rect": {
+                "x": 445,
+                "y": 470,
+                "width": 213,
+                "height": 54
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "a.go",
+            "rect": {
+              "x": 445,
+              "y": 470,
+              "width": 213,
+              "height": 54
+            }
+          }
+        ]
+      },
+      {
+        "id": "centered_hero",
+        "label": "Centered hero in generic sans (Inter-style)",
+        "short": "Centered hero",
+        "weight": 4,
+        "triggered": true,
+        "evidence": {
+          "triggered": true,
+          "fontSize": 68,
+          "centered": true,
+          "slopFont": true,
+          "family": "Inter, sans-serif",
+          "locations": [
+            {
+              "selector": "h1",
+              "rect": {
+                "x": 190,
+                "y": 203,
+                "width": 900,
+                "height": 147
+              }
+            }
+          ]
+        },
+        "locations": [
+          {
+            "selector": "h1",
+            "rect": {
+              "x": 190,
+              "y": 203,
+              "width": 900,
+              "height": 147
+            }
+          }
+        ]
+      },
+      {
+        "id": "hero_eyebrow_pill",
+        "label": "Eyebrow pill above hero (\"Now in beta\" / \"New\")",
+        "short": "Eyebrow pill",
+        "weight": 5,
+        "triggered": true,
+        "evidence": {
+          "triggered": true,
+          "text": "✨ Now in beta",
+          "radius": 999,
+          "locations": [
+            {
+              "selector": "span.pill",
+              "rect": {
+                "x": 567,
+                "y": 140,
+                "width": 146,
+                "height": 37
+              }
+            }
+          ]
+        },
+        "locations": [
+          {
+            "selector": "span.pill",
+            "rect": {
+              "x": 567,
+              "y": 140,
+              "width": 146,
+              "height": 37
+            }
+          }
+        ]
+      },
+      {
+        "id": "icon_card_grid",
+        "label": "Identical feature cards with icon on top",
+        "short": "Icon cards",
+        "weight": 4,
+        "triggered": true,
+        "evidence": {
+          "maxGroupSize": 3,
+          "boxedTiles": 3,
+          "locations": [
+            {
+              "selector": "article.card",
+              "rect": {
+                "x": 56,
+                "y": 664,
+                "width": 373,
+                "height": 209
+              }
+            },
+            {
+              "selector": "article.card",
+              "rect": {
+                "x": 453,
+                "y": 664,
+                "width": 373,
+                "height": 209
+              }
+            },
+            {
+              "selector": "article.card",
+              "rect": {
+                "x": 851,
+                "y": 664,
+                "width": 373,
+                "height": 209
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "article.card",
+            "rect": {
+              "x": 56,
+              "y": 664,
+              "width": 373,
+              "height": 209
+            }
+          },
+          {
+            "selector": "article.card",
+            "rect": {
+              "x": 453,
+              "y": 664,
+              "width": 373,
+              "height": 209
+            }
+          },
+          {
+            "selector": "article.card",
+            "rect": {
+              "x": 851,
+              "y": 664,
+              "width": 373,
+              "height": 209
+            }
+          }
+        ]
+      },
+      {
+        "id": "stat_banner",
+        "label": "Big-number stat banner (\"10k+\", \"99.9%\", \"$2M+\")",
+        "short": "Stat banner",
+        "weight": 3,
+        "triggered": true,
+        "evidence": {
+          "clusterSize": 3,
+          "locations": [
+            {
+              "selector": "b",
+              "rect": {
+                "x": 56,
+                "y": 986,
+                "width": 389,
+                "height": 56
+              }
+            },
+            {
+              "selector": "b",
+              "rect": {
+                "x": 445,
+                "y": 986,
+                "width": 389,
+                "height": 56
+              }
+            },
+            {
+              "selector": "b",
+              "rect": {
+                "x": 835,
+                "y": 986,
+                "width": 389,
+                "height": 56
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "b",
+            "rect": {
+              "x": 56,
+              "y": 986,
+              "width": 389,
+              "height": 56
+            }
+          },
+          {
+            "selector": "b",
+            "rect": {
+              "x": 445,
+              "y": 986,
+              "width": 389,
+              "height": 56
+            }
+          },
+          {
+            "selector": "b",
+            "rect": {
+              "x": 835,
+              "y": 986,
+              "width": 389,
+              "height": 56
+            }
+          }
+        ]
+      },
+      {
+        "id": "ai_sparkle_badges",
+        "label": "AI-sparkle badges (✨ / Sparkles \"magic\" tells)",
+        "short": "AI sparkles",
+        "weight": 3,
+        "triggered": true,
+        "evidence": {
+          "emojiHits": 1,
+          "svgHits": 0,
+          "count": 1,
+          "samples": [
+            "✨ Now in beta"
+          ],
+          "locations": [
+            {
+              "selector": "span.pill",
+              "rect": {
+                "x": 567,
+                "y": 140,
+                "width": 146,
+                "height": 37
+              }
+            }
+          ],
+          "triggered": true
+        },
+        "locations": [
+          {
+            "selector": "span.pill",
+            "rect": {
+              "x": 567,
+              "y": 140,
+              "width": 146,
+              "height": 37
+            }
+          }
+        ]
+      },
+      {
+        "id": "hero_accent_word",
+        "label": "Single inline accent span/italic/color word inside H1",
+        "short": "Hero accent word",
+        "weight": 0,
+        "triggered": true,
+        "evidence": {
+          "h1Text": "Supercharge your wholesale workflow",
+          "accentText": "wholesale workflow",
+          "differedBy": [
+            "gradientClip"
+          ],
+          "triggered": true,
+          "locations": [
+            {
+              "selector": "h1",
+              "rect": {
+                "x": 190,
+                "y": 203,
+                "width": 900,
+                "height": 147
+              }
+            }
+          ]
+        },
+        "locations": [
+          {
+            "selector": "h1",
+            "rect": {
+              "x": 190,
+              "y": 203,
+              "width": 900,
+              "height": 147
+            }
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "id": "slop_fonts",
+        "weight": 8,
+        "scoreDelta": 8
+      },
+      {
+        "id": "purple_accent",
+        "weight": 4,
+        "scoreDelta": 4
+      },
+      {
+        "id": "gradient_text",
+        "weight": 6,
+        "scoreDelta": 6
+      },
+      {
+        "id": "gradient_backgrounds",
+        "weight": 4,
+        "scoreDelta": 4
+      },
+      {
+        "id": "colored_glows",
+        "weight": 4,
+        "scoreDelta": 4
+      },
+      {
+        "id": "centered_hero",
+        "weight": 4,
+        "scoreDelta": 0
+      },
+      {
+        "id": "hero_eyebrow_pill",
+        "weight": 5,
+        "scoreDelta": 5
+      },
+      {
+        "id": "icon_card_grid",
+        "weight": 4,
+        "scoreDelta": 4
+      },
+      {
+        "id": "stat_banner",
+        "weight": 3,
+        "scoreDelta": 3
+      },
+      {
+        "id": "ai_sparkle_badges",
+        "weight": 3,
+        "scoreDelta": 3
+      },
+      {
+        "id": "hero_accent_word",
+        "weight": 0,
+        "scoreDelta": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "ruleId": "slop_fonts_centered_hero_cap",
+        "targetPatternId": "centered_hero",
+        "delta": -4,
+        "reason": "centered_hero overlaps with slop_fonts on hero typography; combined weight capped at 8"
+      }
+    ]
+  }
+}

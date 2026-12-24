@@ -1,21 +1,19 @@
 /** @jsxRuntime automatic @jsxImportSource hono/jsx */
-// GET /score/:domain — the canonical per-domain score hub (the spine).
+// GET /score/:domain: the public page for a domain.
 //
-// One public, crawlable Result per scanned domain: the latest grade, the axes that
-// ran, the breakdown, the competitive analytics, the fixes, and the loop controls
-// (re-scan, claim + monitor, share, embed). Every scan records a timeline point and
-// bumps the global distribution (recordScan in _data.ts), so this page works for
-// ANY scanned domain, not only monitored ones.
+// One crawlable page per scanned domain. Every scan adds a point to its history
+// (recordScan in _data.ts), so it works for any scanned domain, watched or not.
 //
-// The visible shell + composites come from the shared foundation: _brand.ts tokens,
-// _ui.tsx shell (Nav / Footer / MonitorCard), and _result.tsx (the Result body,
-// reused by /r and /report). This page only fetches the persisted record, derives
-// the rank, and composes — it does not re-implement components or re-style tokens.
+// We publish a score only when the owner has confirmed the listing by email. Until then
+// the page is `withheld`: it names the habits and shows category averages, and leaves out
+// the score, grade, tier, points, measurements and picture. It then offers the visitor two
+// useful things to do: scan the site themselves, or claim it.
 //
-// Claim model (MNR-12): the directory backlink to the site is the incentive to CLAIM.
-// It appears only once the owner verifies via the claim form (POST /api/watch
-// { list:true }). Unclaimed domains show the claim form and no backlink, so we never
-// hand SEO juice to an arbitrary URL. Anti-slop by construction (flat light system).
+// The link back to the site is part of the same deal. It appears once the owner confirms
+// (POST /api/watch { list: true }) and is marked rel="ugc nofollow", so an arbitrary scan
+// never earns anyone a link.
+//
+// The body is built from _result.tsx, the same parts /r/:id uses.
 
 import { raw } from 'hono/html';
 import { PATTERNS } from '@slop-detect/core';
@@ -31,30 +29,30 @@ import {
   percentileFromDistribution,
   jsonForScript,
 } from '../_shared.js';
-import { BRAND_FONTS_HEAD, BRAND_CSS } from '../_brand.js';
-import { Nav, Footer, MonitorCard, SectionLedger, UI_CSS } from '../_ui.js';
+import { Frame, Message, MonitorCard, NotADomain, Page } from '../_ui.js';
 import {
   RESULT_CSS,
-  buildResultView,
-  assembleFixPrompt,
-  resultScript,
-  DomainHeader,
-  BigScore,
-  CategoryBars,
-  Breakdown,
-  AxisStrip,
-  SystemAeoCards,
   Analytics,
-  FixesPanel,
+  AxisStrip,
+  BigScore,
   BreakdownUnavailable,
-  ShareEmbed,
   ClaimPanel,
-  ResultLoading,
+  DomainHeader,
+  Findings,
+  FixesPanel,
+  Overview,
+  OverviewNote,
+  PageSheet,
   ResultError,
+  ResultLoading,
+  ShareEmbed,
+  assembleFixPrompt,
+  buildResultView,
+  hasFixes,
+  resultScript,
 } from '../_result.js';
 
 const ORIGIN = 'https://slop-detect.com';
-const CSS = BRAND_CSS + UI_CSS + RESULT_CSS;
 
 const CATEGORY_NAMES: Record<string, string> = {
   'ai-builder': 'AI builders',
@@ -149,47 +147,6 @@ function buildNeighbors(
   };
 }
 
-// Shared document shell. `head` is the per-state <head> content; `script` is the
-// optional inline progressive-enhancement JS.
-function Doc({
-  head,
-  noindex = false,
-  origin = '',
-  domain = '',
-  rescan = false,
-  children,
-  script = null,
-}: {
-  head?: any;
-  noindex?: boolean;
-  origin?: string;
-  domain?: string;
-  rescan?: boolean;
-  children?: any;
-  script?: any;
-}) {
-  return (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1" />
-        {head}
-        {noindex ? <meta name="robots" content="noindex" /> : null}
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        {raw(BRAND_FONTS_HEAD)}
-        <style>{raw(CSS)}</style>
-      </head>
-      <body>
-        <Nav origin={origin} current="" rescan={rescan} />
-        <main>{children}</main>
-        <Footer origin={origin} domain={domain} meta="a fingerprint, not a verdict · MIT" />
-        <div class="flash" id="flash" role="status" aria-live="polite" />
-        {script ? <script>{raw(script)}</script> : null}
-      </body>
-    </html>
-  );
-}
-
 function htmlResponse(node: any, { status = 200, cache = 'public, max-age=120' } = {}) {
   return new Response('<!doctype html>' + node.toString(), {
     status,
@@ -203,60 +160,70 @@ export async function onRequestGet({ params, request, env }) {
   const domain = normalizeDomain(String(params.domain || ''));
 
   if (!domain) {
-    return new Response('Invalid domain', {
-      status: 400,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    });
+    const node = <NotADomain typed={String(params.domain || '')} origin={origin} />;
+    return htmlResponse(node, { status: 400, cache: 'no-store' });
   }
 
-  // ── GAP-FILL preview states (design "Motion and interaction states") ─────────
-  // /score is server-rendered from KV, so these never appear for resolved data;
-  // they are reachable via ?preview= for QA / screenshot capture and are the same
-  // components /r's design loading phase and the scan-failure path reuse.
+  // The loading and failed states never appear for stored data. ?preview= shows them for
+  // checks and screenshots.
   if (preview === 'loading') {
     const node = (
-      <Doc
-        head={<title>{`${domain} · scanning · slop-detect`}</title>}
-        noindex
+      <Page
+        head={
+          <>
+            <title>{`${domain} · scanning · slop-detect`}</title>
+            <meta name="robots" content="noindex" />
+          </>
+        }
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultLoading domain={domain} />
-      </Doc>
+      </Page>
     );
     return htmlResponse(node, { status: 200, cache: 'no-store' });
   }
   if (preview === 'error') {
     const node = (
-      <Doc
-        head={<title>{`${domain} · score unavailable · slop-detect`}</title>}
-        noindex
+      <Page
+        head={
+          <>
+            <title>{`${domain} · score unavailable · slop-detect`}</title>
+            <meta name="robots" content="noindex" />
+          </>
+        }
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultError domain={domain} origin={origin} />
-      </Doc>
+      </Page>
     );
     return htmlResponse(node, { status: 200, cache: 'no-store' });
   }
 
-  // ── error / retry state (GAP-FILL): scoring store unavailable ────────────────
-  // RESULTS binding missing is a misconfiguration, not "never scanned" — surface an
-  // honest retry state rather than a misleading "no scan recorded" 404.
+  // A missing RESULTS binding is a fault on our side, not "never scanned", so say so
+  // instead of returning a misleading 404.
   if (!env.RESULTS) {
     const node = (
-      <Doc
-        head={<title>{`${domain} · score unavailable · slop-detect`}</title>}
-        noindex
+      <Page
+        head={
+          <>
+            <title>{`${domain} · score unavailable · slop-detect`}</title>
+            <meta name="robots" content="noindex" />
+          </>
+        }
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
         <ResultError
           domain={domain}
           origin={origin}
           message="Scoring is temporarily unavailable."
         />
-      </Doc>
+      </Page>
     );
     return htmlResponse(node, { status: 503, cache: 'no-store' });
   }
@@ -327,10 +294,10 @@ export async function onRequestGet({ params, request, env }) {
       }
     : null;
 
-  // ── empty state: never-scanned domain (404 + scan CTA) ───────────────────────
+  // Nobody has scanned this domain yet.
   if (!latest) {
     const node = (
-      <Doc
+      <Page
         head={
           <>
             <title>{`${domain} · slop score · slop-detect`}</title>
@@ -343,27 +310,33 @@ export async function onRequestGet({ params, request, env }) {
         }
         origin={origin}
         domain={domain}
+        mainClass="is-full"
       >
-        <div class="result">
-          <div class="result-section re">
-            <SectionLedger tag="" label="domain record" />
-            <h1 class="re-h" style="margin-top:14px">
-              {domain}
-            </h1>
-            <p class="re-body">No scan recorded for this domain yet.</p>
-            <div class="re-row">
-              <a class="btn btn-primary" href={`${origin}/?url=${encodeURIComponent(domain)}`}>
-                Scan {domain} →
-              </a>
-            </div>
-          </div>
-        </div>
-      </Doc>
+        <Message
+          heading={domain}
+          field={
+            <Frame>
+              <p class="frame-h">Nobody has looked at this page yet.</p>
+              <p class="frame-p">What a scan finds is marked here, each with a reason and a fix.</p>
+            </Frame>
+          }
+        >
+          <p class="lead">No scan recorded for this domain yet. It takes about 10 seconds.</p>
+          <p class="go">
+            <a
+              class="btn btn-primary"
+              href={`${origin}/?url=${encodeURIComponent(domain)}`}
+              data-scan={domain}
+            >
+              Scan {domain}
+            </a>
+          </p>
+        </Message>
+      </Page>
     );
     return htmlResponse(node, { status: 404, cache: 'public, max-age=60' });
   }
 
-  // ── full result ──────────────────────────────────────────────────────────────
   const view = buildResultView(latest);
   const neighbors = buildNeighbors(lbData, domain, verifiedDomains, !withheld);
   let catAvg: number[] | null = null;
@@ -414,10 +387,12 @@ export async function onRequestGet({ params, request, env }) {
     ? `${domain} on the AI-design-slop detector (uncalibrated beta).`
     : `${domain} scored ${latest.grade} (${latest.score}/100) on the AI-design-slop detector. ${latest.verdict || ''}`;
   const badgeMd = `[![slop](${origin}/badge/${domain}.svg)](${pageUrl})`;
+  const prompt = assembleFixPrompt(latest, view);
+  const canFix = hasFixes(latest, view);
   const script = resultScript({
     shareText,
     shareUrl: pageUrl,
-    fixPrompt: assembleFixPrompt(latest, view),
+    fixPrompt: prompt,
     badgeMd,
     domain,
     aeoUrl: latest.finalUrl || latest.url,
@@ -444,91 +419,101 @@ export async function onRequestGet({ params, request, env }) {
     </>
   );
 
+  const analytics = Analytics({
+    history,
+    dist,
+    slim: latest,
+    categories: view.breakdownAvailable ? view.categories : [],
+    catAvg,
+    catAvgCount: catClean.count,
+    neighbors,
+    origin,
+  });
+
   const node = (
-    <Doc head={head} origin={origin} domain={domain} rescan script={script}>
-      <div class="result">
-        <section class="result-section">
+    <Page head={head} css={RESULT_CSS} origin={origin} domain={domain} rescan script={script}>
+      {withheld ? null : <PageSheet page={latest.page} />}
+      <div class="split">
+        <div class="split-text">
           <DomainHeader slim={latest} monitored={!!pub?.monitoring} />
-          <BigScore slim={latest} rank={rank} origin={origin} />
-        </section>
-
-        {view.breakdownAvailable ? (
-          <>
-            <section class="result-section">
-              <div class="rs-ledger">
-                <SectionLedger tag="" label="category overview" />
-              </div>
-              <CategoryBars categories={view.categories} withheld={withheld} />
-            </section>
-
-            <section class="result-section">
-              <Breakdown
-                categories={view.categories}
-                flaggedTotal={view.flaggedTotal}
-                patternsTotal={view.patternsTotal}
-                withheld={withheld}
-              />
-            </section>
-          </>
-        ) : (
-          <section class="result-section">
-            <BreakdownUnavailable slim={latest} origin={origin} />
-          </section>
-        )}
-
-        <section class="result-section">
-          <div class="rs-ledger">
-            <SectionLedger tag="" label="the five axes" />
-          </div>
-          <AxisStrip slim={latest} />
-        </section>
-
-        <section class="result-section">
-          <div class="rs-ledger">
-            <SectionLedger tag="" label="system & aeo detail" />
-          </div>
-          <SystemAeoCards slim={latest} />
-        </section>
-
-        <section class="result-section">
-          <div class="rs-ledger">
-            <SectionLedger tag="" label="competitive analytics" />
-          </div>
-          <Analytics
-            history={history}
-            dist={dist}
+          <BigScore
             slim={latest}
-            categories={view.breakdownAvailable ? view.categories : []}
-            catAvg={catAvg}
-            catAvgCount={catClean.count}
-            neighbors={neighbors}
-            origin={origin}
+            rank={rank}
+            findings={view.findings}
+            canFix={canFix}
+            target={domain}
           />
-        </section>
-
-        <section class="result-section">
-          <FixesPanel
-            fixes={view.fixes}
-            domain={domain}
-            driftCount={(latest.system?.drift || []).length}
-            breakdownAvailable={view.breakdownAvailable}
-            withheld={withheld}
-          />
-        </section>
-
-        <section class="result-section">
-          <ShareEmbed slim={latest} origin={origin} pageUrl={pageUrl} />
-        </section>
-
-        <section class="result-section">
-          <ClaimPanel slim={latest} origin={origin} claimed={claimed} />
-        </section>
-
-        <section class="result-section">
-          <MonitorCard domain={domain} />
-        </section>
+        </div>
+        <div class="split-field">
+          {withheld ? (
+            <OverviewNote title="See the full result" url={domain} label={`Scan ${domain}`}>
+              Anyone can scan a public page. You get the score, every finding marked on a picture of
+              the page, and a prompt that fixes them. It takes about 10 seconds and needs no
+              account.
+            </OverviewNote>
+          ) : latest.page ? (
+            <Overview slim={latest} findings={view.findings} />
+          ) : (
+            <OverviewNote title="Want to see where?" url={domain} label={`Scan ${domain}`}>
+              This scan was saved without the places where things were found. Scan the page again
+              and each finding is marked here.
+            </OverviewNote>
+          )}
+        </div>
       </div>
-    </Doc>
+
+      <section class="wrap sec">
+        {view.breakdownAvailable ? (
+          <Findings slim={latest} view={view} />
+        ) : (
+          <BreakdownUnavailable slim={latest} />
+        )}
+      </section>
+
+      {canFix || !view.breakdownAvailable ? (
+        <section class="wrap sec">
+          <FixesPanel slim={latest} view={view} prompt={prompt} />
+        </section>
+      ) : null}
+
+      {analytics ? (
+        <section class="wrap sec">
+          <h2 class="h2">How it compares</h2>
+          {analytics}
+        </section>
+      ) : null}
+
+      <section class="wrap sec">
+        <h2 class="h2">Other checks on this page</h2>
+        <AxisStrip slim={latest} writing={view.writing} />
+      </section>
+
+      <section class="wrap sec">
+        <ShareEmbed
+          slim={latest}
+          origin={origin}
+          pageUrl={pageUrl}
+          links={[
+            {
+              href: `${origin}/compare?a=${encodeURIComponent(domain)}`,
+              label: 'Compare it with another site',
+            },
+            { href: `${origin}/report/${domain}`, label: 'Open the printable report' },
+            ...(latest.id && !withheld
+              ? [{ href: `${origin}/r/${latest.id}`, label: 'Link to this exact scan' }]
+              : []),
+          ]}
+        />
+      </section>
+
+      <section class="wrap sec">
+        <ClaimPanel slim={latest} origin={origin} claimed={claimed} />
+      </section>
+
+      <section class="wrap sec">
+        <MonitorCard domain={domain} />
+      </section>
+    </Page>
   );
 
   return htmlResponse(node, { status: 200, cache: 'public, max-age=120' });

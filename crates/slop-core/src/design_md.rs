@@ -1017,7 +1017,7 @@ pub fn score_system_compliance(
                     "fonts.declared",
                     25,
                     "fail",
-                    format!("font(s) in use but not in the system: {}", undeclared.join(", ")),
+                    format!("Fonts that DESIGN.md doesn’t list: {}", undeclared.join(", ")),
                 );
             }
         }
@@ -1043,7 +1043,7 @@ pub fn score_system_compliance(
                     "colors.cta",
                     20,
                     "fail",
-                    format!("{}/{} CTA color(s) not in the palette", off_count, ctas.len()),
+                    format!("{} of {} buttons use a color that isn’t in the palette", off_count, ctas.len()),
                 );
             } else {
                 push("colors.cta", 20, "pass", format!("all {} CTA colors match the palette", ctas.len()));
@@ -1060,7 +1060,7 @@ pub fn score_system_compliance(
             let surf = surface.unwrap();
             let cmp = best_color_match(&tokens.colors, surf);
             if cmp.status == "off-palette" {
-                push("colors.surface", 10, "fail", format!("surface {} is not in the palette", surf));
+                push("colors.surface", 10, "fail", format!("The page background, {}, isn’t in the palette", surf));
             } else {
                 push("colors.surface", 10, "pass", "surface color matches the palette".to_string());
             }
@@ -1087,7 +1087,7 @@ pub fn score_system_compliance(
                     "colors.headings",
                     10,
                     "fail",
-                    format!("{}/{} heading color(s) not in the palette", off_count, hs.len()),
+                    format!("{} of {} headings use a color that isn’t in the palette", off_count, hs.len()),
                 );
             } else {
                 push("colors.headings", 10, "pass", "heading colors match the palette".to_string());
@@ -1110,7 +1110,7 @@ pub fn score_system_compliance(
                 .filter(|r| !tokens.radii.iter().any(|t| (t - *r).abs() <= 2.0))
                 .count();
             if (off_count as f64) > (radii.len() as f64) / 2.0 {
-                push("radii.scale", 10, "fail", "radii off the declared scale".to_string());
+                push("radii.scale", 10, "fail", "Some corner sizes aren’t on the scale".to_string());
             } else {
                 push("radii.scale", 10, "pass", "corner radii follow the declared scale".to_string());
             }
@@ -1132,7 +1132,7 @@ pub fn score_system_compliance(
                 .filter(|s| !tokens.spacing.iter().any(|t| (t - *s).abs() <= 1.0))
                 .count();
             if (off_count as f64) > (spacings.len() as f64) / 2.0 {
-                push("spacing.scale", 10, "fail", "spacing values off the declared scale".to_string());
+                push("spacing.scale", 10, "fail", "Some spacing isn’t on the scale".to_string());
             } else {
                 push("spacing.scale", 10, "pass", "spacing values follow the declared scale".to_string());
             }
@@ -1154,7 +1154,7 @@ pub fn score_system_compliance(
                 .filter(|sz| !tokens.font_sizes.iter().any(|t| (t - *sz).abs() <= 0.5))
                 .count();
             if (off_count as f64) > (sizes.len() as f64) / 2.0 {
-                push("typography.scale", 10, "fail", "font sizes off the declared type scale".to_string());
+                push("typography.scale", 10, "fail", "Some font sizes aren’t on the scale".to_string());
             } else {
                 push("typography.scale", 10, "pass", "font sizes follow the declared type scale".to_string());
             }
@@ -1199,7 +1199,7 @@ pub fn score_system_compliance(
             if (matched as f64) >= (styles.len() as f64) * 0.5 {
                 push("typography.styles", 5, "pass", "composite typography styles match declared tokens".to_string());
             } else {
-                push("typography.styles", 5, "fail", "composite typography styles drift from declared tokens".to_string());
+                push("typography.styles", 5, "fail", "Some text styles aren’t in DESIGN.md".to_string());
             }
         }
     }
