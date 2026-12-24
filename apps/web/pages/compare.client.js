@@ -149,14 +149,25 @@
   const title = document.title;
 
   // The server answers once, at the end of a scan, so these lines go by the clock. They
-  // name what a scan does in that order, not a measured progress.
+  // name what a scan does in that order, not a measured progress. That one page is done is
+  // measured: browsers start 20 seconds apart, so the second page takes longer.
   const STEPS = [
     [0, 'Opening the pages in a real browser.'],
     [4, 'Waiting for their fonts and images.'],
     [8, 'Measuring type, color and layout.'],
-    [20, 'Still going. Slow pages can take a minute.'],
+    [40, 'Still going. A slow page, or many scans at once, can take a minute.'],
   ];
+  let t0 = 0;
   let ask = false; // a box has to be ticked first
+  let oneDone = false;
+  function tick() {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
+    let line = STEPS.filter(([from]) => s >= from).pop()[1];
+    if (oneDone && s < 40) line = 'One page is done. Now the other one.';
+    if (ask) line = 'Please tick the box below first.';
+    if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
+  }
   function startWaiting(names, ready) {
     root.classList.add('is-scanning');
     document.title = 'Comparing…';
@@ -168,15 +179,9 @@
     });
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
-    const t0 = Date.now();
-    const tick = () => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
-      const line = ask
-        ? 'Please tick the box below first.'
-        : STEPS.filter(([from]) => s >= from).pop()[1];
-      if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-    };
+    t0 = Date.now();
+    ask = false;
+    oneDone = false;
     clearInterval(clock);
     tick();
     clock = setInterval(tick, 1000);
@@ -231,6 +236,7 @@
       const failed = !r.ok || typeof data.error === 'string';
       $('waitAt' + i).textContent = failed ? 'No result' : 'Done';
       $('wait' + i).classList.add('is-done');
+      oneDone = true;
       return failed ? { why: slopScan.explain(r.status, data) } : { data };
     };
     const lost = () => ({
@@ -247,8 +253,11 @@
       }
       const pass = await slopScan.getToken(() => {
         ask = true;
+        if (i === ready.indexOf(false)) t0 = Date.now(); // nothing runs yet
+        tick();
       });
       ask = false;
+      tick();
       if (mine.signal.aborted) return;
       slopScan.renewToken();
       jobs.push(scan(url, i, pass).catch(lost));
