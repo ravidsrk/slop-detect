@@ -586,18 +586,30 @@ export async function onRequestPost({ request, env, waitUntil }) {
     // (it measures alignment with the site's OWN system; higher is better).
     if (wantsSystem) {
       const mdUrl = validatedDesignMdUrl || new URL('/DESIGN.md', finalNavUrl).toString();
-      let mdText = null;
+      let mdText: string | null = null;
+      let unreachable = false;
       if (isAllowedUrl(mdUrl)) {
         const res = await fetchAllowedUrl(
           mdUrl,
           { headers: { Accept: 'text/markdown,text/plain,*/*' } },
           { timeoutMs: 8000 }
         );
-        if (res?.ok) mdText = await readCapped(res, 200_000);
+        if (res?.ok) {
+          const text = await readCapped(res, 200_000);
+          // Many apps answer every address with their own page. That is not a DESIGN.md.
+          if (!/^\s*<(?:!doctype|html)\b/i.test(text)) mdText = text;
+        } else {
+          unreachable = !res || (res.status !== 404 && res.status !== 410);
+        }
       }
       const parsedMd = mdText ? parseDesignMd(mdText) : null;
       result.system = scoreSystemCompliance(parsedMd, data.systemContext);
       result.system.source = mdText ? mdUrl : null;
+      // There may be a file: the site refused, answered with an error, or took too long.
+      if (unreachable) {
+        result.system.unreachable = true;
+        result.system.message = `${mdUrl} did not load, so there was nothing to compare with.`;
+      }
       if (parsedMd) Object.assign(result, applyDeclaredDesignWaivers(result, parsedMd));
       // The observed tokens, as the CLI returns them: MCP extract_design_system
       // turns them into a starter DESIGN.md / tokens.json (#361). Not persisted:
@@ -699,7 +711,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
 
     stampScanResult(result);
-    if (cacheKey) {
+    // A result that couldn't be saved has no page of its own. The next scan tries again.
+    if (cacheKey && result.id) {
       try {
         await env.RESULTS.put(cacheKey, JSON.stringify(result), { expirationTtl: 600 });
       } catch {

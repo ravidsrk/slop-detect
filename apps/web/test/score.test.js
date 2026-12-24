@@ -2,11 +2,12 @@
 // against an in-memory KV mock and asserts on the produced HTML, no browser.
 
 import { test, expect, vi } from 'vitest';
-import { saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
+import { slimResult, saveResult, recordScan, setListing, putWatch } from '../functions/_shared.ts';
 import { onRequestGet as resultGet } from '../functions/r/[id].tsx';
 import { onRequestGet as reportGet } from '../functions/report/[domain].tsx';
 import { onRequestGet } from '../functions/score/[domain].tsx';
 import { assembleFixPrompt, buildResultView } from '../functions/_result.tsx';
+import specimen from '../specimen/specimen.json' with { type: 'json' };
 
 function makeKv(seed = {}) {
   const store = new Map(Object.entries(seed));
@@ -631,6 +632,52 @@ test('/r/:id has the live AI-readability check and the DESIGN.md comparison on s
   expect(html).toMatch(/data-aeo-id="html\.reachable"/);
   expect(html).toMatch(/Your own design rules/);
   expect(html).toMatch(/data-scan-with="refresh system"/); // compares with the site's DESIGN.md
+});
+
+test('the result says why a page was not compared with a DESIGN.md', async () => {
+  const kv = makeKv();
+  const row = async (noDesignMd) => {
+    await saveResult(kv, slim({ id: 'perm0002', noDesignMd }));
+    const res = await resultGet({
+      params: { id: 'perm0002' },
+      request: { url: 'https://slop-detect.com/r/perm0002' },
+      env: { RESULTS: kv },
+    });
+    const html = await res.text();
+    return html.slice(html.indexOf('Your own design rules'), html.indexOf('AI readability'));
+  };
+  const missing = await row('missing');
+  expect(missing).toMatch(/None found[\s\S]*didn&#39;t find one/);
+  expect(missing).toContain('id="starter"');
+  const empty = await row('empty');
+  expect(empty).toMatch(/Not compared[\s\S]*The site has a DESIGN\.md, but we couldn&#39;t read/);
+  expect(empty).toContain('id="starter"');
+  // The site may have a good file, so we don't offer a draft of a new one.
+  const unreachable = await row('unreachable');
+  expect(unreachable).toMatch(/Not compared[\s\S]*didn&#39;t load[\s\S]*Scan again/);
+  expect(unreachable).not.toMatch(/id="starter"|None found/);
+});
+
+test('a rule that the site’s DESIGN.md allows is named on the result, not counted or fixed', async () => {
+  const { applyDeclaredDesignWaivers, parseDesignMd } = await import('@slop-detect/core');
+  const inter = '---\ntypography:\n  body:\n    fontFamily: Inter\n---\n';
+  const scan = { ...specimen.scan, url: 'https://ex.com/', finalUrl: 'https://ex.com/' };
+  const allowed = slimResult(applyDeclaredDesignWaivers(scan, parseDesignMd(inter)), 'perm0003');
+  expect(allowed.triggered.map((t) => t.id)).not.toContain('slop_fonts');
+  expect(allowed.path.at(-1)).toBe(0);
+  expect(assembleFixPrompt(allowed, buildResultView(allowed))).not.toContain('Default font');
+
+  const kv = makeKv();
+  await saveResult(kv, allowed);
+  const res = await resultGet({
+    params: { id: 'perm0003' },
+    request: { url: 'https://slop-detect.com/r/perm0003' },
+    env: { RESULTS: kv },
+  });
+  const html = await res.text();
+  expect(html).toContain('<b>Allowed by the site&#39;s DESIGN.md:</b> default font.');
+  expect(html).toContain(`Without that, the score would be ${specimen.scan.score}.`);
+  expect(html, 'the points add up without a correction').not.toContain('Overlaps, counted once');
 });
 
 test('GET /api/patterns exposes design, copy, aeo, system, craft, and presets', async () => {

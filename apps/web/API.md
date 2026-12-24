@@ -117,7 +117,9 @@ so **higher is better** and it is *not* folded into the slop score):
 
 Tiers: `Aligned` (≥80) · `Drifting` (≥50) · `Off-system` (<50) · `No system`
 (no parseable DESIGN.md tokens) · `No data` (nothing observable to check).
-Missing data is always *skipped*, never reported as drift.
+Missing data is always *skipped*, never reported as drift. `source` is the file that was
+read, or `null`. When the site refused it, answered with an error or took too long, the block
+has `"unreachable": true`.
 
 **Error responses:**
 

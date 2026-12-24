@@ -51,6 +51,14 @@ test('formatSystem renders score, tier, drift items, and the polarity reminder',
   expect(out).not.toMatch(/Raw JSON/);
 });
 
+test('formatSystem does not ask for a DESIGN.md when the file only failed to load', () => {
+  const message = 'https://ex.com/DESIGN.md did not load, so there was nothing to compare with.';
+  const out = formatSystem({ system: { declared: false, unreachable: true, message } });
+  expect(out).toContain(message);
+  expect(out).toMatch(/not compared[\s\S]*Scan again later/);
+  expect(out).not.toMatch(/publish/);
+});
+
 test('formatSystem explains the no-system state with how to fix it', () => {
   const out = formatSystem({
     system: {

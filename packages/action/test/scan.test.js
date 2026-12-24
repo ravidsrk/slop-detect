@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { test, expect, afterEach } from 'vitest';
 import {
   noticeIfPullRequestTarget,
@@ -195,7 +196,38 @@ test('text from the scanned page stays text in the comment', () => {
       .map((l) => l.split(/(?<!\\)\|/).length - 2);
   expect(cells('| 5 ')).toEqual([3]);
   expect(cells('| Your own')).toEqual([4]);
-  expect(md).toContain('run `npx slop-detect https://acme.example/ $(x)  --fix-prompt`');
+  expect(md).toContain("run `npx slop-detect 'https://acme.example/%60$(x)%60' --fix-prompt`");
+});
+
+test('the command in the comment is safe to paste, whatever the address holds', () => {
+  const pasted = (url, opts) => {
+    const md = reportBody('https://slop-detect.com', { ...scanned, id: null, url }, failed, opts);
+    const command = /run `([^`\n]+)`/.exec(md)?.[1];
+    // What a shell makes of it: npx is replaced by something that prints its arguments.
+    const shell = `npx() { printf '%s\\n' "$@"; }\n${command}`;
+    return command && execFileSync('sh', ['-c', shell], { encoding: 'utf8' }).trim().split('\n');
+  };
+  const nasty = `https://acme.example/it's?a=1&b=$(echo ran);echo "ran"|cat #x`;
+  expect(pasted(nasty)).toEqual(['slop-detect', nasty, '--fix-prompt']);
+  const long = `https://acme.example/?q=${'a'.repeat(400)}`;
+  expect(pasted(long), 'never cut short').toEqual(['slop-detect', long, '--fix-prompt']);
+  // A folder is scanned through a local address that nobody else can open.
+  const local = 'http://127.0.0.1:35419/';
+  expect(pasted(local, { folder: 'my site/dist' })).toEqual([
+    'slop-detect',
+    'my site/dist',
+    '--fix-prompt',
+  ]);
+});
+
+test('the comment says which of your files allows a rule', () => {
+  const patterns = [
+    { id: 'purple_accent', name: 'Purple buttons', waived: true, triggered: true },
+    { id: 'faq_accordion', name: 'FAQ accordion', waived: true, waiverSource: 'config' },
+  ];
+  const md = reportBody('https://slop-detect.com', { ...scanned, patterns }, failed);
+  expect(md).toContain('Allowed by your DESIGN.md: purple buttons.');
+  expect(md).toContain('Allowed by your .sloprc.json: FAQ accordion.');
 });
 
 test('a clean page gets a short comment', () => {

@@ -308,6 +308,12 @@ const SCRIPT = `
   }
   function system(s) {
     const page = asked || s.source;
+    if (s.unreachable) {
+      return paint(page, [words('Not compared yet')], [
+        el('p', 'p', 'The DESIGN.md of this site didn’t load: the site refused, answered with an error, or took too long.'),
+        actions('Try again in the chat', (url) => 'Run check_design_system for ' + url + ' again.'),
+      ]);
+    }
     if (!s.declared || typeof s.score !== 'number') {
       return paint(page, [words('No design rules to compare with')], [
         el('p', 'p', s.source ? 'The site has a DESIGN.md, but no fonts, colors or sizes could be read from it.' : 'This site has no DESIGN.md yet. That is the file that lists its fonts, colors, corners and spacing.'),

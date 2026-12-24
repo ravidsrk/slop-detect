@@ -9,13 +9,19 @@ import {
   CRAFT_CHECKS,
   PATTERNS,
   aeoName,
+  allowedBy,
+  applyConfigAndInlineWaivers,
+  applyDeclaredDesignWaivers,
   discountText,
   fixPath,
   foundText,
   heaviestFirst,
+  nameInSentence,
+  parseDesignMd,
   plainFix,
   plainName,
   plainWhy,
+  scoreCopy,
   scorePatterns,
   slimFindings,
   whereFound,
@@ -52,6 +58,48 @@ test('the points of the findings add up to the score', () => {
   const reduced = found.filter((f) => f.weight > 0 && f.points < f.weight);
   expect(reduced.length).toBeGreaterThan(0);
   for (const f of reduced) expect(discountText(f.discount), f.id).toMatch(/\w/);
+});
+
+test('a rule that the site allows costs nothing, so it is not a finding', () => {
+  const inter = '---\ntypography:\n  body:\n    fontFamily: Inter\n---\n';
+  const byDesignMd = applyDeclaredDesignWaivers(scan, parseDesignMd(inter));
+  const byConfig = applyConfigAndInlineWaivers(scan, {
+    config: { waivers: { slop_fonts: 'our typeface' } },
+  });
+  for (const [result, file] of [
+    [byDesignMd, 'your DESIGN.md'],
+    [byConfig, 'your .sloprc.json'],
+  ]) {
+    expect(result.score, file).toBeLessThan(scan.score);
+    expect(result.rawScore, file).toBe(scan.score);
+    const found = slimFindings(result);
+    expect(found.map((f) => f.id)).not.toContain('slop_fonts');
+    // The points still add up: nothing is discounted for overlapping the allowed rule.
+    expect(
+      found.reduce((n, f) => n + (f.points || 0), 0),
+      file
+    ).toBe(result.score);
+    const path = fixPath(result);
+    expect(path[0], file).toBeLessThan(result.score);
+    expect(path.at(-1), file).toBe(0);
+    expect(allowedBy(result)).toEqual([{ file, names: 'default font' }]);
+  }
+  expect(allowedBy(scan)).toEqual([]);
+});
+
+test('in the middle of a sentence only acronyms keep their capitals', () => {
+  expect(nameInSentence({ id: 'purple_accent' })).toBe('purple buttons');
+  expect(nameInSentence({ id: 'faq_accordion' })).toBe('FAQ accordion');
+});
+
+test('writing rules say what they measured, like design rules', () => {
+  const text = 'Unlock seamless, robust and scalable workflows. Elevate and streamline it all. ';
+  const { patterns } = scoreCopy({ text: text.repeat(30), headings: [], buttons: [] });
+  const hits = patterns.filter((p) => p.triggered);
+  expect(hits.length).toBeGreaterThan(0);
+  expect(hits.some((p) => p.found)).toBe(true);
+  for (const p of hits) expect(p.found ?? null, p.id).toBe(foundText(p));
+  for (const p of patterns.filter((c) => !c.triggered)) expect(p.found, p.id).toBeUndefined();
 });
 
 test('fixing the findings one by one ends at zero, scored by the engine', () => {

@@ -170,6 +170,10 @@ test.skipIf(!RUN)(
     );
     expect(await text()).not.toMatch(/\d/);
     await said(
+      ok(systemStructured({ system: { declared: false, unreachable: true } })),
+      /Not compared yet The DESIGN\.md of this site didn’t load/
+    );
+    await said(
       {
         isError: true,
         content: [

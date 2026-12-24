@@ -3,7 +3,7 @@
 
 import { test, expect } from 'vitest';
 import { PATTERNS } from '@slop-detect/core';
-import { renderScan, renderSummary } from '../src/terminal.ts';
+import { renderScan, renderSummary, whyFailed } from '../src/terminal.ts';
 import specimen from '../../../apps/web/specimen/specimen.json' with { type: 'json' };
 
 const scan = { ...specimen.scan, url: 'https://loafbook.example/' };
@@ -148,4 +148,44 @@ test('several pages end with one line each', () => {
     '0  Clean     https://b.example/',
     '–  no score  https://c.example/  empty_page',
   ]);
+});
+
+test('a failed run says which limit was broken', () => {
+  const mild = { score: 12, tier: 'Mild' };
+  const heavy = { score: 40, tier: 'Heavy' };
+  expect(whyFailed([heavy], { failOn: 'Mild' })).toEqual(['The page is Heavy (--fail-on mild).']);
+  expect(whyFailed([mild, heavy, { score: 0, tier: 'Clean' }], { failOn: 'Mild' })).toEqual([
+    'At least one page is Mild or Heavy (--fail-on mild).',
+  ]);
+  expect(whyFailed([mild], { failUnderScore: 5, failUnderLabel: '5/100' })).toEqual([
+    'The page scored more than 5 (--fail-under 5).',
+  ]);
+  expect(whyFailed([mild], { failUnderScore: 5, failUnderLabel: 'A' })).toEqual([
+    'The page scored worse than A (--fail-under A).',
+  ]);
+  const system = { tier: 'Aligned', drift: [{ id: 'fonts.declared' }] };
+  expect(whyFailed([{ ...mild, system }], { failOn: 'Drift' })).toEqual([
+    'The page differs from its DESIGN.md (--fail-on drift).',
+  ]);
+  // Limits from a config file need no flag.
+  const failures = [
+    { key: 'purple_accent', message: 'Pattern "purple_accent" triggered (error)' },
+    { key: 'categories:design', message: 'categories:design score 12 exceeds maxScore 5' },
+  ];
+  expect(whyFailed([{ ...mild, configAssertions: { passed: false, failures } }], {})).toEqual([
+    'The page breaks .sloprc.json: purple buttons (purple_accent), design score 12 exceeds maxScore 5.',
+  ]);
+  expect(whyFailed([mild], { failOn: 'Heavy' })).toEqual([]);
+});
+
+test('a rule that your own files allow is named, with what it would have cost', () => {
+  const allow = (over) =>
+    scan.patterns.map((p) => (p.id === 'slop_fonts' ? { ...p, waived: true, ...over } : p));
+  const flat = (over) => page(over).replace(/\s+/g, ' ');
+  expect(flat({ score: 37, rawScore: 41, patterns: allow({}) })).toContain(
+    'Allowed by your DESIGN.md: default font. Without that, the score would be 41.'
+  );
+  const byConfig = flat({ patterns: allow({ triggered: false, waiverSource: 'config' }) });
+  expect(byConfig).toContain('Allowed by your .sloprc.json: default font.');
+  expect(byConfig).not.toContain('Without that');
 });

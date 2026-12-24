@@ -7,8 +7,10 @@
 
 import {
   aeoProblem,
+  allowedBy,
   discountText,
   heaviestFirst,
+  nameInSentence,
   plainFix,
   plainName,
   sanitizeUntrustedScalar,
@@ -16,6 +18,7 @@ import {
   slimFindings,
   type SlimFinding,
 } from '@slop-detect/core';
+import { failedGates, gatedScore, gatedTier, type ScanExitFlags } from './exit-code.js';
 
 export type Look = {
   color: boolean;
@@ -113,12 +116,7 @@ function findingRows(look: Look, list: SlimFinding[]): string[] {
   return rows;
 }
 
-// Names start with a capital. In the middle of a sentence only acronyms keep it.
-const nameList = (list: SlimFinding[]): string =>
-  list
-    .map((f) => plainName(f))
-    .map((name) => (/^[A-Z]{2}/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1)))
-    .join(', ');
+const nameList = (list: SlimFinding[]): string => list.map((f) => nameInSentence(f)).join(', ');
 
 const para = (look: Look, text: string, style: Style | null = null): string[] =>
   wrapWords(text, look.width - 4).map((line) => `  ${paint(look, style, line)}`);
@@ -159,7 +157,7 @@ function otherChecks(look: Look, result: any): string[] {
   const system = result.system;
   if (system && !system.declared) {
     out.push(
-      `  ${paint(look, 'bold', 'Your own design rules'.padEnd(24))}no DESIGN.md with rules to check`
+      `  ${paint(look, 'bold', 'Your own design rules'.padEnd(24))}${system.unreachable ? "the site's DESIGN.md didn't load" : 'no DESIGN.md with rules to check'}`
     );
   } else if (system) {
     out.push(checkHead(look, 'Your own design rules', `${system.score} of 100`, system.tier, 100));
@@ -235,14 +233,12 @@ export function renderScan(result: any, look: Look): string {
       : `None of the ${quiet} design rules found anything.`;
     out.push(...para(look, says, 'dim'));
   }
-  const waived = (result.patterns || []).filter((p: any) => p.waived);
-  if (waived.length) {
-    out.push(
-      ...para(
-        look,
-        `Allowed by your DESIGN.md: ${nameList(waived)}. Without it the score would be ${result.rawScore}.`
-      )
-    );
+  const allowed = allowedBy(result).map((a) => `Allowed by ${a.file}: ${a.names}.`);
+  if (allowed.length) {
+    if (typeof result.rawScore === 'number' && result.rawScore !== result.score) {
+      allowed.push(`Without that, the score would be ${result.rawScore}.`);
+    }
+    out.push(...para(look, allowed.join(' ')));
   }
 
   const others = otherChecks(look, result);
@@ -281,12 +277,44 @@ export function renderSummary(
       out.push(`    –  no score  ${page}${r.code ? paint(look, 'dim', `  ${safe(r.code)}`) : ''}`);
       continue;
     }
-    const both = Boolean(r.axes?.copy);
-    const tier = both ? r.unifiedTier : r.tier;
-    const score = String(both ? r.unifiedScore : r.score).padStart(5);
+    const tier = gatedTier(r);
+    const score = String(gatedScore(r)).padStart(5);
     out.push(
       `${paint(look, 'bold', score)}  ${tierText(look, tier)}${' '.repeat(10 - String(tier).length)}${page}`
     );
   }
   return [...out, ''].join('\n');
+}
+
+// Why the run failed: one sentence for each limit that was broken.
+export function whyFailed(
+  results: any[],
+  flags: ScanExitFlags & { failUnderLabel?: string | null; configFile?: string | null }
+): string[] {
+  const over = (gate: string) =>
+    results.filter((r) => failedGates(r, flags).some((g) => g === gate));
+  const who = results.length === 1 ? 'The page' : 'At least one page';
+  const out: string[] = [];
+  const tiers = over('tier').map(gatedTier);
+  if (tiers.length) {
+    const which = ['Mild', 'Heavy'].filter((t) => tiers.includes(t)).join(' or ');
+    out.push(`${who} is ${which} (--fail-on ${String(flags.failOn).toLowerCase()}).`);
+  }
+  if (over('drift').length) out.push(`${who} differs from its DESIGN.md (--fail-on drift).`);
+  if (over('score').length) {
+    const [, points] = /^(.+)\/100$/.exec(String(flags.failUnderLabel)) || [];
+    const limit = points || flags.failUnderLabel || flags.failUnderScore;
+    out.push(`${who} scored ${points ? 'more' : 'worse'} than ${limit} (--fail-under ${limit}).`);
+  }
+  const broken = over('config').flatMap((r) => r.configAssertions.failures || []);
+  if (over('config').length) {
+    const says = broken.map((f: any) =>
+      String(f.key).startsWith('categories:')
+        ? safe(f.message).replace('categories:', '')
+        : `${nameInSentence({ id: f.key })} (${safe(f.key)})`
+    );
+    const file = safe(flags.configFile || '.sloprc.json');
+    out.push(`${who} breaks ${file}: ${[...new Set(says)].join(', ')}.`);
+  }
+  return out;
 }

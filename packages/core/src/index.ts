@@ -87,8 +87,17 @@ export {
   computeDesignTypicality,
 } from './calibration.js';
 export { FIXES, FIX_PROMPT_PASSING_LIST_CAP, buildFixPrompt, formatEvidence } from './fixes.js';
-export { aeoName, aeoProblem, plainFix, plainName, plainWhy } from './plain-words.js';
 export {
+  aeoName,
+  aeoProblem,
+  nameInSentence,
+  plainFix,
+  plainName,
+  plainWhy,
+} from './plain-words.js';
+export {
+  allowedBy,
+  allowedFindings,
   discountText,
   fixPath,
   foundText,
@@ -96,7 +105,7 @@ export {
   slimFindings,
   whereFound,
 } from './findings.js';
-export type { SlimFinding, Spot } from './findings.js';
+export type { AllowedFinding, SlimFinding, Spot } from './findings.js';
 export {
   AVOID_LIST_WORD_CAP,
   countWords,
@@ -450,6 +459,7 @@ export function scoreCopy(textCtx: any, _opts: Record<string, any> = {}) {
           fpRatePre2022: null,
           coOccurrenceOnly: !!p.coOccurrenceOnly,
           triggered,
+          ...(found ? { found } : {}),
           evidence: ev,
         };
       });
@@ -815,10 +825,11 @@ export function applyDeclaredDesignWaivers(result: any, parsedDesignMd: any) {
     return { ...result, waivedPatterns: [] };
   }
   const patterns = Array.isArray(waived.patterns) ? waived.patterns : [];
-  const waivedIds = new Set(waivedPatterns.map((w: any) => w.id));
   const triggered = patterns.filter((p: any) => p.triggered && !p.waived);
   const scoredTriggered = patterns.filter((p: any) => p.status === 'fail' && !p.waived);
   const grade = gradeForScore(waived.score);
+  // What each rule that is left adds now. A discount for overlapping a waived rule is gone.
+  const left = scorePatterns(patterns.map((p: any) => (p.waived ? { ...p, triggered: false } : p)));
   const next: any = {
     ...waived,
     grade,
@@ -830,9 +841,8 @@ export function applyDeclaredDesignWaivers(result: any, parsedDesignMd: any) {
     patternsFlagged: triggered.length,
     patternsScored: scoredTriggered.length,
     reviewCount: patterns.filter((p: any) => p.status === 'review').length,
-    evidence: Array.isArray(result.evidence)
-      ? result.evidence.filter((e: any) => !waivedIds.has(e.id))
-      : result.evidence,
+    evidence: Array.isArray(result.evidence) ? left.evidence : result.evidence,
+    adjustments: Array.isArray(result.adjustments) ? left.adjustments : result.adjustments,
   };
   if (next.axes && next.axes.design) {
     next.axes = {

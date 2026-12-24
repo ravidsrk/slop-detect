@@ -848,7 +848,7 @@
           },
           "system": {
             "type": "object",
-            "description": "Present when designMd was set. Alignment with the site's OWN design system - higher is better; NOT folded into the slop score. Keys: declared, score, tier, checks, drift[], source."
+            "description": "Present when designMd was set. Alignment with the site's OWN design system - higher is better; NOT folded into the slop score. Keys: declared, score, tier, checks, drift[], source (the file that was read, or null), unreachable (true when the file didn't load)."
           },
           "systemContext": {
             "type": "object",

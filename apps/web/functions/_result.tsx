@@ -21,6 +21,7 @@ import {
   UNTRUSTED_DATA_PREAMBLE,
   wrapUntrustedData,
   aeoName,
+  allowedBy,
   discountText,
   heaviestFirst,
   plainFix,
@@ -607,7 +608,8 @@ export const CHART_CSS = `
   .ct-y{position:absolute;right:100%;margin-right:10px;transform:translateY(-50%)}
   .ct-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--bg);border-radius:50%;background:var(--text)}
   .ct-now{position:absolute;left:100%;margin-left:14px;transform:translateY(-50%);font-size:16px;color:var(--text)}
-  .ct-x{display:flex;justify-content:space-between;gap:16px;margin-top:12px;white-space:nowrap}
+  .ct-x{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin-top:12px;white-space:nowrap}
+  .ct-x span:last-child{margin-left:auto}
 `;
 
 // Used together with BRAND_CSS + UI_CSS. No tier names in the comments here: withheld
@@ -1364,6 +1366,7 @@ export function Findings({ slim, view }: { slim: any; view: any }) {
   const { findings, noticed, categories } = view as { findings: Finding[] } & any;
   const { withheld } = slim;
   const page = withheld ? null : slim.page;
+  const allowed = allowedBy(slim, "the site's");
   const sum = findings.reduce((n: number, f: Finding) => n + f.points, 0);
   // Records from before the points were stored: the engine counted overlaps once.
   const gap = withheld ? 0 : (slim.score || 0) - sum;
@@ -1413,6 +1416,18 @@ export function Findings({ slim, view }: { slim: any; view: any }) {
             )
             .join(', ')}
           . We are still testing these rules, so they add no points.
+        </p>
+      ) : null}
+      {allowed.length ? (
+        <p class="nt">
+          {allowed.map((a) => (
+            <>
+              <b>Allowed by {a.file}:</b> {a.names}.{' '}
+            </>
+          ))}
+          {!withheld && typeof slim.rawScore === 'number'
+            ? `Without that, the score would be ${slim.rawScore}.`
+            : null}
         </p>
       ) : null}
     </>
@@ -1489,6 +1504,8 @@ export function AxisStrip({
   const copy = slim.axes?.copy || null;
   const craft = slim.craft || null;
   const sys = slim.system || null;
+  // Why the page couldn't be compared with a DESIGN.md: 'missing', 'empty' or 'unreachable'.
+  const noFile: string | null = sys || withheld ? null : slim.noDesignMd || null;
   const url = slim.finalUrl || slim.url || slim.domain;
   const hidden = (
     <>
@@ -1596,7 +1613,7 @@ export function AxisStrip({
         what="Compares the page with the site's DESIGN.md. Higher is better."
         val={
           !sys ? (
-            <p class="ck-none">{slim.noDesignMd && !withheld ? 'None found' : 'Not compared'}</p>
+            <p class="ck-none">{noFile === 'missing' ? 'None found' : 'Not compared'}</p>
           ) : withheld ? (
             hidden
           ) : (
@@ -1604,10 +1621,25 @@ export function AxisStrip({
           )
         }
       >
-        {!sys && slim.noDesignMd && !withheld ? (
+        {noFile === 'unreachable' ? (
+          <p>
+            The site's DESIGN.md didn't load, so there was nothing to compare with.{' '}
+            <a
+              class="link"
+              href={`/?url=${encodeURIComponent(url)}`}
+              data-scan={url}
+              data-scan-with={`${scanWith} system`}
+            >
+              Scan again
+            </a>
+            .
+          </p>
+        ) : noFile ? (
           <>
             <p>
-              We looked for a DESIGN.md at the root of the site and didn't find one.{' '}
+              {noFile === 'empty'
+                ? "The site has a DESIGN.md, but we couldn't read any colors, fonts or sizes from it."
+                : "We looked for the site's DESIGN.md and didn't find one."}{' '}
               <a class="link" href="/docs#system">
                 See what goes in it
               </a>
