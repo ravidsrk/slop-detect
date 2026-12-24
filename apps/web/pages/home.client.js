@@ -69,7 +69,17 @@
   ];
   let running = null;
   let clock = null;
+  let t0 = 0;
+  let ask = false; // a box has to be ticked first
 
+  function tick() {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
+    const line = ask
+      ? 'Please tick the box below first.'
+      : STEPS.filter(([from]) => s >= from).pop()[1];
+    if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
+  }
   function startWaiting(url) {
     const name = domainOf(url);
     root.classList.add('is-scanning');
@@ -77,13 +87,8 @@
     $('waitName').textContent = name;
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
-    const t0 = Date.now();
-    const tick = () => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
-      const line = STEPS.filter(([from]) => s >= from).pop()[1];
-      if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-    };
+    t0 = Date.now();
+    ask = false;
     clearInterval(clock);
     tick();
     clock = setInterval(tick, 1000);
@@ -155,11 +160,14 @@
         signal: mine.signal,
       });
 
-    const t0 = Date.now();
     try {
       const pass = await slopScan.getToken(() => {
-        $('waitLine').textContent = 'Please tick the box below first.';
+        ask = true;
+        t0 = Date.now(); // nothing runs yet
+        tick();
       });
+      ask = false;
+      tick();
       if (mine.signal.aborted) return;
       const aeoReq = $('optAeo').checked
         ? post('/api/aeo', { url })

@@ -157,8 +157,17 @@
     [8, 'Measuring type, color and layout.'],
     [40, 'Still going. A slow page, or many scans at once, can take a minute.'],
   ];
+  let t0 = 0;
   let ask = false; // a box has to be ticked first
   let oneDone = false;
+  function tick() {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
+    let line = STEPS.filter(([from]) => s >= from).pop()[1];
+    if (oneDone && s < 40) line = 'One page is done. Now the other one.';
+    if (ask) line = 'Please tick the box below first.';
+    if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
+  }
   function startWaiting(names, ready) {
     root.classList.add('is-scanning');
     document.title = 'Comparing…';
@@ -170,16 +179,9 @@
     });
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
+    t0 = Date.now();
+    ask = false;
     oneDone = false;
-    const t0 = Date.now();
-    const tick = () => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
-      let line = STEPS.filter(([from]) => s >= from).pop()[1];
-      if (oneDone && s < 40) line = 'One page is done. Now the other one.';
-      if (ask) line = 'Please tick the box below first.';
-      if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-    };
     clearInterval(clock);
     tick();
     clock = setInterval(tick, 1000);
@@ -251,8 +253,11 @@
       }
       const pass = await slopScan.getToken(() => {
         ask = true;
+        if (i === ready.indexOf(false)) t0 = Date.now(); // nothing runs yet
+        tick();
       });
       ask = false;
+      tick();
       if (mine.signal.aborted) return;
       slopScan.renewToken();
       jobs.push(scan(url, i, pass).catch(lost));

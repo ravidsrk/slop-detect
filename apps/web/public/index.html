@@ -886,11 +886,11 @@ npx slop-detect verify http://localhost:3000</code></pre><button class="cb-copy"
 <p class="tool-p">Scan a live page, or the one you are working on. It runs a browser on your own machine and downloads one (about 150 MB) the first time. <a class="link" href="/docs#cli">Terminal commands</a>.</p></div>
 <div class="tool" id="tool-pulls">
 <h3 class="h3">Pull requests</h3>
-<div class="cb-box">
+<div class="cb-box"><!--email_off-->
 <pre class="cb" aria-label="Pull requests example" tabindex="0"><code>- uses: ravidsrk/slop-detect@v0.9.2
   with:
     url: ${{ steps.preview.outputs.url }}
-    fail-on: heavy</code></pre><button class="cb-copy" type="button" data-copy="true" aria-label="Copy Pull requests example">Copy</button></div>
+    fail-on: heavy</code></pre><!--/email_off--><button class="cb-copy" type="button" data-copy="true" aria-label="Copy Pull requests example">Copy</button></div>
 <p class="tool-p">A GitHub Action scans the preview, comments with the result and fails the check when the page is Heavy. <a class="link" href="/docs#ci">Setting up the Action</a>.</p></div>
 <div class="tool" id="tool-agents">
 <h3 class="h3">Coding agents</h3>
@@ -1288,7 +1288,17 @@ const slopScan = (function () {
   ];
   let running = null;
   let clock = null;
+  let t0 = 0;
+  let ask = false; // a box has to be ticked first
 
+  function tick() {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
+    const line = ask
+      ? 'Please tick the box below first.'
+      : STEPS.filter(([from]) => s >= from).pop()[1];
+    if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
+  }
   function startWaiting(url) {
     const name = domainOf(url);
     root.classList.add('is-scanning');
@@ -1296,13 +1306,8 @@ const slopScan = (function () {
     $('waitName').textContent = name;
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
-    const t0 = Date.now();
-    const tick = () => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
-      const line = STEPS.filter(([from]) => s >= from).pop()[1];
-      if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
-    };
+    t0 = Date.now();
+    ask = false;
     clearInterval(clock);
     tick();
     clock = setInterval(tick, 1000);
@@ -1374,11 +1379,14 @@ const slopScan = (function () {
         signal: mine.signal,
       });
 
-    const t0 = Date.now();
     try {
       const pass = await slopScan.getToken(() => {
-        $('waitLine').textContent = 'Please tick the box below first.';
+        ask = true;
+        t0 = Date.now(); // nothing runs yet
+        tick();
       });
+      ask = false;
+      tick();
       if (mine.signal.aborted) return;
       const aeoReq = $('optAeo').checked
         ? post('/api/aeo', { url })
