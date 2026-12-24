@@ -36,6 +36,7 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 - A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
 - A scan started from a link on another site ended on a 404 page first.
+- The hosted scanner closes its browser as soon as the page is measured. It used to stay open while the result was saved and DESIGN.md was fetched, and used up the day's browser time.
 - Two scans within 20 seconds: the second one failed with "daily quota reached". It now waits for its turn, and a scan that can't start says which limit was hit. The same message came up for an address with "daily" in it that didn't open.
 - When Cloudflare wants a click ("Verify you are human"), the home page says so until it is done, and counts the seconds from there. The text used to jump back to "Still going" every second.
 - `ravidsrk/slop-detect@v…` in the code examples reached readers without JavaScript as "[email protected]", because Cloudflare took it for an email address.

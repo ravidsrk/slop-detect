@@ -316,6 +316,24 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const scanStart = Date.now();
   let limit: ReturnType<typeof setTimeout> | undefined;
   let tooSlow = false;
+  let closing: Promise<void> | undefined;
+  const closeBrowser = () => {
+    clearTimeout(limit);
+    closing ??= (async () => {
+      try {
+        await page?.close?.();
+      } catch {
+        /* already gone */
+      }
+      try {
+        await browserCtx?.close?.();
+      } catch {
+        /* already gone */
+      }
+      await releaseBrowser(browser, { warmReuse });
+    })();
+    return closing;
+  };
   try {
     ({ browser } = await acquireBrowser(env.BROWSER, {
       warmReuse,
@@ -515,6 +533,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
               .map((signal: any) => cropViews(whereFound(signal), outline).map((view) => view.v))
           )
         : null;
+
+    // Nothing below needs the browser, and Cloudflare counts every second that it is open.
+    void closeBrowser();
 
     // Score on the Worker side (patterns metadata lives here, not on the page).
     const assembled = assemblePatternResults(data.signals);
@@ -804,17 +825,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
     deferOps({ status: 502 });
     return json({ error: message, ...explainFailure(message), requestId }, 502);
   } finally {
-    clearTimeout(limit);
-    try {
-      await page?.close?.();
-    } catch {
-      /* already gone */
-    }
-    try {
-      await browserCtx?.close?.();
-    } catch {
-      /* already gone */
-    }
-    await releaseBrowser(browser, { warmReuse });
+    await closeBrowser();
   }
 }

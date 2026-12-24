@@ -182,6 +182,11 @@ concise addition to this file so the next agent doesn't relearn it.
 - `deploy.yml` needs `--branch main` (bare `pages deploy` ships previews, not
   production) with the ref guards intact. If health-ping is red while CI is
   green, suspect stale prod first — probe `/api/health` + a known scan directly.
+- PR previews run on the production Cloudflare account, and some things only show there: the
+  browser limits (free plan: one new browser every 20 seconds and 10 minutes a day, shared
+  with the live site), the bot check, and the email filter, which rewrites `name@v1.2.3` in
+  HTML. Before merging, scan two pages at once through the preview's API with `curl`; its own
+  pages can't start a scan, because the API refuses their origin.
 - Native Rust engine (`crates/`, see `docs/ENGINE.md`): run `bun run oracle:generate`
   and `bun run probe:build` whenever `@slop-detect/core` scoring/extractors change,
   then verify with `bun run rust:test`, `bun run rust:build`, and `bun run rust:wasm`.
