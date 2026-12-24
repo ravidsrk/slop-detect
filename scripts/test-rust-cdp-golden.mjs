@@ -56,19 +56,23 @@ async function scan(file, extraArgs = []) {
   const { stdout } = await execFileAsync(
     BIN,
     ['scan', `${base}/${file}`, ...extraArgs, '--format', 'json'],
-    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30000 }
+    // Room for a slow first start of the browser: the engine gives that 25 seconds.
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60000 }
   );
   return JSON.parse(stdout);
 }
 
 try {
   // 1. Flagship clean + DESIGN.md + craft
+  const started = Date.now();
   const clean = await scan('clean-artisan.html', [
     '--copy',
     '--craft',
     '--design-md',
     path.join(FIXTURES, 'artisan-DESIGN.md'),
   ]);
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  console.log(`First scan: ${seconds} s. On a cold machine that is mostly the browser's start.`);
   assert.equal(clean.score, 0, 'clean-artisan score must be 0');
   assert.equal(clean.tier, 'Clean');
   assert.equal(clean.craft.score, 100, 'clean-artisan craft must be 100');
