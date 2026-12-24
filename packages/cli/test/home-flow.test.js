@@ -27,6 +27,7 @@ let browser;
 let answer; // what the next POST /api/scan gets: an answer, or a function of the request
 let asked = []; // the requests it got
 let passes = []; // and the proof that came with each, that a person asked
+let records = null; // leaderboard.json, when /compare should have something on record
 
 beforeAll(async () => {
   if (!RUN) return;
@@ -38,8 +39,13 @@ beforeAll(async () => {
       for await (const chunk of req) sent += chunk;
       asked.push(JSON.parse(sent));
       passes.push(req.headers['x-turnstile-token']);
-      const { status, body } = typeof answer === 'function' ? answer(asked.at(-1)) : answer;
+      const { status, body } = await (typeof answer === 'function' ? answer(asked.at(-1)) : answer);
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+    } else if (records && req.url === '/leaderboard.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(records));
+    } else if (records && req.url.startsWith('/api/opt-in')) {
+      await new Promise((resolve) => setTimeout(resolve, 300)); // about what it takes live
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"domains":{}}');
     } else if (req.url.startsWith('/api/') || req.url === '/leaderboard.json') {
       res.writeHead(404).end('{}');
     } else {
@@ -129,7 +135,7 @@ test(
   { skip: !RUN, timeout: 60_000 },
   async () => {
     answer = {
-      status: 502,
+      status: 422,
       body: {
         error: 'net::ERR_NAME_NOT_RESOLVED',
         message: "We couldn't find a site at that address.",
@@ -159,7 +165,7 @@ test(
   async () => {
     const saved = (id, score) => ({ status: 200, body: { id, score, tier: 'Mild', url: 'x' } });
     const missing = {
-      status: 502,
+      status: 422,
       body: { error: 'net::ERR', message: "We couldn't find a site at that address." },
     };
     answer = ({ url }) =>
@@ -186,6 +192,76 @@ test(
     await page.keyboard.press('Enter');
     await page.waitForURL('**/compare/one1/two2');
     expect(asked.map((a) => a.url)).toEqual(['one.example', 'nosuch.example', 'two.example']);
+  }
+);
+
+test(
+  '/compare says what is wrong with a page next to its field, and what is wrong with us once',
+  { skip: !RUN, timeout: 60_000 },
+  async () => {
+    answer = { status: 422, body: { error: 'x', message: "We couldn't open that address." } };
+    const page = await open('/compare');
+    await page.fill('#cmpA', 'one.example');
+    await page.fill('#cmpB', 'two.example');
+    await page.keyboard.press('Enter');
+    for (const card of ['#cardA', '#cardB'])
+      await expect.poll(() => page.innerText(card)).toContain("couldn't open that address");
+    expect(await page.innerText('#cmpDeltaSummary')).toBe('');
+    expect(await focused(page)).toBe('cmpA');
+
+    answer = { status: 503, body: { error: 'x', code: 'scanner_busy', retryAfter: 60 } };
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.innerText('#cmpDeltaSummary')).toContain('Too many people');
+    for (const card of ['#cardA', '#cardB'])
+      expect(await page.innerText(card)).not.toMatch(/couldn't open|Too many people/);
+    expect(await page.getAttribute('#cmpA', 'aria-invalid')).toBe(null);
+
+    // Trying again takes that back, also when the new try is stopped.
+    answer = () => new Promise(() => {}); // still scanning
+    await page.keyboard.press('Enter');
+    await page.click('#waitStop');
+    expect(await focused(page)).toBe('cmpA');
+    expect(await page.innerText('#cmpDeltaSummary')).toBe('');
+  }
+);
+
+test(
+  '/compare looks up what is on record, and that never takes a message off the page',
+  { skip: !RUN, timeout: 60_000 },
+  async () => {
+    records = { sites: [{ domain: 'one.example', scored: true, patternsFlagged: 3 }] };
+    try {
+      const page = await open('/compare');
+      const text = (id) => page.innerText(id);
+      // Enter compares, and looks the new address up at the same time.
+      const enter = async (address) => {
+        await page.keyboard.type(address);
+        const lookedUp = page.waitForResponse(/opt-in/);
+        await page.keyboard.press('Enter');
+        await lookedUp;
+        await page.waitForTimeout(100);
+      };
+      await tabTo(page, 'cmpA');
+      await enter('one.example');
+      expect(await text('#cardA')).toContain('3 patterns flagged');
+      expect(await text('#cardB')).toContain('Paste the address of a page.');
+      expect(await focused(page)).toBe('cmpB');
+
+      answer = { status: 429, body: { error: 'rate_limited' } };
+      await enter('two.example');
+      expect(await text('#cmpDeltaSummary')).toContain('a lot of scans');
+
+      answer = { status: 422, body: { error: 'x', message: "We couldn't open that address." } };
+      await page.keyboard.press('Tab');
+      await tabTo(page, 'cmpB');
+      await page.keyboard.press('End');
+      await enter('.net');
+      expect(await text('#cardA')).toContain("couldn't open that address");
+      expect(await text('#cardB')).toContain("couldn't open that address");
+      expect(await text('#cmpDeltaSummary')).toBe('');
+    } finally {
+      records = null;
+    }
   }
 );
 
@@ -219,7 +295,7 @@ test(
   'when a box has to be ticked first, the page keeps saying so and nothing runs until then',
   { skip: !RUN, timeout: 60_000 },
   async () => {
-    answer = { status: 502, body: { error: 'x', message: 'Enough for this test.' } };
+    answer = { status: 500, body: { error: 'x', message: 'Enough for this test.' } };
     for (const [path, fields] of [
       ['/', ['url']],
       ['/compare', ['cmpA', 'cmpB']],

@@ -48,7 +48,7 @@ Distinguish by shape — each cause has a different signature:
 | 503 `scanning_paused`, health `checks.scans={ok:false}` + `checks.rateLimitKv={ok:true}` | `SCAN_DISABLED` kill switch on | Intended pause? If not, unset it in Pages env |
 | 503 `scanning_paused`, health `checks.rateLimitKv={ok:false}` | KV down: daily-cap read failed (fail-closed, `_middleware.ts`) | RB-4 |
 | 500, no `scan_failed` line | `BROWSER` binding missing | Check Pages Functions bindings |
-| 502 + `scan_failed` lines, every scan | Browser Rendering down or bad deploy | `wrangler tail` the message; if it started at a deploy, roll back (T-27 procedure pending — dashboard redeploy meanwhile) |
+| 500 + `scan_failed` lines, every scan | Browser Rendering down or bad deploy | `wrangler tail` the message; if it started at a deploy, roll back (T-27 procedure pending — dashboard redeploy meanwhile) |
 | 429s | Legit overload or abuse | Check `ops.byStatus`; daily cap (`SCAN_DAILY_CAP`, default 10000) resets at UTC midnight; per-IP 6/min |
 
 Sweep rescans bypass all of this (`unlimited` tier skips limits,

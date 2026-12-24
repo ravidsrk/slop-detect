@@ -81,14 +81,25 @@
     return '';
   }
 
+  // These notes can come in late. They never take the place of a message: a field we complained
+  // about keeps it until it is changed or tried again, and so does the line for trouble that is
+  // not about one of the pages.
+  let trouble = '';
   function showRecords() {
     const names = fields.map(nameOf);
+    const wrong = fields.map((field) => field.hasAttribute('aria-invalid'));
     names.forEach((name, i) => {
+      if (wrong[i]) return;
       cards[i].innerHTML = usable(i)
         ? `We already have <a class="link" href="/r/${have[i].id}">its result</a> and will use that.`
         : describe(name);
     });
-    summary.textContent = summarize(names);
+    summary.textContent = trouble || (wrong.some(Boolean) ? '' : summarize(names));
+  }
+  function takeBack(i) {
+    fields[i].removeAttribute('aria-invalid');
+    cards[i].innerHTML = '';
+    summary.textContent = trouble = '';
   }
 
   async function lookUp() {
@@ -130,9 +141,7 @@
   fields.forEach((field, i) => {
     field.addEventListener('input', () => {
       tidy(field);
-      field.removeAttribute('aria-invalid');
-      cards[i].innerHTML = '';
-      summary.textContent = '';
+      takeBack(i);
     });
     field.addEventListener('change', lookUp);
   });
@@ -196,6 +205,8 @@
 
   async function compare({ refresh = false } = {}) {
     const urls = fields.map((f) => f.value.trim());
+    fields.forEach((f, i) => f.hasAttribute('aria-invalid') && takeBack(i));
+    summary.textContent = trouble = '';
     let wrong = -1;
     const stop = (i, what, then) => {
       complain(i, what, then);
@@ -237,7 +248,8 @@
       $('waitAt' + i).textContent = failed ? 'No result' : 'Done';
       $('wait' + i).classList.add('is-done');
       oneDone = true;
-      return failed ? { why: slopScan.explain(r.status, data) } : { data };
+      const aboutPage = r.status === 400 || r.status === 422;
+      return failed ? { why: slopScan.explain(r.status, data), aboutPage } : { data };
     };
     const lost = () => ({
       why: ["We couldn't reach our server.", 'Check your connection, then try again.'],
@@ -278,20 +290,20 @@
       return;
     }
 
-    // At least one is missing. Say so next to its field, and keep what did work.
+    // At least one is missing. Say so next to its field, and keep what did work. When it is
+    // our server that has the trouble, once is enough.
     showForm();
     showRecords();
-    summary.textContent = '';
     const failed = done.map((d) => (d.why ? d.why.join(' ') : ''));
-    if (failed[0] && failed[0] === failed[1]) summary.textContent = failed[0];
+    if (failed[0] && failed[0] === failed[1] && !done[0].aboutPage) trouble = failed[0];
     else done.forEach(({ why }, i) => why && complain(i, ...why));
+    if (!failed.some(Boolean)) trouble = 'We could not save both results. Try again in a minute.';
+    summary.textContent = trouble;
     done.forEach(({ data }, i) => {
       if (!data || data.score == null) return;
       const link = data.id ? ` <a class="link" href="/r/${esc(data.id)}">See its result</a>` : '';
       cards[i].innerHTML = `This one worked: ${Number(data.score)}/100, ${esc(data.tier)}.${link}`;
     });
-    if (!failed.some(Boolean))
-      summary.textContent = 'We could not save both results. Try again in a minute.';
     fields[failed[0] ? 0 : 1].focus();
   }
 

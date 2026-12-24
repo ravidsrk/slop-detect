@@ -56,6 +56,9 @@ function makeEl(id) {
     setAttribute(k, v) {
       attrs[k] = String(v);
     },
+    hasAttribute(k) {
+      return this.getAttribute(k) != null;
+    },
     getAttribute(k) {
       return k in attrs ? attrs[k] : null;
     },

@@ -523,9 +523,9 @@ export const LIMITS: Rows = [
 ];
 export const ERRORS: Rows = [
   ['400', 'The address is missing or not valid'],
-  ['422', 'The page blocked us, or was almost empty'],
+  ['422', 'The page did not open, blocked us or was almost empty. `hint` says what to try'],
   ['429', 'Too many scans. Wait a minute, or use a key'],
-  ['502', 'The page could not be opened. `message` and `hint` say why'],
+  ['500', 'Something broke on our side. Try again in a minute'],
   ['503', 'Scanning is paused or at capacity. Try again later'],
 ];
 export const WATCH_ENDPOINTS: Rows = [
