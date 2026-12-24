@@ -737,6 +737,25 @@ test('browser-capacity failures return a friendly retryable 503, not a raw 502',
   expect(r.retryAfter).toBe(60);
 });
 
+test('the browser is closed before the result is saved, because its time is counted', async () => {
+  mock.pageData = healthyPageData();
+  const kv = makeKv();
+  const open = [];
+  const put = kv.put;
+  kv.put = async (...args) => {
+    open.push(mock.pageCloseCount === 0);
+    return put(...args);
+  };
+  const res = await onRequestPost({
+    request: postReq({ url: 'https://acme.example.com', picture: true }),
+    env: { BROWSER: {}, RESULTS: kv },
+  });
+  expect(res.status).toBe(200);
+  expect(open.length).toBeGreaterThan(2);
+  expect(open.filter(Boolean)).toEqual([]);
+  expect(mock.pageCloseCount).toBe(1); // and only once
+});
+
 test('a full scanner and a used-up day are told apart, and neither is blamed on the page', async () => {
   const scan = async () => {
     const res = await onRequestPost({
