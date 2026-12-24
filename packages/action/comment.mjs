@@ -28,6 +28,17 @@ const code = (v, max = 80) => {
   return `\`${short.replace(/\|/g, '\\|')}\``;
 };
 
+// One argument for a shell, ready for a code span. The address is the page's own, so it can
+// hold anything, also what a shell would run.
+const shellArg = (v) => {
+  const text = String(v ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ')
+    .trim()
+    .replace(/`/g, '%60');
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
+};
+
 const counted = (list) => (list || []).filter((p) => p.triggered && !p.waived);
 const named = (p) => plain(p.name || p.label || p.id);
 // Names start with a capital. In the middle of a sentence only acronyms keep it.
@@ -123,7 +134,18 @@ function otherChecks(result) {
   ];
 }
 
-function nextStep(result, link) {
+// Rules that matched, but that the site's own files allow.
+function allowed(result) {
+  const list = (result.patterns || []).filter((p) => p.waived);
+  const files = { config: 'your .sloprc.json', inline: 'a slop-ignore mark in the page' };
+  const by = (p) => files[p.waiverSource] || 'your DESIGN.md';
+  return [...new Set(list.map(by))].flatMap((file) => {
+    const names = list.filter((p) => by(p) === file).map((p) => midSentence(named(p)));
+    return [`Allowed by ${file}: ${names.join(', ')}.`, ''];
+  });
+}
+
+function nextStep(result, link, folder) {
   const found = counted(result.patterns).length > 0;
   if (link) {
     return found
@@ -133,13 +155,15 @@ function nextStep(result, link) {
         ]
       : [`[See the full result](${link})`, ''];
   }
-  const page = result.finalUrl || result.url;
-  if (!found || !page) return [];
-  const command = code(`npx slop-detect ${page} --fix-prompt`, 300);
-  return [`For a prompt your coding agent can use, run ${command}`, ''];
+  // A folder is scanned through a local address that is gone when someone reads this.
+  const page = folder || result.finalUrl || result.url;
+  if (!found || !page || page.length > 1000) return [];
+  const command = `\`npx slop-detect ${shellArg(page)} --fix-prompt\``;
+  const first = folder ? 'build the site and ' : '';
+  return [`For a prompt your coding agent can use, ${first}run ${command}`, ''];
 }
 
-export function reportBody(apiBase, result, gate, { withMarker } = {}) {
+export function reportBody(apiBase, result, gate, { withMarker, folder } = {}) {
   const base = apiBase.replace(/\/+$/, '');
   const link = result.resultUrl || (result.id ? `${base}/r/${result.id}` : null);
   const verb = gate.mode === 'report-only' ? '' : gate.passed ? ' passed' : ' failed';
@@ -148,7 +172,6 @@ export function reportBody(apiBase, result, gate, { withMarker } = {}) {
     typeof result.unifiedScore === 'number' && result.unifiedScore !== result.score
       ? ` Design and writing together score ${result.unifiedScore}${verb ? ', and a limit looks at that number' : ''}.`
       : '';
-  const waived = (result.patterns || []).filter((p) => p.waived);
 
   const lines = [
     withMarker ? STICKY_MARKER : null,
@@ -157,11 +180,9 @@ export function reportBody(apiBase, result, gate, { withMarker } = {}) {
     `${why}Lower is better. Clean is 0 to 9, Mild is 10 to 27, Heavy is 28 and up.${together}`,
     '',
     ...findings(result),
-    ...(waived.length
-      ? [`Allowed by your DESIGN.md: ${waived.map((p) => midSentence(named(p))).join(', ')}.`, '']
-      : []),
+    ...allowed(result),
     ...otherChecks(result),
-    ...nextStep(result, link),
+    ...nextStep(result, link, folder),
     `<sub>[slop-detect](https://slop-detect.com), rules ${plain(result.definitionsVersion)}. A match with common template habits, not a verdict on who made the page.</sub>`,
   ];
   return lines.filter((l) => l !== null).join('\n');

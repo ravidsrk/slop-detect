@@ -12,6 +12,39 @@ export interface ScanExitFlags {
   failUnderScore?: number | null;
 }
 
+export type FailedGate = 'config' | 'drift' | 'tier' | 'score';
+
+// With the writing check on, limits look at design and writing together.
+export const gatedTier = (r: any): string => (r.axes?.copy ? r.unifiedTier : r.tier);
+export const gatedScore = (r: any): unknown => (r.axes?.copy ? r.unifiedScore : r.score);
+
+// The limits that a scored page is over. None means that it passes.
+export function failedGates(r: any, flags: ScanExitFlags = {}): FailedGate[] {
+  const out: FailedGate[] = [];
+  // Honor .sloprc.json error-level assertions (#379).
+  if (r.configAssertions?.passed === false) out.push('config');
+  if (flags.failOn === 'Drift') {
+    const system = r.system;
+    if (
+      system &&
+      (system.tier === 'Drifting' ||
+        system.tier === 'Off-system' ||
+        (Array.isArray(system.drift) && system.drift.length > 0))
+    ) {
+      out.push('drift');
+    }
+  } else if (flags.failOn) {
+    if ((TIER_RANK[gatedTier(r)] ?? 0) >= TIER_RANK[flags.failOn]) out.push('tier');
+  }
+  if (flags.failUnderScore != null) {
+    const score = gatedScore(r);
+    if (typeof score !== 'number' || !Number.isFinite(score) || score > flags.failUnderScore) {
+      out.push('score');
+    }
+  }
+  return out;
+}
+
 export function exitCodeForScanResults(results: any[] | any, flags: ScanExitFlags = {}): 0 | 1 | 2 {
   const list = Array.isArray(results) ? results : [results];
   if (
@@ -19,36 +52,5 @@ export function exitCodeForScanResults(results: any[] | any, flags: ScanExitFlag
     list.some((r) => !r || r.error || r.blocked || r.runSummary?.ok === false)
   )
     return 2;
-
-  let exitCode: 0 | 1 = 0;
-  // Honor .sloprc.json error-level assertions (#379).
-  if (list.some((r) => r.configAssertions && r.configAssertions.passed === false)) {
-    exitCode = 1;
-  }
-  if (flags.failOn === 'Drift') {
-    const drifted = list.some(
-      (r) =>
-        r.system &&
-        (r.system.tier === 'Drifting' ||
-          r.system.tier === 'Off-system' ||
-          (Array.isArray(r.system.drift) && r.system.drift.length > 0))
-    );
-    if (drifted) exitCode = 1;
-  } else if (flags.failOn) {
-    const threshold = TIER_RANK[flags.failOn];
-    const failed = list.some((r) => {
-      const tier = r.axes && r.axes.copy ? r.unifiedTier : r.tier;
-      return (TIER_RANK[tier] ?? 0) >= threshold;
-    });
-    if (failed) exitCode = 1;
-  }
-  if (flags.failUnderScore != null) {
-    const maxAllowed = flags.failUnderScore;
-    const failed = list.some((r) => {
-      const score = r.axes && r.axes.copy ? r.unifiedScore : r.score;
-      return typeof score !== 'number' || !Number.isFinite(score) || score > maxAllowed;
-    });
-    if (failed) exitCode = 1;
-  }
-  return exitCode;
+  return list.some((r) => failedGates(r, flags).length > 0) ? 1 : 0;
 }

@@ -7,7 +7,7 @@
 //
 // Framework-agnostic: this is the layer the route handlers (and a future Hono
 // app) call into, so it imports only the leaf utils, never anything presentational.
-import { PATTERNS, fixPath, foundText, slimFindings } from '@slop-detect/core';
+import { PATTERNS, allowedFindings, fixPath, foundText, slimFindings } from '@slop-detect/core';
 import type { Outline } from './_pagemap.js';
 import { domainOf, newId, tierRank } from './_util.js';
 
@@ -47,6 +47,7 @@ const BADGE_TTL = 60 * 60 * 3; // 3 hours
 // an outline of grey boxes (no text, no images). Listed in public/privacy.md.
 export function slimResult(data, id, { outline = null }: { outline?: Outline | null } = {}) {
   const triggered = slimFindings(data);
+  const allowed = allowedFindings(data);
   const path = fixPath(data);
   const slim: any = {
     id,
@@ -71,6 +72,7 @@ export function slimResult(data, id, { outline = null }: { outline?: Outline | n
         }
       : {}),
     triggered,
+    ...(allowed.length ? { allowed } : {}),
     ...(path.length ? { path } : {}),
     ...(outline ? { page: outline } : {}),
     createdAt: new Date().toISOString(),
@@ -130,7 +132,10 @@ export function slimResult(data, id, { outline = null }: { outline?: Outline | n
       drift: (data.system.drift || []).slice(0, 5).map((d) => ({ id: d.id, message: d.message })),
     };
   } else if (data.system) {
-    slim.noDesignMd = true; // we looked for one and there was none to compare with
+    // Why there was nothing to compare with: the file didn't load, has no rules in it, or
+    // isn't there.
+    const { unreachable, source } = data.system;
+    slim.noDesignMd = unreachable ? 'unreachable' : source ? 'empty' : 'missing';
   }
   return slim;
 }

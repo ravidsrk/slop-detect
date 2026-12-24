@@ -10,7 +10,7 @@
 // no rule uses for a local variable (see AGENTS.md).
 
 import { scorePatterns } from './design-score.js';
-import { plainName } from './plain-words.js';
+import { nameInSentence, plainName } from './plain-words.js';
 import { sanitizeUntrustedScalar } from './sanitize.js';
 
 // ── measured facts ───────────────────────────────────────────────────────────
@@ -228,7 +228,8 @@ export type SlimFinding = {
   where?: Spot[];
 };
 
-// The stored form of a scan's triggered design rules.
+// The stored form of a scan's triggered design rules, without those the site's own files
+// allow: they cost nothing (see allowedFindings).
 export function slimFindings(data: any): SlimFinding[] {
   const points = new Map<string, number>();
   for (const e of data?.evidence || []) {
@@ -244,7 +245,7 @@ export function slimFindings(data: any): SlimFinding[] {
     );
   }
   return (data?.patterns || [])
-    .filter((p: any) => p && p.triggered)
+    .filter((p: any) => p && p.triggered && !p.waived)
     .map((p: any) => {
       const out: SlimFinding = { id: p.id, label: p.label, short: p.short, weight: p.weight };
       if (points.has(p.id)) out.points = points.get(p.id);
@@ -268,9 +269,37 @@ export function fixPath(data: any): number[] {
   for (const f of order.slice(0, 24)) {
     fixed.add(f.id);
     const left = (data.patterns || []).map((p: any) =>
-      fixed.has(p?.id) ? { ...p, triggered: false } : p
+      p?.waived || fixed.has(p?.id) ? { ...p, triggered: false } : p
     );
     out.push(scorePatterns(left).score);
   }
   return out;
+}
+
+// Rules that matched, but that the site's own files allow, so they cost nothing.
+export type AllowedFinding = { id: string; label: string; short: string; by?: string };
+
+export function allowedFindings(data: any): AllowedFinding[] {
+  return (data?.patterns || [])
+    .filter((p: any) => p && p.waived)
+    .map((p: any) => {
+      const out: AllowedFinding = { id: p.id, label: p.label, short: p.short };
+      // Nothing here means DESIGN.md.
+      if (p.waiverSource === 'config' || p.waiverSource === 'inline') out.by = p.waiverSource;
+      return out;
+    });
+}
+
+// The same for people: "your DESIGN.md" allows "purple buttons, default font".
+export function allowedBy(data: any, whose = 'your'): Array<{ file: string; names: string }> {
+  const list: AllowedFinding[] = data?.allowed || allowedFindings(data);
+  const files: Array<[string, string]> = [
+    ['', `${whose} DESIGN.md`],
+    ['config', `${whose} .sloprc.json`],
+    ['inline', 'a slop-ignore mark in the page'],
+  ];
+  return files.flatMap(([by, file]) => {
+    const names = list.filter((f) => (f.by || '') === by).map((f) => nameInSentence(f));
+    return names.length ? [{ file, names: names.join(', ') }] : [];
+  });
 }

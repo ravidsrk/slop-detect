@@ -681,7 +681,8 @@ async function main() {
   }
 
   // Job summary — same markdown as the comment but without the sticky marker.
-  writeSummary(`${reportBody(apiBase, result, gate, { withMarker: false })}\n`);
+  const folder = mode === 'local' ? staticDir : '';
+  writeSummary(`${reportBody(apiBase, result, gate, { withMarker: false, folder })}\n`);
 
   const sarifPath = (process.env.INPUT_SARIF || (uploadSarif ? 'slop-detect.sarif' : '')).trim();
   if (sarifPath) {
@@ -702,7 +703,7 @@ async function main() {
       token,
       repo,
       prNumber,
-      reportBody(apiBase, result, gate, { withMarker: true })
+      reportBody(apiBase, result, gate, { withMarker: true, folder })
     );
   } else if (commentEnabled && prNumber && !token) {
     log('Comment requested but no github-token available — skipping PR comment.');

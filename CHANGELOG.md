@@ -30,12 +30,16 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 - `POST /api/scan` takes `"picture": true` and adds `outline`, `picture` and, when nothing was saved, `unsaved`. The picture is never stored.
 - Every refusal of `POST /api/watch` carries a `message` you can show to a person.
+- The `system` block says `"unreachable": true` when the DESIGN.md didn't load: the site refused, answered with an error or took too long.
 
 ### Fixed
 
 - A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
 - A scan started from a link on another site ended on a 404 page first.
 - The fix prompt told people to fix rules that are still on trial and cost nothing.
+- A rule that the site's DESIGN.md allows was still listed as a finding on the result page and in the fix prompt. It is now named separately, and the points of the other findings add up to the score.
+- An app that answers every address with its own page counted as having a DESIGN.md.
+- A build that failed on a limit in `.sloprc.json` ended with exit code 1 and no reason. It now names the limit.
 - Share cards fell back to a default typeface.
 - `/bot` said that `robots.txt` stops the scanner. It never did, and the page now says how to keep it out. The AI readability check sends the user agent that page publishes.
 - The API guide and `llms.txt` promised a followed link from the directory. Those links are `rel="ugc nofollow"`.

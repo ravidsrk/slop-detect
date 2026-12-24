@@ -441,6 +441,11 @@ export function plainName(p: { id?: string; short?: string; label?: string } | n
   if (!p) return '';
   return RULES[p.id || '']?.name || p.short || p.label || p.id || '';
 }
+// Names start with a capital. In the middle of a sentence only acronyms keep it.
+export function nameInSentence(p: { id?: string; short?: string; label?: string } | null): string {
+  const name = plainName(p);
+  return /^[A-Z]{2}/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
 export const plainWhy = (id: string): string => RULES[id]?.why || fallback(id, 'problem');
 export const plainFix = (id: string): string => RULES[id]?.fix || fallback(id, 'fix');
 

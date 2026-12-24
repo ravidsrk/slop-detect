@@ -421,6 +421,28 @@ test('a private scan comes back finished, because it has no page of its own', as
     expect(plain[extra], extra).toBeUndefined();
 });
 
+test('a result that could not be saved is shown in place, and never handed to the next person', async () => {
+  mock.outline = PAGE_MAP;
+  const kv = makeKv();
+  const { put } = kv;
+  const ask = async () => {
+    const request = postReq({ url: 'https://acme.example.com', picture: true });
+    return (await onRequestPost({ request, env: { BROWSER: {}, RESULTS: kv } })).json();
+  };
+  kv.put = async (k, v) => {
+    if (k.startsWith('r:')) throw new Error('KV is down');
+    return put(k, v);
+  };
+  const first = await ask();
+  expect([first.id, typeof first.unsaved.html]).toEqual([undefined, 'string']);
+
+  // The same page again, once storage works: a scan of its own, with a page to open.
+  kv.put = put;
+  const second = await ask();
+  expect(second.cached).toBeUndefined();
+  expect(kv.store.has(`r:${second.id}`)).toBe(true);
+});
+
 test('500 when the BROWSER binding is missing', async () => {
   const res = await onRequestPost({
     request: postReq({ url: 'https://acme.example.com' }),
@@ -870,6 +892,31 @@ test('502 keeps the detail of a string rejection (no .message, non-null)', async
   expect(res.status).toBe(502);
   const r = await res.json();
   expect(r.error).toBe('plain string failure from the binding');
+});
+
+test('a DESIGN.md that is missing, unreadable or did not load are three different answers', async () => {
+  const at = 'https://acme.example.com/DESIGN.md';
+  const reply = (body, status = 200) => new Response(body, { status });
+  for (const [what, answer, source, stored] of [
+    ['no such file', reply('Not found', 404), null, 'missing'],
+    ['an app that answers with its own page', reply('\n<!DOCTYPE html><p>Hi'), null, 'missing'],
+    ['a file without rules', reply('# Our design\n\nWe like green.'), at, 'empty'],
+    ['a firewall', reply('Forbidden', 403), null, 'unreachable'],
+    ['a timeout', null, null, 'unreachable'],
+  ]) {
+    const spy = vi.spyOn(shared, 'fetchAllowedUrl').mockResolvedValue(answer);
+    const kv = makeKv();
+    const res = await onRequestPost({
+      request: postReq({ url: 'https://acme.example.com', designMd: true }),
+      env: { BROWSER: {}, RESULTS: kv },
+    });
+    const r = await res.json();
+    spy.mockRestore();
+    expect(r.system.source, what).toBe(source);
+    expect(r.system.unreachable, what).toBe(stored === 'unreachable' ? true : undefined);
+    if (r.system.unreachable) expect(r.system.message, what).toContain(`${at} did not load`);
+    expect(JSON.parse(kv.store.get(`r:${r.id}`)).noDesignMd, what).toBe(stored);
+  }
 });
 
 test('DESIGN.md fetch stream-caps oversized bodies without buffering past 200KB', async () => {

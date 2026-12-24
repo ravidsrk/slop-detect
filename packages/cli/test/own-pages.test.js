@@ -102,7 +102,10 @@ let base;
 beforeAll(async () => {
   if (!RUN) return;
   const RESULTS = makeKv();
+  // The widest date there is, so that a line of text that is too long shows up on any day.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 8, 28, 20, 48) });
   await fill(RESULTS);
+  vi.useRealTimers();
   const cookie = `_session=${await signSession('owner@listed.example', SECRET)}`;
   const types = { svg: 'image/svg+xml', png: 'image/png', js: 'text/javascript' };
 

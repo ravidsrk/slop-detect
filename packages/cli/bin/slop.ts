@@ -58,7 +58,7 @@ import {
   runDoctor,
 } from '../src/doctor.js';
 import { helpText, rulesText, usageText } from '../src/help.js';
-import { paint, renderScan, renderSummary, type Look } from '../src/terminal.js';
+import { paint, renderScan, renderSummary, whyFailed, type Look } from '../src/terminal.js';
 import {
   avoidListWithinCap,
   diffSavedScans,
@@ -1284,11 +1284,9 @@ const machineOutput =
     if (exitCode === 2) {
       failed('  Scan could not run. This is not a Clean score.');
     } else if (exitCode === 1 && !machineOutput) {
-      const who = urls.length === 1 ? 'The page' : 'At least one page';
-      const why = flags.failOn
-        ? `is ${flags.failOn === 'Heavy' ? 'Heavy' : 'Mild or Heavy'} (--fail-on ${flags.failOn.toLowerCase()})`
-        : `scored worse than ${flags.failUnderLabel} (--fail-under ${flags.failUnderLabel})`;
-      failed(`  Failed. ${who} ${why}.`);
+      for (const why of whyFailed(results, { ...flags, configFile: cfgCandidate })) {
+        failed(`  Failed. ${why}`);
+      }
     }
     // Wait for static servers to close cleanly, then flush stdout/stderr before exiting.
     for (const srv of staticServers) {

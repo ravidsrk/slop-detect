@@ -84,7 +84,8 @@ function craftOf(result: any): any {
 function systemLine(sys: any): string | null {
   if (!sys) return null;
   if (!sys.declared) {
-    return `DESIGN.md: no system declared (${clipText(sys.message || 'no parseable DESIGN.md tokens', 160)}).`;
+    const what = sys.unreachable ? 'not compared' : 'no system declared';
+    return `DESIGN.md: ${what} (${clipText(sys.message || 'no parseable DESIGN.md tokens', 160)}).`;
   }
   const drift = Array.isArray(sys.drift) ? sys.drift : [];
   const driftText = drift.length
@@ -232,6 +233,7 @@ function compactPattern(p: any, points?: Map<string, number>) {
 function compactSystem(sys: any) {
   if (!sys || typeof sys !== 'object') return undefined;
   const out: Record<string, any> = { declared: !!sys.declared };
+  if (sys.unreachable) out.unreachable = true;
   for (const key of ['score', 'tier', 'checksEvaluated', 'checksSkipped']) {
     if (sys[key] !== undefined) out[key] = sys[key];
   }
@@ -394,6 +396,13 @@ export function formatSystemSummary(result: any): string {
   const sys = result && result.system;
   if (!sys) {
     return 'No DESIGN.md result in this scan. Pass design_md_url ("auto" or a URL) so the scan checks the declared system.';
+  }
+  if (sys.unreachable) {
+    return [
+      'DESIGN.md: not compared.',
+      clipText(sys.message || 'The file did not load.', 240),
+      'The site refused, answered with an error, or took too long. Scan again later.',
+    ].join('\n');
   }
   if (!sys.declared) {
     return [
