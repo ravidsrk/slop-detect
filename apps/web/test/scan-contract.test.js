@@ -895,7 +895,7 @@ test('a failure is explained in words, not with what the browser said', async ()
 // is down (seen live, 2026-12). So the words have to fit a typo, the usual reason, too.
 test('a connection that is cut off could be a typo, and the hint says so', () => {
   for (const error of ['CONNECTION_RESET', 'HTTP2_PROTOCOL_ERROR', 'TOO_MANY_REDIRECTS']) {
-    const { code, hint } = explainFailure(`net::ERR_${error} at https://exmaple.example/`);
+    const { code, hint } = explainFailure(`net::ERR_${error} at https://certificate.example/`);
     expect(code).toBe('site_unreachable');
     expect(hint).toMatch(/^Check the spelling/);
   }

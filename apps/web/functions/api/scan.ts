@@ -111,7 +111,9 @@ function secondsUntilUtcMidnight(): number {
 
 // A failed scan in words a visitor can act on. `error` keeps the browser's own text for
 // API clients and the logs; the site shows `message` and `hint`.
-export function explainFailure(raw: string): { code: string; message: string; hint: string } {
+export function explainFailure(said: string): { code: string; message: string; hint: string } {
+  // The browser repeats the address, and that can contain any word we look for.
+  const raw = said.replace(/https?:\/\/\S+/gi, '');
   if (/ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|ENOTFOUND/i.test(raw)) {
     return {
       code: 'address_not_found',

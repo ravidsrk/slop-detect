@@ -206,7 +206,7 @@
   async function compare({ refresh = false } = {}) {
     const urls = fields.map((f) => f.value.trim());
     fields.forEach((f, i) => f.hasAttribute('aria-invalid') && takeBack(i));
-    trouble = '';
+    summary.textContent = trouble = '';
     let wrong = -1;
     const stop = (i, what, then) => {
       complain(i, what, then);
