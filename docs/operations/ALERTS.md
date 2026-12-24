@@ -24,7 +24,7 @@ Envelope shape (asserted byte-for-byte by the E2E test):
 
 | Event | Level | Source | Meaning | First response |
 |---|---|---|---|---|
-| `scan_failed` | error | `api/scan.ts` | Browser/scan threw; caller got a 502 + `requestId` | `wrangler tail` the `requestId`; if every scan fails, check Browser Rendering binding / `SCAN_DISABLED` via `/api/health` |
+| `scan_failed` | error | `api/scan.ts` | Browser/scan threw; caller got a 422 (the page didn't open) or a 500 (we failed), with the `requestId` | `wrangler tail` the `requestId`; if every scan fails, check Browser Rendering binding / `SCAN_DISABLED` via `/api/health` |
 | `handler_threw` | error | `api/_middleware.ts` | Uncaught throw in another handler; traced 500 | Same `requestId` in the 500 body; fix forward, the route is in the line |
 | `health_kv_probe_failed` | error | `api/health.ts` | Readiness probe couldn't read a KV namespace | Check the named binding in the Pages dashboard; `/api/health` will be 503 meanwhile |
 | `persist_failed` | warn | `api/scan.ts` | Scan succeeded but the KV share/monitoring write failed | Storage outage, not a scan outage; check KV, results still returned to callers |

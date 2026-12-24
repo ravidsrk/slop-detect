@@ -76,7 +76,7 @@ test('an induced scan failure POSTs to the configured webhook (alert proven to f
     env: { BROWSER: {}, ERROR_WEBHOOK: `http://127.0.0.1:${port}/hook` },
     waitUntil: (p) => pending.push(p),
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(500);
   // Both background promises must ride waitUntil: the T-24 ops bump and
   // the scan_failed webhook POST. A detached promise can be killed after
   // the response in the Workers runtime, silently losing the alert — so if
@@ -107,7 +107,7 @@ test('no webhook configured means no POST attempt (console line only)', async ()
     env: { BROWSER: {} },
     waitUntil: (p) => pending.push(p),
   });
-  expect(res.status).toBe(502);
+  expect(res.status).toBe(500);
   // No hook configured: only the ops bump rides waitUntil, nothing POSTs.
   expect(pending).toHaveLength(1);
   await Promise.all(pending);

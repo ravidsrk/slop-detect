@@ -36,6 +36,8 @@ No new rules and no scoring change: `DEFINITIONS_VERSION` stays `2026.11` and ev
 
 - A page that froze the browser kept people waiting without an end. A scan now stops after 60 seconds and says why.
 - A scan started from a link on another site ended on a 404 page first.
+- A page that doesn't open gets an explanation on slop-detect.com, too. The API answered `502`, and Cloudflare replaces that with "error code: 502", so a mistyped address read "Something went wrong on our side". It is a `422` with `message` and `hint` now, like other pages that can't be judged, and a `500` when it was us. No answer uses `502` or `504` any more.
+- `/compare` keeps its messages on the page. A note about what is on record arrived a moment later and took their place, so "Paste the address of a page" was gone after a quarter of a second. When both pages fail, each field says why.
 - The hosted scanner closes its browser as soon as the page is measured. It used to stay open while the result was saved and DESIGN.md was fetched, and used up the day's browser time.
 - Two scans within 20 seconds: the second one failed with "daily quota reached". It now waits for its turn, and a scan that can't start says which limit was hit. The same message came up for an address with "daily" in it that didn't open.
 - When Cloudflare wants a click ("Verify you are human"), the home page says so until it is done, and counts the seconds from there. The text used to jump back to "Still going" every second.
