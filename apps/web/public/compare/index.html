@@ -760,12 +760,12 @@
 <div class="scan cmp-fB"><span class="scan-field"><span class="scan-prefix" aria-hidden="true">https://</span><input class="scan-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" required="" id="cmpB" name="b" placeholder="competitor.com" list="corpusDomains" aria-describedby="cardB"/></span></div>
 <p class="cmp-c cmp-cB" id="cardB" aria-live="polite"></p><button class="btn btn-primary" type="submit" id="cmpGo">Compare</button><datalist id="corpusDomains"></datalist></form>
 <p class="cmp-sum" id="cmpDeltaSummary" role="status"></p>
-<p class="cmp-fine">Free, no sign-up, about 15 seconds. We save both results like any other scan, so the comparison gets a link you can share.</p>
+<p class="cmp-fine">Free, no sign-up, about half a minute. We save both results like any other scan, so the comparison gets a link you can share.</p>
 <p class="examples">Or try <button type="button" data-a="bolt.new" data-b="cal.com">bolt.new and cal.com</button></p></div>
 <div class="cmp-wait">
 <p class="display-page" id="waitName" tabindex="-1"></p>
 <p class="wait-line" id="waitLine" role="status"></p>
-<p class="cmp-fine"><span id="waitSec">0 seconds</span> so far. Most comparisons take about 15.</p>
+<p class="cmp-fine"><span id="waitSec">0 seconds</span> so far. Most comparisons take about 30.</p>
 <p class="cmp-stop"><button class="btn btn-outline" type="button" id="waitStop">Stop</button></p></div>
 <div id="turnstile-host"></div></section>
 <div class="field-band">
@@ -925,6 +925,16 @@ const slopScan = (function () {
       return ['That was a lot of scans in a short time.', 'Wait a minute, then try again.'];
     if (d.error === 'turnstile_required')
       return ["We couldn't confirm that you're a person.", 'Reload the page and try again.'];
+    if (d.code === 'scanner_busy')
+      return ['Too many people are scanning right now.', 'Wait a minute, then try again.'];
+    if (d.code === 'browser_quota_exhausted') {
+      const start = new Date(Date.now() + d.retryAfter * 1000);
+      const time = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return [
+        "We're out of scans for today.",
+        `New ones start at ${time} your time. Or run it on your own machine with npx slop-detect.`,
+      ];
+    }
     if (status === 400)
       return [
         d.error || "That address didn't work.",
@@ -1212,14 +1222,16 @@ const slopScan = (function () {
   const title = document.title;
 
   // The server answers once, at the end of a scan, so these lines go by the clock. They
-  // name what a scan does in that order, not a measured progress.
+  // name what a scan does in that order, not a measured progress. That one page is done is
+  // measured: browsers start 20 seconds apart, so the second page takes longer.
   const STEPS = [
     [0, 'Opening the pages in a real browser.'],
     [4, 'Waiting for their fonts and images.'],
     [8, 'Measuring type, color and layout.'],
-    [20, 'Still going. Slow pages can take a minute.'],
+    [40, 'Still going. A slow page, or many scans at once, can take a minute.'],
   ];
   let ask = false; // a box has to be ticked first
+  let oneDone = false;
   function startWaiting(names, ready) {
     root.classList.add('is-scanning');
     document.title = 'Comparing…';
@@ -1231,13 +1243,14 @@ const slopScan = (function () {
     });
     window.scrollTo(0, 0);
     $('waitName').focus({ preventScroll: true });
+    oneDone = false;
     const t0 = Date.now();
     const tick = () => {
       const s = Math.floor((Date.now() - t0) / 1000);
       $('waitSec').textContent = s + (s === 1 ? ' second' : ' seconds');
-      const line = ask
-        ? 'Please tick the box below first.'
-        : STEPS.filter(([from]) => s >= from).pop()[1];
+      let line = STEPS.filter(([from]) => s >= from).pop()[1];
+      if (oneDone && s < 40) line = 'One page is done. Now the other one.';
+      if (ask) line = 'Please tick the box below first.';
       if ($('waitLine').textContent !== line) $('waitLine').textContent = line;
     };
     clearInterval(clock);
@@ -1294,6 +1307,7 @@ const slopScan = (function () {
       const failed = !r.ok || typeof data.error === 'string';
       $('waitAt' + i).textContent = failed ? 'No result' : 'Done';
       $('wait' + i).classList.add('is-done');
+      oneDone = true;
       return failed ? { why: slopScan.explain(r.status, data) } : { data };
     };
     const lost = () => ({
